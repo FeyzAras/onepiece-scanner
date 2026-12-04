@@ -1,19 +1,19 @@
 {
-    "version":  "0.13.0",
-    "versionCode":  3300,
-    "released":  "2026-11-24",
+    "version":  "0.14.0",
+    "versionCode":  3400,
+    "released":  "2026-12-04",
     "minSdk":  24,
     "abi":  "arm64-v8a",
     "apk":  {
-                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.13.0/onepiece-scanner-arm64.apk",
-                "bytes":  39880681,
-                "sha256":  "4936b43fcc883da0fd7928f687ebf8978a0ae973216b51871afbef9702108f3c"
+                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.14.0/onepiece-scanner-arm64.apk",
+                "bytes":  39923969,
+                "sha256":  "149339ee11af652c29eaf983463b33647ccda8385ea43c4adbdfe7415dcd3a21"
             },
     "notes":  [
-                  "Kartendetails zeigen alle Motive einer Nummer als Bilder und alle Cardmarket-Versionen mit Ausgabe und Preis – die eigene einfach antippen",
-                  "Korrigiert: Für OP05–OP16 und EB01–EB03 zeigte die App bisher japanische bzw. asiatische Preise. Jetzt englische – viele Werte ändern sich deshalb",
-                  "Alle 4.958 Motive im Katalog, auch die Nachdrucke aus „The Best“",
-                  "Die Kamera läuft nur noch im Scan-Reiter, Preise im deutschen Format (1.234,56 €)"
+                  "Karten von Hand hinzufügen: Suche nach Name, Nummer oder Set (z. B. „newgate sp“), jedes Motiv mit Bild, Anzahl und Ordner wählen",
+                  "Neu im Katalog: OP18 „The Dominance of God“ und EB05 – bisher fand der Scanner diese Karten gar nicht",
+                  "Der Scanner erkennt jetzt alle Motive einer Nummer, auch SP-Karten wie OP17-040 aus dem OP-18-Display",
+                  "Suche auch im Scanner (Lupe) und unter „Liste einlesen“"
               ],
     "mandatory":  false
 }
