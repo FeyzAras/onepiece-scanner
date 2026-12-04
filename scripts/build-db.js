@@ -133,7 +133,8 @@ function parseProduct(label) {
   }
   let name = (klammer ? text.slice(0, klammer.index) : text).trim();
   // Seit OP-17 bzw. ST-31 setzt Bandai die Produktart davor - die steckt schon im Code
-  name = name.replace(/^(included in|booster pack|starter deck)\s+/i, "");
+  // ("BOOSTER PACK -...-", "STARTER DECK -...-", seit EB-05 auch "EXTRA BOOSTER -...-")
+  name = name.replace(/^(included in|booster pack|starter deck|extra booster|premium booster)\s+/i, "");
   // Bindestriche als Klammern: "-ROMANCE DAWN-", "Premium Card Collection -25th Edition-".
   // Nur an Wortgrenzen - "OP14-EB04" bleibt stehen.
   name = name.replace(/(^|\s)-+\s*/g, "$1").replace(/\s*-+(\s|$)/g, "$1").replace(/\s+/g, " ").trim();

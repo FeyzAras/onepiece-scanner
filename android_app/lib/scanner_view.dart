@@ -28,6 +28,9 @@ class ScannerView extends StatefulWidget {
   final void Function(MatchResult result) onScanned;
   final VoidCallback onPickFolder;
 
+  /// Karte per Name suchen - fuer Karten, die sich nicht scannen lassen. Null = kein Knopf.
+  final VoidCallback? onKarteSuchen;
+
   /// true, solange der Reiter sichtbar ist. Sonst ist die Kamera aus: kein Akkuverbrauch,
   /// und vor allem keine Karten, die unbemerkt im Hintergrund aufgenommen werden.
   final bool aktiv;
@@ -38,6 +41,7 @@ class ScannerView extends StatefulWidget {
     required this.activeFolderName,
     required this.onScanned,
     required this.onPickFolder,
+    this.onKarteSuchen,
     this.aktiv = true,
   });
 
@@ -436,6 +440,18 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
                   ),
                 ),
               ),
+              if (widget.onKarteSuchen != null) ...[
+                const SizedBox(width: 8),
+                Material(
+                  color: Colors.black.withValues(alpha: 0.45),
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    onPressed: widget.onKarteSuchen,
+                    tooltip: 'Karte per Name suchen',
+                    icon: const Icon(Icons.search, size: 20, color: kGold),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

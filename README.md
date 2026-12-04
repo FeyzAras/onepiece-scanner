@@ -34,18 +34,22 @@ funktioniert in jedem Browser, hat aber eine langsamere Texterkennung und nicht 
 
 ## Was die App kann
 
-**Scannen ohne Knopfdruck** — Kamera läuft dauerhaft, Karte in den Rahmen halten genügt.
+**Scannen ohne Knopfdruck** — Kamera läuft, solange der Scan-Reiter offen ist; Karte in den
+Rahmen halten genügt.
 
 **Erkennung über die Kartennummer** statt über den Namen. Der Name reicht nicht: Viele Karten
 heißen gleich, und Namen anderer Karten stehen im Effekttext — beim Scannen von „Snake Dance"
 wurden früher reihum „Gina" und „Portgas.D.Ace" erkannt. Die aufgedruckte Nummer (`OP07-055`) ist
 dagegen eindeutig. Dieselbe Nummer muss zweimal gelesen werden, bevor die Karte übernommen wird.
 
-**Richtiges Artwork** — Zu über 1.000 Kartennummern gibt es mehrere Motive: Normalversion,
-Parallelen, Nachdrucke, bei identischer Nummer und identischem Namen. Der Katalog kennt alle 4.958
-Motive. Ob Normalversion oder Alt-Art vor der Kamera liegt, entscheidet ein Bild-Fingerabdruck,
-vorab berechnet und zur Laufzeit mit dem Kamerabild verglichen; weitere Motive wählt man in den
-Kartendetails per Bild.
+**Richtiges Artwork** — Zu über 1.100 Kartennummern gibt es mehrere Motive: Normalversion,
+Parallelen, SP-Karten, Nachdrucke, bei identischer Nummer und identischem Namen. Der Katalog kennt
+alle 5.247 Motive bis OP18 und EB05. Welches vor der Kamera liegt, entscheidet ein
+Bild-Fingerabdruck, vorab für jedes Motiv berechnet und zur Laufzeit mit dem Kamerabild verglichen.
+Im Zweifel nimmt die App die Normalversion, in den Kartendetails stellt man per Bild um.
+
+**Karte von Hand hinzufügen** — Suche nach Name, Nummer, Set oder Seltenheit („newgate sp"), jedes
+Motiv mit Bild, Anzahl und Ordner wählen. Für Karten, die sich nicht scannen lassen.
 
 **Echte Cardmarket-Preise** — Trendpreis, täglich aktualisiert, wie bei Scryfall. Cardmarket
 führt pro Kartennummer oft mehrere Versionen (Booster-Druck, Parallele, Nachdrucke, Promos,
@@ -73,7 +77,7 @@ Nummer je Zeile oder ein Cardmarket-Bestandsexport. Das Format wird selbst erkan
 geschriebene Nummern (`OP1-1`, `OPO1-001`) werden korrigiert, und vor dem Übernehmen zeigt eine
 Vorschau, was erkannt wurde und was nicht. Ein Fehlgriff lässt sich rückgängig machen.
 
-**Decks** — Turnierdecks aus allen Sets (OP01–OP17), englisches und japanisches Format: rund 4.900
+**Decks** — Turnierdecks aus allen Sets (OP01–OP18), englisches und japanisches Format: rund 5.100
 Listen aus 1.864 Archetypen. Für jedes Deck ein Balken, wie viele Karten davon du besitzt; in der
 Deckliste steht je Karte „2/4" — was du hast und was das Deck braucht.
 
@@ -112,7 +116,7 @@ Asset in der App; nachgeladen werden nur die Kartenbilder (und die werden zwisch
 ```bash
 cd android_app
 flutter pub get
-flutter test                        # 291 Tests, laufen ohne Gerät
+flutter test                        # 302 Tests, laufen ohne Gerät
 npm run test:data                   # 23 Tests der Datenaufbereitung (aus dem Hauptordner)
 flutter build apk --release --split-per-abi
 # Ergebnis: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
@@ -168,6 +172,9 @@ oder onepiecetopdecks.com. One Piece und alle Kartenbilder gehören ihren jeweil
   die für neue Anträge geschlossen ist.
 - **Deckprüfung ohne Sperrliste.** Verbotene oder begrenzte Karten stehen nicht in den Daten;
   vor einem Turnier die offizielle Liste ansehen.
-- **Artwork-Erkennung unter Kamerabedingungen ungetestet** — die Logik ist an 150 echten
-  Alt-Art-Karten geprüft, aber mit Katalogbildern, nicht mit Fotos bei Zimmerlicht.
+- **Artwork-Erkennung an echten Fotos ungemessen** — geprüft an allen 3.293 Motiven mit
+  Fingerabdruck und simuliertem Kamerarauschen (bei 10 Bit: 94 bis 98 % richtig, falsche Motive
+  praktisch nie), aber nicht mit Fotos bei Zimmerlicht.
+- **Neue Sets kommen mit einer neuen App-Version** — Preise und Versionen werden täglich
+  nachgeladen, der Kartenkatalog (Bilder, Namen) steckt in der App.
 - Die Web-Version hat die neuen Tabs (Sammlung, Decks) nicht; sie ist die ältere, einfachere Fassung.

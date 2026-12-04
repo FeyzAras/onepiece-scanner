@@ -13,7 +13,7 @@ in [README.md](README.md).
 # Android-App bauen
 cd android_app
 flutter pub get
-flutter test                                  # 291 Tests, laufen ohne Gerät
+flutter test                                  # 302 Tests, laufen ohne Gerät
 flutter build apk --release --split-per-abi   # -> build/app/outputs/flutter-apk/
 
 # Daten aktualisieren
@@ -57,6 +57,7 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     image_hash.dart     Bild-Fingerabdruck (dHash) aus dem Kamerabild
     card_model.dart     Kartendaten und Preis-Datenmodell, Motiv-Platz (-ALT, -ALTk)
     card_versions.dart  Cardmarket-Versionen je Nummer: Modell, Datei, Speicher, Gruppierung
+    karten_suche.dart   Katalogsuche (Name, Nummer, Set ...) und Seite "Karte hinzufügen"
     collection_view.dart Sammlung: Raster, Suche, Sortierung, Kartendetails
     collection_store.dart Dauerhafte Speicherung (Ordner, Scans, Versionswahl, Sicherung)
     collection_export.dart CSV-Export und JSON-Sicherung
@@ -79,7 +80,7 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     price_store.dart    Tagesaktuelle Preise nachladen
     widgets.dart        Gemeinsame Bausteine und Farben (inkl. geprüfter Diagrammfarben)
   assets/             cards.json, decks.json, sets.json, versions.json (in die App eingebacken)
-  test/               291 Tests, laufen ohne Gerät (davon 6 Oberflächentests der Kartendetails)
+  test/               302 Tests, laufen ohne Gerät (davon 7 Oberflächentests)
   android/app/src/main/kotlin/…/InstallChannel.kt, InstallStatusReceiver.kt
                       PackageInstaller-Sitzung für die Aktualisierung aus der App
 
@@ -130,10 +131,15 @@ verweisen:
 | `build-db.js` bricht ab, wenn eine ausgelieferte ID ihr Bild wechseln würde | lieber kein Katalog als ein still falscher |
 | Doppelte japanische IDs (z. B. `OP01-114-ALT` dreimal): der **letzte** Eintrag behält die ID | genau den fand die App bisher; die anderen waren unerreichbar |
 
-Der **Scanner** unterscheidet weiterhin nur Normalversion und `-ALT` per Bild-Fingerabdruck
-(`build-image-hashes.js` rechnet nur für diese). Viele neue Motive sehen einander sehr ähnlich;
-mehr Kandidaten hätten die Treffsicherheit ungeprüft verändert. Erst mit einer Messung an echten
-Kamerabildern erweitern — bis dahin stellt der Nutzer weitere Motive in den Details um.
+Der **Scanner** unterscheidet seit v0.14 alle Motive per Bild-Fingerabdruck (v0.13: nur
+Normalversion und `-ALT`) — Messung und Regel in Abschnitt 4, „Artwork-Unterscheidung".
+
+**Die Bandai-Quelle aktualisieren** (neue Sets wie OP18): `npm install one-piece-card-game-json@<Version>
+--save-exact`, dann die ganze Pipeline inklusive `build-image-hashes.js` (braucht
+`npm install --no-save sharp`; rechnet nur fehlende Fingerabdrücke). Das Paket hält die Version
+exakt fest, damit die GitHub Action denselben Katalog baut wie der Rechner, mit dem die App gebaut
+wurde. Stand v0.14: 0.2.63 (OP18, EB05) — bis dahin fehlten beide Sets ganz, der Scanner fand
+OP18-Karten überhaupt nicht.
 
 Im **Set-Fortschritt** zählen als Alt-Arts nur Motive aus dem eigenen Produkt des Sets
 (`SetProgress.gehoertZumSet`): Die Parallele aus dem OP01-Booster gehört zu OP01, der PRB-01-
@@ -316,22 +322,41 @@ Ein einzelner Fehlgriff landete sonst sofort in der Sammlung. `kConfirmationsNee
 
 ### Artwork-Unterscheidung
 
-Zu **1.083 Kartennummern gibt es eine Normalversion und mindestens eine Alt-Art**, bei identischer
-Nummer und identischem Namen. Am Text sind sie nicht unterscheidbar.
+Zu **1.144 Kartennummern gibt es mehrere Motive** (Normalversion, Parallelen, SP-Karten,
+Nachdrucke), bei identischer Nummer und identischem Namen. Am Text sind sie nicht unterscheidbar.
 
-Lösung: `scripts/build-image-hashes.js` lädt die 2.166 Bilder von Normalversion und erster Alt-Art
-(`-ALT`) und berechnet je einen dHash (9×8 Graustufen, waagerechte Nachbarvergleiche, 64 Bit). Die
-App berechnet denselben Hash aus dem Kamerabild (`image_hash.dart`) und nimmt die ähnlichere
-Version. Die weiteren Motive (`-ALT2` …, seit v0.13 im Katalog) bekommen bewusst keinen
-Fingerabdruck — siehe Abschnitt 3.
+Lösung: `scripts/build-image-hashes.js` lädt die Bilder aller dieser Motive (3.475 Stück, Stand
+v0.14) und berechnet je einen dHash (9×8 Graustufen, waagerechte Nachbarvergleiche, 64 Bit). Die
+App berechnet denselben Hash aus dem Kamerabild (`image_hash.dart`) und nimmt das ähnlichste Motiv.
 
 **Beide Berechnungen müssen identisch bleiben** — die in JavaScript (`build-image-hashes.js`) und
 die in Dart (`image_hash.dart`). Ändert man eine, passen die Werte nicht mehr zusammen und die
 Zuordnung wird zufällig.
 
-Liegt der Abstand zwischen den Kandidaten unter `kArtworkDecisionMargin` (4 Bit), gilt die
-Entscheidung als unsicher und es wird die Standardversion genommen. Der Nutzer kann in den
-Kartendetails umschalten.
+**Die Entscheidungsregel (`CardMatcher._pickVariant`):**
+
+1. Kandidaten sind alle Motive mit Fingerabdruck. Motive, die höchstens `kArtworkTwinBits`
+   (4 Bit) vom besten Kandidaten entfernt sind, zeigen **dasselbe Bild** (619 solche Paare, meist
+   Nachdrucke `_r`) — unter ihnen gilt das mit dem kleinsten Platz, also die Normalversion.
+2. Der Abstand zum nächsten **anderen** Bild muss mindestens `kArtworkDecisionMargin` (4 Bit)
+   größer sein. Sonst: Normalversion (Rückfall), der Nutzer schaltet in den Details um.
+
+**Warum seit v0.14 alle Motive** (bis v0.13 nur Normalversion und `-ALT`): Gemessen mit
+simuliertem Kamerarauschen — zufällig gekippte Bits im Fingerabdruck, alle 3.293 Motive mit
+Fingerabdruck, je 5 Versuche (`scripts`-unabhängig nachgebaut im Test „Bildvergleich mit
+Kamerarauschen"):
+
+| Rauschen | Normal/-ALT, alte Regel | Normal/-ALT, neue Regel | weitere Motive, neue Regel |
+| --- | --- | --- | --- |
+| 6 Bit | 99,3 % | 99,0 % | 96,5 % |
+| 10 Bit | 98,4 % | 97,8 % | 94,0 % |
+| 14 Bit | 97,5 % | 96,7 % | 90,6 % |
+
+Ein **falsches** Motiv wählen beide Regeln praktisch nie (höchstens 2 von 16.465 Versuchen) —
+was misslingt, fällt auf die Normalversion zurück. Der Preis: unter einem Prozentpunkt bei
+Normal/`-ALT`. Der Gewinn: SP-Karten und weitere Parallelen werden überhaupt erst erkannt (Anlass:
+OP17-040 als SP-Karte aus dem OP-18-Display, gemeldet vom Nutzer). Echte Kamerafotos ersetzen
+diese Simulation nicht; sie ist eine Untergrenze für Rauschen, keine für Spiegelungen.
 
 ### Der Import benutzt dieselbe Nummernerkennung
 
@@ -595,6 +620,13 @@ sobald zwei Zeilen da sind. `assets/decks.json` blieb dabei mit **0 Byte** zurü
 es nur, weil danach ein Test scheiterte. `sync-cards.js` schreibt seitdem erst in eine `.tmp`-Datei,
 vergleicht die Größe und benennt dann um — ein Abbruch hinterlässt die alte Datei, keine halbe.
 Trotzdem: hinter Skripten, die Dateien schreiben, nie `Select-Object -First`; `-Last` liest alles.
+Am 04.12. trotz dieses Hinweises wieder passiert: `build-db.js | Select-Object -First 5` beendete
+das Skript, bevor es `sets.json` schrieb — aufgefallen nur, weil ein neuer Set-Name nicht ankam.
+Sicher ist: Ausgabe erst in eine Variable (`$a = node …; $a | Select-Object -First 5`).
+
+**Cardmarkets Datei-Server bricht gelegentlich ab** (`ECONNRESET`, am 04.12. zweimal
+hintereinander). Dann lagen neue Produkte neben alten Preisen. `fetch-cardmarket.js` versucht es
+seitdem bis zu viermal und prüft, ob die Datei vollständiges JSON ist.
 
 **Deckmenge.** Die Seiten enthalten 12.635 Decks, aber nur 1.864 Archetypen. Ungefiltert wären das
 7,9 MB — zu viel fürs Handy. Je Archetyp werden die fünf neuesten behalten (`MAX_JE_ARCHETYP`),
@@ -763,8 +795,9 @@ aus der App (v0.9.0), Übersicht mit Wert- und Preisverlauf und Set-Vervollstän
 Wunschliste (v0.11.0), eigene Decks mit Regelprüfung (v0.12.0).
 
 **Naheliegende Erweiterungen:**
-- Scanner auch für die weiteren Motive (`-ALT2` …): vorher an echten Kamerabildern messen, ob die
-  Treffsicherheit bei mehr und ähnlicheren Kandidaten hält
+- Bildvergleich an echten Kamerafotos nachmessen (bisher nur simuliertes Rauschen, siehe Abschnitt 4)
+- Bandai-Quelle regelmäßig aktualisieren: Neue Sets kommen erst mit einer neuen App-Version in den
+  Katalog (Preise und Versionen dagegen täglich)
 - Version je Exemplar statt je Karte: Heute gilt eine gewählte Cardmarket-Version für alle
   Exemplare derselben Karte; wer eine englische und eine asiatische hat, kann das nicht abbilden
 - Sperrliste in die Deckprüfung (bräuchte eine gepflegte Datenquelle)

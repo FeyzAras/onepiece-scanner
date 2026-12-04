@@ -58,20 +58,18 @@ async function main() {
   fs.mkdirSync(CACHE, { recursive: true });
   const cards = JSON.parse(fs.readFileSync(CARDS, "utf8").replace(/^﻿/, ""));
 
-  // Nur Normalversion und erste Alt-Art (-ALT). Seit v0.13 kennt der Katalog alle Motive
-  // (-ALT2, -ALT3 ...), viele davon sehen einander sehr aehnlich (Nachdrucke, Varianten
-  // derselben Parallele). Bekaemen sie Fingerabdruecke, entschiede der Scanner zwischen
-  // mehr und aehnlicheren Kandidaten - die Treffsicherheit aendert sich dann ungeprueft.
-  // Erst mit einer Messung an echten Kamerabildern erweitern; die weiteren Motive waehlt
-  // der Nutzer bis dahin in den Kartendetails.
-  const fuerScanner = (c) => c.id === c.baseId || c.id === `${c.baseId}-ALT`;
+  // Alle Motive einer mehrdeutigen Nummer - seit v0.14 auch -ALT2, -ALT3 ... (SP-Karten,
+  // Nachdrucke). Bis v0.13 nur Normalversion und -ALT; die Messung, die das Erweitern
+  // rechtfertigt, steht in ENTWICKLUNG.md ("Artwork-Unterscheidung"). Nachdrucke (_r) haben
+  // dasselbe Bild wie die Normalversion - der Scanner fasst solche Zwillinge zusammen.
   const byBase = new Map();
-  for (const c of cards.filter(fuerScanner)) {
+  for (const c of cards) {
     if (!byBase.has(c.baseId)) byBase.set(c.baseId, []);
     byBase.get(c.baseId).push(c);
   }
-  // Nur Karten, deren Nummer mehrdeutig ist - nur dort hilft der Bildvergleich.
-  const targets = cards.filter((c) => c.img && fuerScanner(c) && byBase.get(c.baseId).length > 1);
+  // Nur Karten, deren Nummer mehrdeutig ist - nur dort hilft der Bildvergleich. Vorhandene
+  // Fingerabdruecke (aus build-db uebernommen) werden nicht neu berechnet.
+  const targets = cards.filter((c) => c.img && !c.imgHash && byBase.get(c.baseId).length > 1);
   console.log(`${targets.length} Karten mit mehrdeutiger Nummer - Fingerabdruecke werden berechnet`);
 
   let done = 0;

@@ -51,6 +51,7 @@ Future<ImportPlan?> showImportSheet(
   required double Function(OpCard card) priceOf,
   DateTime? sicherungVom,
   required Future<void> Function() onRueckgaengig,
+  VoidCallback? onKarteSuchen,
 }) {
   return showModalBottomSheet<ImportPlan>(
     context: context,
@@ -66,6 +67,7 @@ Future<ImportPlan?> showImportSheet(
       priceOf: priceOf,
       sicherungVom: sicherungVom,
       onRueckgaengig: onRueckgaengig,
+      onKarteSuchen: onKarteSuchen,
     ),
   );
 }
@@ -77,6 +79,7 @@ class _ImportSheet extends StatefulWidget {
   final double Function(OpCard card) priceOf;
   final DateTime? sicherungVom;
   final Future<void> Function() onRueckgaengig;
+  final VoidCallback? onKarteSuchen;
 
   const _ImportSheet({
     required this.matcher,
@@ -85,6 +88,7 @@ class _ImportSheet extends StatefulWidget {
     required this.priceOf,
     required this.sicherungVom,
     required this.onRueckgaengig,
+    this.onKarteSuchen,
   });
 
   @override
@@ -291,6 +295,19 @@ class _ImportSheetState extends State<_ImportSheet> {
             child: const Text('Text einlesen'),
           ),
         ),
+        if (widget.onKarteSuchen != null) ...[
+          const SizedBox(height: 6),
+          Center(
+            child: TextButton.icon(
+              onPressed: () {
+                Navigator.of(context).pop();
+                widget.onKarteSuchen!();
+              },
+              icon: const Icon(Icons.search, size: 18),
+              label: const Text('Einzelne Karte per Name suchen'),
+            ),
+          ),
+        ],
       ];
 
   List<Widget> _vorschau(ImportResult r) {

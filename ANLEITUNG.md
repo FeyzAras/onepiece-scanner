@@ -72,8 +72,9 @@ Die Kamera läuft nur, solange der Reiter **Scannen** offen ist. Wechselst du in
 sie aus — bis Version 0.12 lief sie weiter und konnte dabei unbemerkt Karten aufnehmen, die gerade
 im Bild lagen.
 
-Erkannt wird beim Scannen die Normalversion oder die erste Alt-Art einer Nummer. Gibt es weitere
-Motive (Nachdrucke, Sammel-Editionen), stellst du deine Karte danach in den Kartendetails um.
+Erkannt werden alle Motive einer Nummer — seit Version 0.14.0 auch SP-Karten wie die
+OP17-040 aus dem OP-18-Display. Lässt sich eine Karte gar nicht scannen, tippe oben rechts auf die
+**Lupe** und suche sie per Name (siehe [Karte von Hand hinzufügen](#karte-von-hand-hinzufügen-ab-version-0140)).
 
 ### Warum die Kartennummer, nicht der Name?
 
@@ -90,10 +91,15 @@ Das kommt oft vor: Zu über 1.000 Kartennummern gibt es **mehrere Motive** — n
 Parallelen, Nachdrucke in späteren Produkten. Nummer und Name sind identisch, nur das Bild
 unterscheidet sich.
 
-Die App vergleicht deshalb zusätzlich das Kamerabild mit der Normalversion und der ersten Alt-Art:
-Für diese Bilder ist ein Bild-Fingerabdruck hinterlegt, die App berechnet denselben aus dem
-Kamerabild und nimmt die ähnlichere Version. Liegt sie daneben oder hast du ein weiteres Motiv,
-tippst du in den Kartendetails unter **Motiv** auf das richtige Bild.
+Die App vergleicht deshalb zusätzlich das Kamerabild mit allen Motiven der Nummer: Für jedes
+Kartenbild ist ein Bild-Fingerabdruck hinterlegt, die App berechnet denselben aus dem Kamerabild
+und nimmt das ähnlichste Motiv. Ist sie sich nicht sicher, nimmt sie die Normalversion — ein
+falsches Motiv wählt sie praktisch nie. Liegt sie daneben, tippst du in den Kartendetails unter
+**Motiv** auf das richtige Bild.
+
+Ein **Nachdruck mit demselben Bild** (etwa aus „The Best") sieht genauso aus wie die
+Normalversion; die App trägt dann die Normalversion ein. Aus welcher Ausgabe deine Karte stammt,
+wählst du in den Kartendetails unter „Welche Version hast du?".
 
 **Der runde Knopf unten ist kein Auslöser**, sondern Pause/Weiter. Nützlich, wenn du kurz etwas
 anderes machst und nicht willst, dass die App im Hintergrund weiter Karten einsammelt.
@@ -136,7 +142,7 @@ im **Vollbild**, dort lässt es sich mit zwei Fingern vergrößern.
 Oben schaltest du um zwischen **Turnierdecks** (fremde Decklisten, gleich hier beschrieben) und
 **Meine Decks** (selbst bauen, siehe [Eigene Decks](#eigene-decks-ab-version-0120)).
 
-Turnierdecks aus **allen Sets von OP01 bis OP17**, in englischem und japanischem Format — rund
+Turnierdecks aus **allen Sets von OP01 bis OP18**, in englischem und japanischem Format — rund
 4.900 Decklisten, 1.864 verschiedene Deck-Archetypen. Je Archetyp sind die fünf neuesten Listen
 dabei; mehr wäre nur Wiederholung desselben Decks.
 
@@ -172,6 +178,26 @@ Ordner-Filter aktiv ist. Darauf weist die App dann eigens hin.
 > ⚠️ **Wichtig: Die Dateien liegen zunächst nur in der App selbst.** Das Teilen-Fenster zu öffnen
 > genügt nicht — schick sie dir wirklich zu, in Google Drive, in die Downloads oder per Mail an
 > dich selbst. Sonst sind sie bei einer Deinstallation mit weg.
+
+### Karte von Hand hinzufügen (ab Version 0.14.0)
+
+Für Karten, die sich nicht scannen lassen, oder wenn du lieber tippst. Drei Wege zur Suche:
+
+| Wo | Knopf |
+| --- | --- |
+| Sammlung | **⊕** oben rechts |
+| Scannen | **Lupe** oben rechts neben dem Ordner |
+| Liste einlesen | „Einzelne Karte per Name suchen" |
+
+Gesucht wird nach **Name, Nummer, Set, Seltenheit oder Produkt** — Groß- und Kleinschreibung und
+Punkte sind egal: „edward newgate" findet „Edward.Newgate", „op17040" die OP17-040. Mehrere Wörter
+grenzen ein: **„newgate sp"** findet nur die SP-Karte, „zoro op01" die Zoros aus OP01, „newgate
+parallele" nur die Parallelen.
+
+Jedes Motiv steht mit **Bild** da — tippe auf das, das deine Karte zeigt (aufs Bild selbst tippen
+vergrößert es). Dann Anzahl und Ordner wählen und **hinzufügen**. Die Suche bleibt offen, du kannst
+gleich die nächste Karte eintragen. Steht die Karte auf deiner Wunschliste, wird sie wie beim
+Scannen abgehakt; „Rückgängig" in der Meldung nimmt beides zurück.
 
 ### Liste einlesen
 

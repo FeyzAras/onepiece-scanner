@@ -65,6 +65,9 @@ class CollectionView extends StatefulWidget {
   /// Oeffnet das Import-Blatt. Liegt in main.dart, weil nur dort der Bestand liegt.
   final VoidCallback onImport;
 
+  /// Oeffnet die Suche, um eine Karte von Hand aufzunehmen. Null = kein Knopf.
+  final VoidCallback? onKarteSuchen;
+
   /// Sucht gezielt nach einer neuen App-Version.
   final VoidCallback? onCheckUpdate;
 
@@ -107,6 +110,7 @@ class CollectionView extends StatefulWidget {
     required this.variantsOf,
     required this.onManageFolders,
     required this.onImport,
+    this.onKarteSuchen,
     this.onCheckUpdate,
     this.appVersion = '',
     required this.priceOf,
@@ -284,6 +288,13 @@ class _CollectionViewState extends State<CollectionView> {
                       ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.ios_share, size: 19, color: kDim),
                 ),
+              if (widget.onKarteSuchen != null)
+                IconButton(
+                  onPressed: widget.onKarteSuchen,
+                  tooltip: 'Karte suchen und hinzufügen',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.add_circle_outline, size: 20, color: kDim),
+                ),
               // Bewusst IMMER sichtbar: Nach einer Neuinstallation ist die Sammlung
               // leer - und genau dann braucht man das Wiederherstellen.
               IconButton(
@@ -428,6 +439,14 @@ class _CollectionViewState extends State<CollectionView> {
                   onPressed: widget.onImport,
                   icon: const Icon(Icons.file_download_outlined, size: 18),
                   label: const Text('Sicherung wiederherstellen oder Liste einlesen'),
+                ),
+              ],
+              if (widget.onKarteSuchen != null) ...[
+                const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed: widget.onKarteSuchen,
+                  icon: const Icon(Icons.search, size: 18),
+                  label: const Text('Karte per Name suchen und hinzufügen'),
                 ),
               ],
             ],

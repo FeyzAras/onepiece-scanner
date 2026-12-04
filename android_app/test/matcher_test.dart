@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onepiece_scanner/card_matcher.dart';
 import 'package:onepiece_scanner/card_model.dart';
+import 'package:onepiece_scanner/image_hash.dart';
 
 /// Prueft die Erkennungslogik gegen den echten Kartenkatalog - ohne Geraet,
 /// laeuft direkt auf dem Rechner (`flutter test`).
@@ -123,18 +124,96 @@ Supernovas/Straw Hat Crew oo01.001 um''';
       expect(r.hasVariants, isFalse);
     });
 
+    // Gleiches Bild: dasselbe Motiv oder ein bildgleicher Zwilling (Nachdruck)
+    bool gleichesBild(OpCard gewaehlt, OpCard ziel) =>
+        gewaehlt.id == ziel.id || ImageHash.distance(gewaehlt.imgHash!, ziel.imgHash!) <= kArtworkTwinBits;
+
     test('Artwork-Entscheidung funktioniert fuer viele Karten, nicht nur die Testkarte', () {
       var correct = 0;
       var tested = 0;
-      for (final card in matcher.cards.where((c) => c.alt && c.imgHash != null).take(150)) {
+      for (final card in matcher.cards.where((c) => c.alt && c.imgHash != null).take(300)) {
         final r = matcher.match(card.baseId, cameraHash: card.imgHash).match;
         if (r == null) continue;
         tested++;
-        if (r.card.id == card.id) correct++;
+        if (gleichesBild(r.card, card)) correct++;
       }
-      expect(tested, greaterThan(100));
+      expect(tested, greaterThan(250));
       expect(correct / tested, greaterThan(0.95),
           reason: 'bei passendem Fingerabdruck muss fast immer das richtige Artwork gewaehlt werden');
+    });
+
+    test('SP-Karte aus einem spaeteren Set wird am Bild erkannt (OP17-040 aus OP-18)', () {
+      final sp = matcher.byId('OP17-040-ALT2');
+      expect(sp, isNotNull, reason: 'Katalog kennt das SP-Motiv');
+      expect(sp!.rarity, contains('SP'));
+      expect(sp.imgHash, isNotNull);
+      final r = matcher.match('Edward.Newgate OP17-040', cameraHash: sp.imgHash).match!;
+      expect(r.card.id, 'OP17-040-ALT2');
+      expect(r.artwork, ArtworkPick.byImage);
+    });
+
+    test('Nachdruck mit gleichem Bild: die Normalversion, nicht geraten', () {
+      // Bildgleiche Zwillinge lassen sich nicht am Bild trennen; die Ausgabe waehlt man dann
+      // in den Kartendetails
+      final zwillinge = matcher.cards.where((c) => c.istNachdruck && c.imgHash != null).toList();
+      expect(zwillinge, isNotEmpty);
+      var geprueft = 0;
+      for (final r1 in zwillinge.take(100)) {
+        final normal = matcher.byId(r1.baseId);
+        if (normal?.imgHash == null || ImageHash.distance(normal!.imgHash!, r1.imgHash!) > kArtworkTwinBits) continue;
+        final r = matcher.match(r1.baseId, cameraHash: r1.imgHash).match!;
+        expect(r.card.motivIndex, lessThanOrEqualTo(r1.motivIndex), reason: r1.id);
+        geprueft++;
+      }
+      expect(geprueft, greaterThan(10));
+    });
+  });
+
+  // Die Messung, mit der v0.14 alle Motive zum Bildvergleich zugelassen hat: Kamerarauschen
+  // als zufaellig gekippte Bits, fester Zufall fuer wiederholbare Ergebnisse. Damals:
+  // weitere Motive 94 %, Normal und -ALT 97,8 %, falsches Motiv praktisch nie.
+  group('Bildvergleich mit Kamerarauschen (alle Motive)', () {
+    var seed = 12345;
+    double zufall() => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    String rauschen(String hex, int bits) {
+      final stellen = <int>{};
+      while (stellen.length < bits) {
+        stellen.add((zufall() * 64).floor());
+      }
+      final ziffern = hex.split('').map((z) => int.parse(z, radix: 16)).toList();
+      for (final s in stellen) {
+        ziffern[s ~/ 4] ^= 1 << (3 - s % 4);
+      }
+      return ziffern.map((z) => z.toRadixString(16)).join();
+    }
+
+    test('10 Bit Rauschen: weitere Motive ueber 90 %, Normal/-ALT ueber 96 %, kaum Fehlgriffe', () {
+      final proNummer = <String, List<OpCard>>{};
+      for (final c in matcher.cards.where((c) => c.imgHash != null && !c.jpOnly)) {
+        proNummer.putIfAbsent(c.baseId, () => []).add(c);
+      }
+      var altOk = 0, altN = 0, neuOk = 0, neuN = 0, fehlgriffe = 0;
+      for (final gruppe in proNummer.values.where((g) => g.length > 1)) {
+        for (final ziel in gruppe) {
+          for (var t = 0; t < 3; t++) {
+            final r = matcher.match(ziel.baseId, cameraHash: rauschen(ziel.imgHash!, 10)).match!;
+            final ok = r.card.imgHash != null &&
+                (r.card.id == ziel.id || ImageHash.distance(r.card.imgHash!, ziel.imgHash!) <= kArtworkTwinBits);
+            if (ziel.motivIndex <= 1) {
+              altN++;
+              if (ok) altOk++;
+            } else {
+              neuN++;
+              if (ok) neuOk++;
+            }
+            if (!ok && r.artwork == ArtworkPick.byImage) fehlgriffe++;
+          }
+        }
+      }
+      expect(neuN, greaterThan(1000));
+      expect(altOk / altN, greaterThan(0.96), reason: 'Normal/-ALT: $altOk von $altN');
+      expect(neuOk / neuN, greaterThan(0.90), reason: 'weitere Motive: $neuOk von $neuN');
+      expect(fehlgriffe / (altN + neuN), lessThan(0.002), reason: '$fehlgriffe falsche Motive');
     });
   });
 

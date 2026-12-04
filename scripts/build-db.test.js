@@ -67,6 +67,8 @@ test("Produktnamen: alte und neue Bandai-Schreibweisen", () => {
     ["-500 YEARS IN THE FUTURE- [OP-07]", "500 Years in the Future", ["OP07"]],
     ["BOOSTER PACK -THE WORLD’S STRONGEST WARRIORS- [OP-17]", "The World’s Strongest Warriors", ["OP17"]],
     ["STARTER DECK -RED Monkey.D.Luffy- [ST-31]", "Red Monkey.D.Luffy", ["ST31"]],
+    ["EXTRA BOOSTER -ONE PIECE HEROINES EDITION vol.2- [EB-05]", "One Piece Heroines Edition Vol.2", ["EB05"]],
+    ["BOOSTER PACK -THE DOMINANCE OF GOD- [OP-18]", "The Dominance of God", ["OP18"]],
     ["STARTER DECK -YELLOW Eustass\"Captain\"Kid- [ST-36]", "Yellow Eustass\"Captain\"Kid", ["ST36"]],
     ["-GREEN/YELLOW Yamato- [ST-28]", "Green/Yellow Yamato", ["ST28"]],
     ["-PURPLE/BLACK Monkey.D.Luffy- [ST-26]", "Purple/Black Monkey.D.Luffy", ["ST26"]],

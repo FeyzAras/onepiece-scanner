@@ -176,6 +176,7 @@ class CollectionExport {
   static String _howLabel(String how) => switch (how) {
         'number+name' => 'Nummer + Name',
         'import' => 'Importiert',
+        'manual' => 'Von Hand',
         _ => 'Nummer',
       };
 

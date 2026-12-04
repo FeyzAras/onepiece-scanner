@@ -18,6 +18,6 @@
   },
   "dependencies": {
     "express": "^4.19.2",
-    "one-piece-card-game-json": "^0.2.55"
+    "one-piece-card-game-json": "0.2.63"
   }
 }

@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'card_matcher.dart';
 import 'card_model.dart';
+import 'karten_suche.dart';
 import 'line_chart.dart';
 import 'my_decks.dart';
 import 'widgets.dart';
@@ -673,12 +674,11 @@ class _KartenSucheSeiteState extends State<KartenSucheSeite> {
         final deck = u.decks.deck(widget.deckId);
         if (deck == null) return const Scaffold(backgroundColor: kBg);
         final leader = deck.leaderId == null ? null : u.karte(deck.leaderId!);
-        final q = _suche.toLowerCase();
 
         final treffer = u.katalog
             .where((k) => DeckRegeln.passt(k, leader?.cardType == 'LEADER' ? leader : null))
             .where((k) => _typ == null || k.cardType == _typ)
-            .where((k) => q.isEmpty || k.name.toLowerCase().contains(q) || k.id.toLowerCase().contains(q))
+            .where((k) => KartenSuche.passt(k, _suche))
             .take(120)
             .toList();
 

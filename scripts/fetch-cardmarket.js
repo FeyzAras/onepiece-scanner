@@ -18,15 +18,28 @@ const TARGETS = [
   { url: `${BASE}/productList/products_nonsingles_${GAME_ID}.json`, file: `cm_nonsingles_${GAME_ID}.json` },
 ];
 
-async function download({ url, file }) {
+/// Mit Wiederholung: Der Datei-Server bricht gelegentlich mit ECONNRESET ab - am 04.12.
+/// zweimal hintereinander. Ohne Wiederholung lagen dann neue Produkte neben alten Preisen.
+async function download({ url, file }, versuche = 4) {
   const dataDir = path.join(__dirname, "..", "data");
   fs.mkdirSync(dataDir, { recursive: true }); // fehlt im frischen Checkout, weil nicht versioniert
   const target = path.join(dataDir, file);
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
-  const buffer = Buffer.from(await res.arrayBuffer());
-  fs.writeFileSync(target, buffer);
-  console.log(`OK: ${file} (${(buffer.length / 1024 / 1024).toFixed(2)} MB)`);
+  for (let versuch = 1; ; versuch++) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
+      const buffer = Buffer.from(await res.arrayBuffer());
+      JSON.parse(buffer.toString("utf8")); // halbe Datei? Dann lieber noch einmal
+      fs.writeFileSync(target, buffer);
+      console.log(`OK: ${file} (${(buffer.length / 1024 / 1024).toFixed(2)} MB)`);
+      return;
+    } catch (e) {
+      if (versuch >= versuche) throw e;
+      const pause = 3000 * versuch;
+      console.warn(`  ${file}: ${e.cause?.code || e.message} - neuer Versuch in ${pause / 1000} s`);
+      await new Promise((r) => setTimeout(r, pause));
+    }
+  }
 }
 
 (async () => {

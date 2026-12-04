@@ -13,16 +13,20 @@
       "bytes": 15857
     },
     "EB03": {
-      "cards": 92,
-      "bytes": 17015
+      "cards": 93,
+      "bytes": 17283
     },
     "EB04": {
       "cards": 88,
       "bytes": 15166
     },
+    "EB05": {
+      "cards": 85,
+      "bytes": 22983
+    },
     "OP01": {
-      "cards": 225,
-      "bytes": 44138
+      "cards": 226,
+      "bytes": 44407
     },
     "OP02": {
       "cards": 221,
@@ -53,44 +57,48 @@
       "bytes": 26687
     },
     "OP09": {
-      "cards": 248,
-      "bytes": 43248
+      "cards": 249,
+      "bytes": 43514
     },
     "OP10": {
       "cards": 188,
       "bytes": 31534
     },
     "OP11": {
-      "cards": 162,
-      "bytes": 24421
+      "cards": 164,
+      "bytes": 24958
     },
     "OP12": {
       "cards": 177,
       "bytes": 27167
     },
     "OP13": {
-      "cards": 189,
-      "bytes": 31014
+      "cards": 191,
+      "bytes": 31550
     },
     "OP14": {
-      "cards": 164,
-      "bytes": 25933
+      "cards": 166,
+      "bytes": 26470
     },
     "OP15": {
-      "cards": 150,
-      "bytes": 23597
+      "cards": 152,
+      "bytes": 24132
     },
     "OP16": {
-      "cards": 154,
-      "bytes": 25922
+      "cards": 155,
+      "bytes": 26189
     },
     "OP17": {
-      "cards": 159,
-      "bytes": 27439
+      "cards": 164,
+      "bytes": 28780
+    },
+    "OP18": {
+      "cards": 152,
+      "bytes": 40448
     },
     "P": {
-      "cards": 253,
-      "bytes": 56045
+      "cards": 261,
+      "bytes": 58131
     },
     "PRB01": {
       "cards": 2,
@@ -166,7 +174,7 @@
     },
     "ST17": {
       "cards": 14,
-      "bytes": 3947
+      "bytes": 3948
     },
     "ST18": {
       "cards": 16,
@@ -193,8 +201,8 @@
       "bytes": 1604
     },
     "ST24": {
-      "cards": 6,
-      "bytes": 1595
+      "cards": 7,
+      "bytes": 1862
     },
     "ST25": {
       "cards": 5,
@@ -233,8 +241,8 @@
       "bytes": 1554
     },
     "ST34": {
-      "cards": 5,
-      "bytes": 1516
+      "cards": 6,
+      "bytes": 1783
     },
     "ST35": {
       "cards": 5,

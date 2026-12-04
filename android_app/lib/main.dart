@@ -16,6 +16,7 @@ import 'collection_view.dart';
 import 'deck_model.dart';
 import 'decks_view.dart';
 import 'import_view.dart';
+import 'karten_suche.dart';
 import 'my_decks.dart';
 import 'my_decks_view.dart';
 import 'overview_view.dart';
@@ -375,6 +376,53 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  /// Suche oeffnen und Karten von Hand aufnehmen.
+  Future<void> _karteSuchen() async {
+    final matcher = _matcher;
+    if (matcher == null) return;
+    await KarteHinzufuegenSeite.oeffnen(
+      context,
+      katalog: matcher.cards,
+      ordner: _folders,
+      aktiverOrdner: _activeFolderId,
+      preisVon: _priceOf,
+      onHinzufuegen: _karteHinzufuegen,
+    );
+  }
+
+  /// Nimmt eine Karte von Hand auf - wie ein Scan, nur ohne Kamera: Sie landet vorn in der
+  /// Sammlung, und eine gesuchte Karte wird von der Wunschliste gestrichen. "Rueckgaengig"
+  /// nimmt beides zurueck.
+  void _karteHinzufuegen(OpCard card, int anzahl, String folderId) {
+    final jetzt = DateTime.now();
+    final neu = [
+      for (var i = 0; i < anzahl; i++) CollectionEntry(card: card, folderId: folderId, how: 'manual', at: jetzt),
+    ];
+    final wunschVorher = Map.of(_wunschliste.eintraege);
+    setState(() => _collection.insertAll(0, neu));
+    for (var i = 0; i < anzahl; i++) {
+      if (_wunschliste.abhaken(card) == null) break;
+    }
+    _persist();
+
+    if (!mounted) return;
+    final ordnerName = _folders.firstWhere((f) => f.id == folderId, orElse: () => _activeFolder).name;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('$anzahl× ${card.name} (${card.motivName}) in „$ordnerName"'),
+      duration: const Duration(seconds: 5),
+      action: SnackBarAction(
+        label: 'Rückgängig',
+        onPressed: () {
+          setState(() => _collection.removeWhere((e) => neu.any((n) => identical(n, e))));
+          for (final id in {card.id, card.baseId}) {
+            _wunschliste.setzen(id, wunschVorher[id] ?? 0);
+          }
+          _persist();
+        },
+      ),
+    ));
+  }
+
   /// Mehrere Karten auf einmal vormerken, mit Rueckmeldung.
   void _aufWunschliste(Map<String, int> karten) {
     final neu = _wunschliste.hinzufuegen(karten);
@@ -427,6 +475,7 @@ class _HomePageState extends State<HomePage> {
       activeFolderId: _activeFolderId,
       priceOf: _priceOf,
       sicherungVom: sicherungVom,
+      onKarteSuchen: _karteSuchen,
       onRueckgaengig: () async {
         if (await CollectionStore.restoreBackup()) {
           await _load();
@@ -745,6 +794,7 @@ class _HomePageState extends State<HomePage> {
                 activeFolderName: _activeFolder.name,
                 onScanned: _onScanned,
                 onPickFolder: _manageFolders,
+                onKarteSuchen: _karteSuchen,
               ),
               CollectionView(
                 entries: _collection,
@@ -755,6 +805,7 @@ class _HomePageState extends State<HomePage> {
                 variantsOf: (card) => _matcher?.variantsOf(card) ?? [card],
                 onManageFolders: _manageFolders,
                 onImport: _import,
+                onKarteSuchen: _karteSuchen,
                 onCheckUpdate: () => _updatePruefen(manuell: true),
                 appVersion: _version,
                 priceOf: _priceOf,

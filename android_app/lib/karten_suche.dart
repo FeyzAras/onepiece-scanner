@@ -1,0 +1,308 @@
+import 'package:flutter/material.dart';
+
+import 'card_model.dart';
+import 'collection_store.dart';
+import 'widgets.dart';
+
+/// Karten im Katalog finden - nach Name, Nummer, Set, Seltenheit, Produkt oder Motiv.
+///
+/// Gross-/Kleinschreibung und Satzzeichen zaehlen nicht: "edward newgate" findet
+/// "Edward.Newgate", "op17040" findet OP17-040. Mehrere Woerter muessen alle passen -
+/// "newgate sp" findet die SP-Karte, "zoro op01" die Zoros aus OP01.
+class KartenSuche {
+  static String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9äöüß]+'), ' ').trim();
+  static String _kompakt(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+  /// Einmal je Karte gebaut - sonst bei jedem Tastendruck 5.000 Texte neu.
+  static final _cache = Expando<String>('suchtext');
+
+  /// Der Text, in dem gesucht wird.
+  static String suchtext(OpCard k) => _cache[k] ??= _baueSuchtext(k);
+
+  static String _baueSuchtext(OpCard k) => [
+        _norm(k.name),
+        _norm(k.id),
+        _kompakt(k.baseId),
+        _kompakt(k.id),
+        k.setCode.toLowerCase(),
+        _norm(k.rarity),
+        _norm(k.cardType),
+        _norm(k.produkt ?? ''),
+        k.motivName.toLowerCase(),
+        if (k.alt) 'alt art alt-art',
+        if (k.jpOnly) 'japanisch',
+      ].join(' ');
+
+  static List<String> _woerter(String anfrage) => _norm(anfrage).split(' ').where((w) => w.isNotEmpty).toList();
+
+  static bool passt(OpCard k, String anfrage) {
+    final woerter = _woerter(anfrage);
+    if (woerter.isEmpty) return true;
+    final text = suchtext(k);
+    return woerter.every(text.contains);
+  }
+
+  /// Treffer, die besten zuerst: exakte Nummer, dann Name beginnt mit der Anfrage, dann
+  /// Name enthaelt sie, dann der Rest - jeweils nach Nummer und Motiv.
+  static List<OpCard> suchen(List<OpCard> katalog, String anfrage, {int max = 150}) {
+    final woerter = _woerter(anfrage);
+    if (woerter.isEmpty) return const [];
+    final kompakt = _kompakt(anfrage);
+    final ganz = _norm(anfrage);
+
+    int rang(OpCard k) {
+      if (kompakt == _kompakt(k.baseId) || kompakt == _kompakt(k.id)) return 0;
+      final name = _norm(k.name);
+      if (name.startsWith(ganz)) return 1;
+      if (name.contains(ganz)) return 2;
+      return 3;
+    }
+
+    final treffer = [
+      for (final k in katalog)
+        if (woerter.every(suchtext(k).contains)) (karte: k, rang: rang(k)),
+    ];
+    treffer.sort((a, b) {
+      final r = a.rang.compareTo(b.rang);
+      if (r != 0) return r;
+      final n = a.karte.baseId.compareTo(b.karte.baseId);
+      return n != 0 ? n : a.karte.motivIndex.compareTo(b.karte.motivIndex);
+    });
+    return [for (final t in treffer.take(max)) t.karte];
+  }
+}
+
+/// Karte suchen und von Hand in die Sammlung aufnehmen - fuer Karten, die sich nicht
+/// scannen lassen, oder wer lieber tippt.
+class KarteHinzufuegenSeite extends StatefulWidget {
+  final List<OpCard> katalog;
+  final List<ScanFolder> ordner;
+  final String aktiverOrdner;
+  final double Function(OpCard card) preisVon;
+
+  /// Nimmt [anzahl] Exemplare in [ordnerId] auf.
+  final void Function(OpCard karte, int anzahl, String ordnerId) onHinzufuegen;
+
+  const KarteHinzufuegenSeite({
+    super.key,
+    required this.katalog,
+    required this.ordner,
+    required this.aktiverOrdner,
+    required this.preisVon,
+    required this.onHinzufuegen,
+  });
+
+  static Future<void> oeffnen(
+    BuildContext context, {
+    required List<OpCard> katalog,
+    required List<ScanFolder> ordner,
+    required String aktiverOrdner,
+    required double Function(OpCard card) preisVon,
+    required void Function(OpCard karte, int anzahl, String ordnerId) onHinzufuegen,
+  }) =>
+      Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => KarteHinzufuegenSeite(
+          katalog: katalog,
+          ordner: ordner,
+          aktiverOrdner: aktiverOrdner,
+          preisVon: preisVon,
+          onHinzufuegen: onHinzufuegen,
+        ),
+      ));
+
+  @override
+  State<KarteHinzufuegenSeite> createState() => _KarteHinzufuegenSeiteState();
+}
+
+class _KarteHinzufuegenSeiteState extends State<KarteHinzufuegenSeite> {
+  String _anfrage = '';
+  late String _ordner = widget.ordner.any((f) => f.id == widget.aktiverOrdner)
+      ? widget.aktiverOrdner
+      : (widget.ordner.isEmpty ? CollectionStore.defaultFolderId : widget.ordner.first.id);
+
+  @override
+  Widget build(BuildContext context) {
+    final treffer = KartenSuche.suchen(widget.katalog, _anfrage);
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(
+        backgroundColor: kSurface,
+        title: const Text('Karte hinzufügen', style: TextStyle(fontSize: 17)),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+            child: TextField(
+              autofocus: true,
+              onChanged: (v) => setState(() => _anfrage = v),
+              decoration: InputDecoration(
+                hintText: 'Name, Nummer oder Set – z. B. „newgate sp"',
+                prefixIcon: const Icon(Icons.search, size: 19, color: kDim),
+                filled: true,
+                fillColor: kRow,
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+          if (_anfrage.trim().isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Suche nach Name („Edward Newgate"), Nummer („OP17-040") oder Set („OP18"). '
+                'Mehrere Wörter grenzen ein: „newgate sp", „zoro parallele". '
+                'Jedes Motiv steht mit Bild da – tippe auf das, das deine Karte zeigt.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: kDim, fontSize: 13, height: 1.5),
+              ),
+            )
+          else if (treffer.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('Keine Karte gefunden.', style: TextStyle(color: kDim)),
+            )
+          else ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  treffer.length >= 150 ? 'Mehr als 150 Treffer – genauer suchen' : '${treffer.length} Treffer',
+                  style: const TextStyle(fontSize: 11.5, color: kDim),
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(12, 2, 12, 24),
+                itemCount: treffer.length,
+                itemBuilder: (context, i) => _zeile(treffer[i]),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _zeile(OpCard k) {
+    final preis = widget.preisVon(k);
+    return InkWell(
+      onTap: () => _hinzufuegen(k),
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            GestureDetector(onTap: () => FullScreenCard.show(context, k), child: CardImage(card: k, width: 44)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(k.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  Text('${k.baseId} · ${k.motivName} · ${k.rarity}',
+                      style: const TextStyle(fontSize: 11.5, color: kDim)),
+                  if (k.produkt != null)
+                    Text(k.produkt!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: kDim)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(preis > 0 ? formatEuro(preis) : '–', style: const TextStyle(fontSize: 12.5, color: kGold, fontWeight: FontWeight.w600)),
+            const SizedBox(width: 4),
+            const Icon(Icons.add_circle_outline, color: kDim, size: 22),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Anzahl und Ordner waehlen, dann aufnehmen. Die Seite bleibt offen - wer mehrere Karten
+  /// von Hand eintraegt, sucht gleich die naechste.
+  Future<void> _hinzufuegen(OpCard k) async {
+    var anzahl = 1;
+    var ordner = _ordner;
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: kSurface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setze) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    CardImage(card: k, width: 70),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(k.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                          Text('${k.baseId} · ${k.motivName} · ${k.rarity}', style: const TextStyle(fontSize: 12, color: kDim)),
+                          if (k.produkt != null) Text(k.produkt!, style: const TextStyle(fontSize: 11.5, color: kDim)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    const Text('Anzahl', style: TextStyle(fontSize: 14)),
+                    const Spacer(),
+                    IconButton(
+                      onPressed: anzahl > 1 ? () => setze(() => anzahl--) : null,
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
+                    SizedBox(
+                      width: 28,
+                      child: Text('$anzahl', textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                    ),
+                    IconButton(
+                      onPressed: anzahl < 99 ? () => setze(() => anzahl++) : null,
+                      icon: const Icon(Icons.add_circle_outline),
+                    ),
+                  ],
+                ),
+                if (widget.ordner.length > 1)
+                  Row(
+                    children: [
+                      const Text('Ordner', style: TextStyle(fontSize: 14)),
+                      const Spacer(),
+                      DropdownButton<String>(
+                        value: ordner,
+                        dropdownColor: kRow,
+                        underline: const SizedBox.shrink(),
+                        style: const TextStyle(fontSize: 14, color: kGold),
+                        items: [for (final f in widget.ordner) DropdownMenuItem(value: f.id, child: Text(f.name))],
+                        onChanged: (v) => setze(() => ordner = v ?? ordner),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    icon: const Icon(Icons.add),
+                    label: Text('$anzahl× hinzufügen'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _ordner = ordner);
+    widget.onHinzufuegen(k, anzahl, ordner);
+  }
+}

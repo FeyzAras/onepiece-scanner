@@ -54,6 +54,11 @@ const List<String> _knownPrefixes = ['OP', 'ST', 'EB', 'PRB', 'P'];
 /// als belastbar. Darunter wird die Standardversion genommen.
 const int kArtworkDecisionMargin = 4;
 
+/// Bis zu diesem Abstand zeigen zwei Motive dasselbe Bild - etwa ein Nachdruck (_r1) und
+/// die Normalversion. Zwischen solchen Zwillingen laesst sich am Bild nicht entscheiden;
+/// sie zaehlen als ein Kandidat, und es gilt das Motiv mit dem kleinsten Platz.
+const int kArtworkTwinBits = 4;
+
 final RegExp _candidateRe = RegExp(r'\b([A-Za-z0-9]{1,5})\s*[-–—_.·]\s*(\d{3})\b');
 final RegExp _headSplitRe = RegExp(r'^([A-Z0-9]*?)([0-9O]{0,2})$');
 
@@ -119,9 +124,13 @@ class CardMatcher {
     for (final c in cards) {
       map.putIfAbsent(c.baseId.toUpperCase(), () => []).add(c);
     }
-    // Standardversion (ohne Alt-Art-Kennzeichnung) zuerst
+    // Normalversion zuerst, dann -ALT, -ALT2 ... - feste Reihenfolge, die Rueckfall-
+    // Entscheidung nimmt das erste Motiv
     for (final list in map.values) {
-      list.sort((a, b) => (a.alt ? 1 : 0).compareTo(b.alt ? 1 : 0));
+      list.sort((a, b) {
+        final alt = (a.alt ? 1 : 0).compareTo(b.alt ? 1 : 0);
+        return alt != 0 ? alt : a.motivIndex.compareTo(b.motivIndex);
+      });
     }
     return map;
   }
@@ -153,6 +162,13 @@ class CardMatcher {
     return MatchOutcome(nameOnlyHint: _bestNameGuess(joined));
   }
 
+  /// Waehlt das Motiv am Bild. Seit v0.14 sind alle Motive Kandidaten - auch SP-Karten
+  /// und Nachdrucke -ALT2, -ALT3 ... (vorher nur Normalversion und -ALT).
+  ///
+  /// Messung mit simuliertem Kamerarauschen (10 von 64 Bit gekippt, alle 3.293 Motive mit
+  /// Fingerabdruck): weitere Motive zu 94 % richtig (vorher nie), Normalversion und -ALT
+  /// 97,8 % statt 98,4 %. Ein falsches Motiv wird praktisch nie gewaehlt - wer unsicher ist,
+  /// faellt auf die Normalversion zurueck. Siehe ENTWICKLUNG.md, "Artwork-Unterscheidung".
   ({OpCard card, ArtworkPick pick}) _pickVariant(List<OpCard> variants, String? cameraHash) {
     if (variants.length == 1) return (card: variants.first, pick: ArtworkPick.single);
 
@@ -163,10 +179,22 @@ class CardMatcher {
         if (h != null) scored.add((card: v, distance: ImageHash.distance(cameraHash, h)));
       }
       if (scored.length >= 2) {
-        scored.sort((a, b) => a.distance.compareTo(b.distance));
-        final margin = scored[1].distance - scored[0].distance;
-        if (margin >= kArtworkDecisionMargin) {
-          return (card: scored.first.card, pick: ArtworkPick.byImage);
+        scored.sort((a, b) {
+          final d = a.distance.compareTo(b.distance);
+          return d != 0 ? d : a.card.motivIndex.compareTo(b.card.motivIndex);
+        });
+        final bester = scored.first;
+        bool zwilling(OpCard c) => ImageHash.distance(c.imgHash!, bester.card.imgHash!) <= kArtworkTwinBits;
+        // Unter bildgleichen Zwillingen das Motiv mit dem kleinsten Platz (Normal vor Nachdruck)
+        final wahl = scored
+            .where((s) => zwilling(s.card))
+            .map((s) => s.card)
+            .reduce((a, b) => b.motivIndex < a.motivIndex ? b : a);
+        final naechstesAnderes = scored.where((s) => !zwilling(s.card)).firstOrNull;
+        // Nur Zwillinge (Normalversion und Nachdruck mit demselben Bild): nichts zu entscheiden
+        if (naechstesAnderes == null) return (card: wahl, pick: ArtworkPick.fallback);
+        if (naechstesAnderes.distance - bester.distance >= kArtworkDecisionMargin) {
+          return (card: wahl, pick: ArtworkPick.byImage);
         }
       }
     }
