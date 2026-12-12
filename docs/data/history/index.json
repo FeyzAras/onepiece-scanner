@@ -1,256 +1,256 @@
 {
-  "generated": "2026-12-11",
+  "generated": "2026-12-12",
   "first": "2026-10-04",
-  "last": "2026-12-11",
-  "days": 55,
+  "last": "2026-12-12",
+  "days": 56,
   "sets": {
     "EB01": {
       "cards": 112,
-      "bytes": 22677
+      "bytes": 23063
     },
     "EB02": {
       "cards": 86,
-      "bytes": 17405
+      "bytes": 17715
     },
     "EB03": {
       "cards": 93,
-      "bytes": 18908
+      "bytes": 19235
     },
     "EB04": {
       "cards": 88,
-      "bytes": 16648
+      "bytes": 16945
     },
     "EB05": {
       "cards": 85,
-      "bytes": 24445
+      "bytes": 24740
     },
     "OP01": {
       "cards": 226,
-      "bytes": 48400
+      "bytes": 49198
     },
     "OP02": {
       "cards": 221,
-      "bytes": 43366
+      "bytes": 44080
     },
     "OP03": {
       "cards": 229,
-      "bytes": 44854
+      "bytes": 45545
     },
     "OP04": {
       "cards": 193,
-      "bytes": 36076
+      "bytes": 36655
     },
     "OP05": {
       "cards": 254,
-      "bytes": 50834
+      "bytes": 51669
     },
     "OP06": {
       "cards": 258,
-      "bytes": 51029
+      "bytes": 51840
     },
     "OP07": {
       "cards": 210,
-      "bytes": 39185
+      "bytes": 39853
     },
     "OP08": {
       "cards": 168,
-      "bytes": 29194
+      "bytes": 29697
     },
     "OP09": {
       "cards": 249,
-      "bytes": 47516
+      "bytes": 48317
     },
     "OP10": {
       "cards": 188,
-      "bytes": 34346
+      "bytes": 34910
     },
     "OP11": {
       "cards": 164,
-      "bytes": 27335
+      "bytes": 27805
     },
     "OP12": {
       "cards": 177,
-      "bytes": 29788
+      "bytes": 30308
     },
     "OP13": {
       "cards": 191,
-      "bytes": 34728
+      "bytes": 35366
     },
     "OP14": {
       "cards": 166,
-      "bytes": 29161
+      "bytes": 29704
     },
     "OP15": {
       "cards": 152,
-      "bytes": 26459
+      "bytes": 26922
     },
     "OP16": {
       "cards": 155,
-      "bytes": 28559
+      "bytes": 29034
     },
     "OP17": {
       "cards": 164,
-      "bytes": 31340
+      "bytes": 31854
     },
     "OP18": {
       "cards": 152,
-      "bytes": 42623
+      "bytes": 43055
     },
     "P": {
       "cards": 261,
-      "bytes": 63300
+      "bytes": 64332
     },
     "PRB01": {
       "cards": 2,
-      "bytes": 1183
+      "bytes": 1204
     },
     "PRB02": {
       "cards": 38,
-      "bytes": 9562
+      "bytes": 9735
     },
     "ST01": {
       "cards": 61,
-      "bytes": 15808
+      "bytes": 16069
     },
     "ST02": {
       "cards": 42,
-      "bytes": 9271
+      "bytes": 9410
     },
     "ST03": {
       "cards": 43,
-      "bytes": 10258
+      "bytes": 10411
     },
     "ST04": {
       "cards": 36,
-      "bytes": 8263
+      "bytes": 8392
     },
     "ST05": {
       "cards": 34,
-      "bytes": 6214
+      "bytes": 6319
     },
     "ST06": {
       "cards": 26,
-      "bytes": 5541
+      "bytes": 5629
     },
     "ST07": {
       "cards": 25,
-      "bytes": 5187
+      "bytes": 5276
     },
     "ST08": {
       "cards": 16,
-      "bytes": 3268
+      "bytes": 3325
     },
     "ST09": {
       "cards": 19,
-      "bytes": 3822
+      "bytes": 3887
     },
     "ST10": {
       "cards": 29,
-      "bytes": 7490
+      "bytes": 7605
     },
     "ST11": {
       "cards": 9,
-      "bytes": 2587
+      "bytes": 2624
     },
     "ST12": {
       "cards": 26,
-      "bytes": 5364
+      "bytes": 5455
     },
     "ST13": {
       "cards": 48,
-      "bytes": 11644
+      "bytes": 11817
     },
     "ST14": {
       "cards": 29,
-      "bytes": 6363
+      "bytes": 6459
     },
     "ST15": {
       "cards": 11,
-      "bytes": 3528
+      "bytes": 3590
     },
     "ST16": {
       "cards": 13,
-      "bytes": 3721
+      "bytes": 3776
     },
     "ST17": {
       "cards": 14,
-      "bytes": 4277
+      "bytes": 4342
     },
     "ST18": {
       "cards": 16,
-      "bytes": 4908
+      "bytes": 4982
     },
     "ST19": {
       "cards": 7,
-      "bytes": 1977
+      "bytes": 2010
     },
     "ST20": {
       "cards": 7,
-      "bytes": 1937
+      "bytes": 1969
     },
     "ST21": {
       "cards": 37,
-      "bytes": 9279
+      "bytes": 9419
     },
     "ST22": {
       "cards": 31,
-      "bytes": 7129
+      "bytes": 7236
     },
     "ST23": {
       "cards": 6,
-      "bytes": 1751
+      "bytes": 1782
     },
     "ST24": {
       "cards": 7,
-      "bytes": 2037
+      "bytes": 2072
     },
     "ST25": {
       "cards": 5,
-      "bytes": 1585
+      "bytes": 1616
     },
     "ST26": {
       "cards": 6,
-      "bytes": 1986
+      "bytes": 2021
     },
     "ST27": {
       "cards": 6,
-      "bytes": 1886
+      "bytes": 1922
     },
     "ST28": {
       "cards": 5,
-      "bytes": 1661
+      "bytes": 1690
     },
     "ST29": {
       "cards": 31,
-      "bytes": 6840
+      "bytes": 6956
     },
     "ST30": {
       "cards": 34,
-      "bytes": 8274
+      "bytes": 8403
     },
     "ST31": {
       "cards": 6,
-      "bytes": 2055
+      "bytes": 2092
     },
     "ST32": {
       "cards": 6,
-      "bytes": 2005
+      "bytes": 2039
     },
     "ST33": {
       "cards": 5,
-      "bytes": 1699
+      "bytes": 1728
     },
     "ST34": {
       "cards": 6,
-      "bytes": 1948
+      "bytes": 1981
     },
     "ST35": {
       "cards": 5,
-      "bytes": 1595
+      "bytes": 1622
     },
     "ST36": {
       "cards": 5,
-      "bytes": 1694
+      "bytes": 1723
     }
   }
 }
