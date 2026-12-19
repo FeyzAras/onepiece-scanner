@@ -7,6 +7,9 @@
          Einstellungen freigeben ("Unbekannte Apps installieren") - ohne diesen Eintrag
          taucht die App dort gar nicht erst auf. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- Preisalarm: Ab Android 13 fragt die App einmalig, wenn der Nutzer den Alarm
+         einschaltet. Ohne Zustimmung laeuft die Pruefung weiter, nur ohne Mitteilung. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-feature android:name="android.hardware.camera" android:required="true"/>
 
     <application

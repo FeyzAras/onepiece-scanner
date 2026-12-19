@@ -25,6 +25,8 @@ class KartenSuche {
         _kompakt(k.baseId),
         _kompakt(k.id),
         k.setCode.toLowerCase(),
+        // Set des Produkts: "op18" findet auch die SP-Karten aus dem OP-18-Display
+        for (final s in k.produktSets) s.toLowerCase(),
         _norm(k.rarity),
         _norm(k.cardType),
         _norm(k.produkt ?? ''),
@@ -222,87 +224,104 @@ class _KarteHinzufuegenSeiteState extends State<KarteHinzufuegenSeite> {
   /// Anzahl und Ordner waehlen, dann aufnehmen. Die Seite bleibt offen - wer mehrere Karten
   /// von Hand eintraegt, sucht gleich die naechste.
   Future<void> _hinzufuegen(OpCard k) async {
-    var anzahl = 1;
-    var ordner = _ordner;
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: kSurface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setze) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    CardImage(card: k, width: 70),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(k.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                          Text('${k.baseId} · ${k.motivName} · ${k.rarity}', style: const TextStyle(fontSize: 12, color: kDim)),
-                          if (k.produkt != null) Text(k.produkt!, style: const TextStyle(fontSize: 11.5, color: kDim)),
-                        ],
-                      ),
+    final wahl = await anzahlUndOrdnerWaehlen(context, karte: k, ordner: widget.ordner, vorschlag: _ordner);
+    if (wahl == null || !mounted) return;
+    setState(() => _ordner = wahl.ordner);
+    widget.onHinzufuegen(k, wahl.anzahl, wahl.ordner);
+  }
+}
+
+/// Blatt "Anzahl und Ordner" vor dem Aufnehmen einer Karte. Null bei Abbruch.
+///
+/// Gemeinsam fuer die Seite "Karte hinzufuegen" und die Kartendetails im Reiter "Karten".
+Future<({int anzahl, String ordner})?> anzahlUndOrdnerWaehlen(
+  BuildContext context, {
+  required OpCard karte,
+  required List<ScanFolder> ordner,
+  required String vorschlag,
+}) async {
+  final k = karte;
+  var anzahl = 1;
+  var gewaehlt = ordner.any((f) => f.id == vorschlag)
+      ? vorschlag
+      : (ordner.isEmpty ? CollectionStore.defaultFolderId : ordner.first.id);
+  final ok = await showModalBottomSheet<bool>(
+    context: context,
+    backgroundColor: kSurface,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setze) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  CardImage(card: k, width: 70),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(k.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        Text('${k.baseId} · ${k.motivName} · ${k.rarity}', style: const TextStyle(fontSize: 12, color: kDim)),
+                        if (k.produkt != null) Text(k.produkt!, style: const TextStyle(fontSize: 11.5, color: kDim)),
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 16),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  const Text('Anzahl', style: TextStyle(fontSize: 14)),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: anzahl > 1 ? () => setze(() => anzahl--) : null,
+                    icon: const Icon(Icons.remove_circle_outline),
+                  ),
+                  SizedBox(
+                    width: 28,
+                    child: Text('$anzahl', textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  ),
+                  IconButton(
+                    onPressed: anzahl < 99 ? () => setze(() => anzahl++) : null,
+                    icon: const Icon(Icons.add_circle_outline),
+                  ),
+                ],
+              ),
+              if (ordner.length > 1)
                 Row(
                   children: [
-                    const Text('Anzahl', style: TextStyle(fontSize: 14)),
+                    const Text('Ordner', style: TextStyle(fontSize: 14)),
                     const Spacer(),
-                    IconButton(
-                      onPressed: anzahl > 1 ? () => setze(() => anzahl--) : null,
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
-                    SizedBox(
-                      width: 28,
-                      child: Text('$anzahl', textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                    ),
-                    IconButton(
-                      onPressed: anzahl < 99 ? () => setze(() => anzahl++) : null,
-                      icon: const Icon(Icons.add_circle_outline),
+                    DropdownButton<String>(
+                      value: gewaehlt,
+                      dropdownColor: kRow,
+                      underline: const SizedBox.shrink(),
+                      style: const TextStyle(fontSize: 14, color: kGold),
+                      items: [for (final f in ordner) DropdownMenuItem(value: f.id, child: Text(f.name))],
+                      onChanged: (v) => setze(() => gewaehlt = v ?? gewaehlt),
                     ),
                   ],
                 ),
-                if (widget.ordner.length > 1)
-                  Row(
-                    children: [
-                      const Text('Ordner', style: TextStyle(fontSize: 14)),
-                      const Spacer(),
-                      DropdownButton<String>(
-                        value: ordner,
-                        dropdownColor: kRow,
-                        underline: const SizedBox.shrink(),
-                        style: const TextStyle(fontSize: 14, color: kGold),
-                        items: [for (final f in widget.ordner) DropdownMenuItem(value: f.id, child: Text(f.name))],
-                        onChanged: (v) => setze(() => ordner = v ?? ordner),
-                      ),
-                    ],
-                  ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    icon: const Icon(Icons.add),
-                    label: Text('$anzahl× hinzufügen'),
-                  ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  icon: const Icon(Icons.add),
+                  label: Text('$anzahl× hinzufügen'),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => _ordner = ordner);
-    widget.onHinzufuegen(k, anzahl, ordner);
-  }
+    ),
+  );
+  if (ok != true) return null;
+  return (anzahl: anzahl, ordner: gewaehlt);
 }

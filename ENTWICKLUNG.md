@@ -13,7 +13,8 @@ in [README.md](README.md).
 # Android-App bauen
 cd android_app
 flutter pub get
-flutter test                                  # 302 Tests, laufen ohne Gerät
+flutter test                                  # 345 Tests, laufen ohne Gerät
+(cd android && ./gradlew :app:testDebugUnitTest)  # 14 Kotlin-Tests: Rechnung des Preisalarms
 flutter build apk --release --split-per-abi   # -> build/app/outputs/flutter-apk/
 
 # Daten aktualisieren
@@ -58,9 +59,17 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     card_model.dart     Kartendaten und Preis-Datenmodell, Motiv-Platz (-ALT, -ALTk)
     card_versions.dart  Cardmarket-Versionen je Nummer: Modell, Datei, Speicher, Gruppierung
     karten_suche.dart   Katalogsuche (Name, Nummer, Set ...) und Seite "Karte hinzufügen"
+    karten_katalog.dart Reiter „Karten": sortieren und filtern — ohne UI
+    karten_view.dart    Reiter „Karten": Suche, Sortierung, Set, Filterblatt
+    karten_details.dart Detailblatt einer Katalogkarte, KartenUmgebung (Preis, Besitz, Verlauf ...)
     collection_view.dart Sammlung: Raster, Suche, Sortierung, Kartendetails
     collection_store.dart Dauerhafte Speicherung (Ordner, Scans, Versionswahl, Sicherung)
-    collection_export.dart CSV-Export und JSON-Sicherung
+    collection_export.dart Export-Formate: Cardmarket-CSV, Wunschliste, Excel-Tabelle, JSON-Sicherung
+    export_blatt.dart   Export-Blatt: Umfang (Sammlung/Ordner), Format, Speichern/Teilen/Kopieren
+    datei_ablage.dart   Brücke zu DateiChannel.kt: in „Download" speichern, öffnen, teilen
+    preis_aenderungen.dart Preisänderungen je Karte aus dem Verlauf, Filter, Sortierung — ohne UI
+    preis_aenderungen_view.dart Seite „Preisänderungen", Spannen-Blatt, Preisalarm-Blatt
+    preis_alarm.dart    Preisalarm: Einstellungen, Dateien zur Kotlin-Prüfung, MethodChannel
     collection_import.dart Listen einlesen — Formaterkennung und Zuordnung, ohne UI
     import_view.dart    Import-Blatt: Quelle, Vorschau, Zielordner, Einfügemodus
     csv_reader.dart     CSV zerlegen (Quoting, Trennzeichen, Kodierung)
@@ -80,9 +89,15 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     price_store.dart    Tagesaktuelle Preise nachladen
     widgets.dart        Gemeinsame Bausteine und Farben (inkl. geprüfter Diagrammfarben)
   assets/             cards.json, decks.json, sets.json, versions.json (in die App eingebacken)
-  test/               302 Tests, laufen ohne Gerät (davon 7 Oberflächentests)
+  test/               345 Tests, laufen ohne Gerät (davon 15 Oberflächentests)
   android/app/src/main/kotlin/…/InstallChannel.kt, InstallStatusReceiver.kt
                       PackageInstaller-Sitzung für die Aktualisierung aus der App
+  android/app/src/main/kotlin/…/DateiChannel.kt
+                      Datei über MediaStore in „Download" legen und öffnen
+  android/app/src/main/kotlin/…/PreisAlarm.kt, PreisAlarmLogik.kt
+                      Hintergrundprüfung (WorkManager), Mitteilung; die Rechnung ohne Android-Klassen
+  android/app/src/test/kotlin/…/PreisAlarmLogikTest.kt
+                      JVM-Tests der Alarm-Rechnung (gradlew :app:testDebugUnitTest)
 
 scripts/              Datenpflege (Node, läuft nur beim Entwickeln/in CI)
 docs/                 Web-Version (PWA) + die Datendateien, die die App nachlädt
@@ -252,6 +267,78 @@ Katalog-Update an.
 
 **Nicht geprüft:** Sperrlisten — in den Quelldaten stehen sie nicht. Die App sagt das im Editor
 dazu. Eine Sperrliste wäre die naheliegende Erweiterung (siehe Abschnitt 9).
+
+### Reiter „Karten" (seit v0.15.0)
+
+Der ganze Katalog zum Durchsuchen, nach dem Vorbild der Cardmarket-Suche. `karten_katalog.dart`
+rechnet (ohne UI), `karten_view.dart` zeigt, `karten_details.dart` ist das Detailblatt, das auch
+die Seite „Preisänderungen" benutzt.
+
+| Entscheidung | Begründung |
+| --- | --- |
+| Set-Zugehörigkeit: `setCode` **oder** `produktSets` (`KartenKatalog.imSet`) | SP-Karten wie die OP17-040 aus dem OP-18-Display tragen eine fremde Nummer. „op18" muss sie finden — die Suche der Sammlung kennt `produktSets` seitdem auch |
+| Ohne Preis immer ans Ende, in beiden Richtungen | sonst stünden bei „Preis aufsteigend" die Motive ohne eigenes Cardmarket-Produkt ganz oben |
+| Gleicher Name: Nummernfolge auch bei „Z–A" | nur die Namen kehren sich um; die Zoros bleiben in Albumreihenfolge |
+| Seltenheit: TR, SP, SEC, SR, L, R, UC, C, Promos zuletzt | die Seltenheit einer Promo sagt nichts über den Wert |
+| `KartenUmgebung` als ein Objekt | Details brauchen Preis, Versionen, Besitz, Verlauf, Wunschliste, Set-Namen und „hinzufügen" — einzeln durchgereicht würde jede neue Aufrufstelle zur Parameterlawine |
+| Trefferliste mit Signatur zwischengespeichert (`u.stand` = `_datenStand` in main.dart) | neu gerechnet wird nur, wenn sich Filter, Sortierung, Sammlung, Preise, Versionen oder Versionswahl ändern — nicht bei jedem `setState` der App |
+| Knopfreihen umbrechen (`Wrap`) statt seitlich scrollen | bei 360 dp Breite lagen „Filter" und „Spanne" außerhalb des Bildes; gefunden von den Widget-Tests |
+
+### Export (seit v0.15.0)
+
+`collection_export.dart` baut die vier Formate, `export_blatt.dart` ist das Blatt,
+`datei_ablage.dart` + `DateiChannel.kt` legen die Datei ab.
+
+| Entscheidung | Begründung |
+| --- | --- |
+| Cardmarket-CSV im Format von TCGPowerTools: Komma, Dezimalpunkt, UTF-8 ohne BOM, Spalten `cardmarketId, quantity, name, set, cn, condition, language, price, comment` | Cardmarket selbst nimmt von privaten Konten keine Datei an (Abschnitt 6); TCGPowerTools ist der Weg dorthin |
+| Eine Zeile je Produktnummer und Sprache | zwei Exemplare derselben Version sind `quantity 2`; dieselbe Nummer in zwei Versionen sind zwei Zeilen. Ohne Produktnummer: eine Zeile je Karte mit leerer `cardmarketId` |
+| `language` = Japanese bei `jpOnly` und „(Non-English)"-Ausgaben | sonst ginge ein japanischer Druck als englischer ins Angebot |
+| `set` = Ausgabe ohne „· Nr. N", leer bei „Sonderausgabe", „Promo-Sammlung", „Cardmarket-Ausgabe" | das sind Namen der App, nicht Cardmarkets |
+| Wunschliste als Text `4x Name NUMMER`, Klammern im Namen durch Leerzeichen ersetzt | Cardmarkets „Wants" lesen Klammern als Versionsangabe |
+| Die eigene Cardmarket-CSV wird wieder eingelesen | `cardmarketId` → `findeProdukt` → Motiv; ist es nicht die automatische Version, wird sie als Versionswahl übernommen. Rundlauf-Test in `export_cardmarket_test.dart` |
+| Speichern über MediaStore in „Download" (ab Android 10) | braucht keine Speicherberechtigung; Android 9: Hinweis und Teilen-Dialog |
+| BOM nur in der Excel-Tabelle | Excel braucht ihn für Umlaute, TCGPowerTools nicht |
+| Sicherung immer vollständig, Ordnerwahl dafür gesperrt | eine Teilsicherung, die wie eine ganze aussieht, war schon einmal ein stiller Datenverlust (Abschnitt 7) |
+
+### Preisänderungen und Preisalarm (seit v0.15.0)
+
+**In der App** rechnet `PreisAenderungen.berechnen` aus den Verlaufsdateien je Set (siehe
+„Der Preisverlauf"):
+
+- „Heute" ist der neueste Tag über alle geladenen Verläufe. Ein Set, dessen Verlauf nicht bis
+  heute reicht, zählt als *ohne Vergleich* — sonst verglichen sich veraltete Preise.
+- Der Vorher-Preis ist der letzte bekannte am oder vor dem Vergleichstag, **nie vor
+  `kPreiseVerlaesslichAb` (24.11.2026)**: Davor stehen die falschen japanischen Preise
+  (Abschnitt 5). Der 30-Tage-Vergleich wird deshalb vorerst gekappt, die Seite sagt das.
+- Karten mit eigener Versionswahl fehlen — der Verlauf gilt für die automatische Version
+  (bekannte Grenze, siehe oben). Die Seite nennt ihre Zahl.
+
+**Im Hintergrund** prüft ein nativer WorkManager-Auftrag, ohne die Flutter-Seite zu starten.
+App und Prüfung sprechen über Dateien in `filesDir/preisalarm/`:
+
+```
+App (Dart, preis_alarm.dart)          Datei              PreisAlarmWorker (Kotlin)
+beobachtungSchreiben()  ──────────►  beobachtung.json  ──►  Einstellungen + Karten, jeder Lauf
+standSchreiben() beim Einschalten ─►  stand.json      ◄──►  Vergleichspreise je Karte
+meldungen()  ◄─────────────────────  meldungen.json   ◄──   neueste zuerst, höchstens 100
+gesehenSetzen()  ─────────────────►  gesehen.json            (nur die App: „n neu")
+```
+
+| Entscheidung | Begründung |
+| --- | --- |
+| androidx WorkManager direkt, alle 6 h, nur mit Netz, `KEEP` | ein Flutter-Hintergrund-Plugin müsste die Dart-Engine im Hintergrund hochfahren — für einen HTTP-Abruf und einen Vergleich. Preise ändern sich einmal am Tag, 6 h genügen |
+| Rechnung in `PreisAlarmLogik.kt` ohne Android-Klassen | als JVM-Test prüfbar. Auf dem Handy fiele ein Fehler nie auf — es käme einfach keine Mitteilung |
+| **Vergleichspreis je Karte statt Vortag** | Cardmarkets Trend steigt meist über mehrere Tage (0,20 → 0,60 → 1,10 → 1,40 €). Ein Tagesvergleich hätte bei 1 € Schwelle nie gemeldet — so war die erste Fassung, vor dem Release umgebaut. Vergleichspreis: beim Einschalten der aktuelle, nach einer Meldung der gemeldete. Werden nur Anstiege gemeldet, folgt er fallenden Preisen nach unten (gemessen wird vom Tief); mit Rückgängen bleibt er bis zur Meldung stehen |
+| Versionswahl (`wahl`) im Stand | wechselt der Nutzer die Version (0,20 € → 74 €), ist das kein Marktsprung: neuer Vergleichspreis, keine Meldung |
+| Kennung `basis` aus Karten und Wahl | ändert sich die Sammlung, wird die Preisliste auch ohne neuen Preisstand gelesen, damit neue Karten ihren ersten Vergleichspreis bekommen. Sonst `If-None-Match` → 304 |
+| Preis wie in der App: gewählte Version aus `versions.json`, sonst Tagespreis | sonst meldete der Alarm Beträge, die die App nirgends zeigt |
+| Beim Einschalten schreibt die App den Stand | sonst enthielte die erste Meldung alles, was sich bewegt hat, während der Alarm aus war |
+| Antippen öffnet die Seite über das Intent-Extra `ziel=preisaenderungen` | `MainActivity` merkt es sich beim Kaltstart (`startZiel`) oder meldet es per `onNewIntent`; die App öffnet die Seite erst, wenn die Sammlung geladen ist |
+| `POST_NOTIFICATIONS` erst beim Einschalten erfragt | nicht beim App-Start — wer den Alarm nie nutzt, wird nie gefragt |
+
+**Nur am Gerät prüfbar:** ob WorkManager im Energiesparmodus des Handys verlässlich läuft, die
+Berechtigungsabfrage ab Android 13 und das Antippen der Mitteilung bei geschlossener App.
 
 ### Diagramme
 
@@ -468,6 +555,21 @@ Geschlossen. Cardmarkets eigene Hilfeseite: *„Currently, we are not accepting 
 access to the Cardmarket API."* Im Juli 2025 wurde erklärt, die öffentlichen Export-Dateien
 **ersetzen** die Pläne zur Ausweitung des API-Zugangs. Es gibt ein Partnerprogramm (TCG PowerTools,
 Scryfall), aber keinen veröffentlichten Bewerbungsweg.
+
+### Die Sammlung direkt bei Cardmarket hochladen (geprüft am 2026-12-19)
+
+Geht nicht. Cardmarket nimmt **von privaten Konten keine Datei** an — einen Massen-Upload in den
+Bestand gibt es nur über Partnerdienste wie **TCGPowerTools**, die sich mit dem Cardmarket-Konto
+verbinden und CSV-Dateien mit der Cardmarket-Produktnummer (`cardmarketId`) annehmen. Deshalb
+schreibt die App ihre Cardmarket-CSV in genau diesem Format (Abschnitt 3, „Export"). Die
+**Wunschlisten** („Wants") nehmen dagegen Text an — Zeilen wie `4x Nami OP01-016`.
+
+Quellen: [Cardmarket-Bulk-Upload per CSV](https://neosatoshi.com/guides/cardmarket-bulk-upload-csv-import),
+[TCGPowerTools-Anleitung](https://neosatoshi.com/de/guides/tcgpowertools-guide); Konverter anderer
+Leute, an denen sich das Format ablesen lässt:
+[eg-to-cm](https://github.com/skutaada/eg-to-cm),
+[OPFormatConverter](https://github.com/Boiminik/OPFormatConverter),
+[cardmarket-bulk-import](https://github.com/PedroPerpetua/cardmarket-bulk-import).
 
 ### Preis-APIs anderer Anbieter (Marktüberblick, geprüft am 2026-11-13)
 
@@ -793,6 +895,18 @@ müssen die Adressen in `price_store.dart` und `deck_model.dart` angepasst werde
 **Erledigt aus der Nutzerwunsch-Recherche (Stand 2026-11-14):** Import (v0.8.0), Aktualisierung
 aus der App (v0.9.0), Übersicht mit Wert- und Preisverlauf und Set-Vervollständigung (v0.10.0),
 Wunschliste (v0.11.0), eigene Decks mit Regelprüfung (v0.12.0).
+
+**Erledigt auf Nutzerwunsch:** Cardmarket-Versionen wählen (v0.13.0), Karte von Hand suchen
+(v0.14.0), Reiter „Karten", Export für Cardmarket, Preisänderungen und Preisalarm (v0.15.0).
+
+**Offen seit v0.15.0:**
+- Preisverlauf je Cardmarket-Version archivieren. Dann könnten Preisänderungen und Wertverlauf
+  auch Karten mit eigener Versionswahl zeigen — heute fehlen sie dort (der Alarm prüft sie).
+- Preisalarm je Karte (eigene Schwelle oder Zielpreis) — heute gilt eine Schwelle für alle.
+- `npm test` scheitert an „über 95 % der Karten haben einen Preis": Seit alle Motive im Katalog
+  stehen (v0.13), sind es 93 % — 355 der 357 Karten ohne Preis sind Alternativ-Motive ohne
+  eigenes Cardmarket-Produkt. Die Prüfung sollte auf Normalversionen zielen. Sie liest übrigens
+  die lokale `data/cards.normalized.json`, nicht den Stand im Repo.
 
 **Naheliegende Erweiterungen:**
 - Bildvergleich an echten Kamerafotos nachmessen (bisher nur simuliertes Rauschen, siehe Abschnitt 4)

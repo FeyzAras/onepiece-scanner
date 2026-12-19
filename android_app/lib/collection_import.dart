@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'card_matcher.dart';
 import 'card_model.dart';
+import 'card_versions.dart';
 import 'csv_reader.dart';
 
 /// Woher eine eingelesene Liste stammt.
@@ -154,6 +155,9 @@ class CollectionImport {
     'isplayset',
     'issigned',
     'collector number',
+    // Die Cardmarket-Datei dieser App bzw. das TCGPowerTools-Format
+    'cardmarketid',
+    'cn',
   ];
 
   // ---------------------------------------------------------------- Erkennung
@@ -230,10 +234,15 @@ class CollectionImport {
   // ------------------------------------------------------------------ Einlesen
 
   /// Liest eine Liste ein. [alsFormat] ueberstimmt die Erkennung.
+  ///
+  /// [versionen] hilft bei Cardmarket-Dateien: Darueber findet eine Produktnummer auch
+  /// Versionen, die der Katalog nicht als automatische kennt (Asien-Auflage, Nachdruck),
+  /// und die Version wird als Wahl uebernommen.
   static ImportResult read(
     String text, {
     required CardMatcher matcher,
     ImportFormat? alsFormat,
+    VersionsDaten? versionen,
   }) {
     final erkannt = detect(text);
     final format = alsFormat ?? erkannt.$1;
@@ -242,7 +251,7 @@ class CollectionImport {
     final ergebnis = switch (format) {
       ImportFormat.sicherung => _lesSicherung(text, matcher),
       ImportFormat.eigeneCsv => _lesEigeneCsv(text, matcher),
-      ImportFormat.cardmarketCsv => _lesCardmarketCsv(text, matcher),
+      ImportFormat.cardmarketCsv => _lesCardmarketCsv(text, matcher, versionen),
       ImportFormat.allgemeineCsv => _lesAllgemeineCsv(text, matcher),
       ImportFormat.textListe => _lesText(text, matcher),
       ImportFormat.unbekannt => const ImportResult(
@@ -391,7 +400,7 @@ class CollectionImport {
 
   // --- Cardmarket ------------------------------------------------------------
 
-  static ImportResult _lesCardmarketCsv(String text, CardMatcher matcher) {
+  static ImportResult _lesCardmarketCsv(String text, CardMatcher matcher, VersionsDaten? versionen) {
     final zeilen = CsvReader.parse(text);
     if (zeilen.length < 2) {
       return const ImportResult(
@@ -403,8 +412,9 @@ class CollectionImport {
     }
 
     final index = CsvReader.headerIndex(zeilen.first);
-    final spProdukt = CsvReader.findColumn(index, ['idproduct', 'id product']);
+    final spProdukt = CsvReader.findColumn(index, ['idproduct', 'id product', 'cardmarketid', 'cardmarket id']);
     final spName = CsvReader.findColumn(index, ['english name', 'local name', 'name', 'card name']);
+    final spNummer = CsvReader.findColumn(index, ['cn', 'collector number', 'number']);
     final spAnzahl = CsvReader.findColumn(index, ['quantity', 'amount', 'anzahl', 'menge', 'count']);
     final spPlayset = CsvReader.findColumn(index, ['isplayset']);
 
@@ -415,7 +425,8 @@ class CollectionImport {
       final z = zeilen[i];
       final name = CsvReader.field(z, spName);
       final produktText = CsvReader.field(z, spProdukt);
-      if (name.isEmpty && produktText.isEmpty) continue;
+      final nummer = CsvReader.field(z, spNummer);
+      if (name.isEmpty && produktText.isEmpty && nummer.isEmpty) continue;
 
       var anzahl = _menge(CsvReader.field(z, spAnzahl));
       final playset = CsvReader.field(z, spPlayset).toLowerCase();
@@ -426,27 +437,39 @@ class CollectionImport {
 
       OpCard? card;
       String? hinweis;
+      int? wahl;
 
       // 1. Produktnummer trifft exakt die Druckvariante
       final produktId = int.tryParse(produktText);
-      if (produktId != null) card = matcher.byProductId(produktId);
+      if (produktId != null) {
+        // a) ueber alle Cardmarket-Versionen: Motiv der Version, und die Version selbst als Wahl
+        final treffer = versionen?.findeProdukt(produktId);
+        if (treffer != null) {
+          final v = treffer.version;
+          card = v.motive.map((m) => matcher.byId(motivIdVon(treffer.nummer, m))).whereType<OpCard>().firstOrNull ??
+              matcher.byId(treffer.nummer);
+          if (card != null && !v.istStandardFuer(card)) wahl = produktId;
+        }
+        // b) ueber die Produktnummer im Katalog
+        card ??= matcher.byProductId(produktId);
+      }
 
-      // 2. Cardmarket schreibt die Kartennummer in Klammern hinter den Namen
-      if (card == null && name.isNotEmpty) {
-        final treffer = resolve(name, matcher);
+      // 2. Die Kartennummer in einer eigenen Spalte ("cn") oder in Klammern hinter dem Namen
+      for (final (quelle, text) in [('die Nummer', nummer), ('den Namen', name)]) {
+        if (card != null || text.isEmpty) continue;
+        final treffer = resolve(text, matcher);
         card = treffer.card;
         if (card != null) {
-          hinweis = card.alt
-              ? 'über den Namen zugeordnet'
-              : 'über den Namen zugeordnet, Normalversion angenommen';
+          hinweis = card.alt ? 'über $quelle zugeordnet' : 'über $quelle zugeordnet, Normalversion angenommen';
         }
       }
 
       ergebnis.add(ImportRow(
         zeile: i + 1,
-        roh: name.isNotEmpty ? name : produktText,
+        roh: name.isNotEmpty ? name : (nummer.isNotEmpty ? nummer : produktText),
         card: card,
         anzahl: anzahl,
+        preiswahl: wahl,
         hinweis: hinweis,
       ));
     }

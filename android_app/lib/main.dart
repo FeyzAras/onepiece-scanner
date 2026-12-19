@@ -16,10 +16,14 @@ import 'collection_view.dart';
 import 'deck_model.dart';
 import 'decks_view.dart';
 import 'import_view.dart';
+import 'karten_details.dart';
 import 'karten_suche.dart';
+import 'karten_view.dart';
 import 'my_decks.dart';
 import 'my_decks_view.dart';
 import 'overview_view.dart';
+import 'preis_aenderungen_view.dart';
+import 'preis_alarm.dart';
 import 'price_history.dart';
 import 'price_store.dart';
 import 'scanner_view.dart';
@@ -113,12 +117,189 @@ class _HomePageState extends State<HomePage> {
   /// Selbst gebaute Decks - ebenso.
   late final MeineDecks _meineDecks = MeineDecks(onAenderung: _persist);
 
+  /// Erfuellt, sobald die Sammlung zum ersten Mal gelesen ist.
+  final Completer<void> _sammlungGeladen = Completer<void>();
+
+  /// Bei der Rueckkehr in die App: neue Meldungen des Preisalarms zaehlen.
+  late final AppLifecycleListener _lebenszyklus;
+
   @override
   void initState() {
     super.initState();
+    _lebenszyklus = AppLifecycleListener(onResume: () => unawaited(_meldungenZaehlen()));
+    // Mitteilung angetippt, waehrend die App laeuft
+    PreisAlarmKanal.horchen((ziel) {
+      if (ziel == PreisAlarmKanal.zielPreise) unawaited(_preisaenderungenOeffnen());
+    });
     // Update-Pruefung erst nach dem Laden und nie blockierend: Sie braucht Netz,
     // und ohne Netz soll die App trotzdem sofort benutzbar sein.
     _load().then((_) => _updateVorbereiten());
+    unawaited(_alarmVorbereiten());
+  }
+
+  @override
+  void dispose() {
+    _lebenszyklus.dispose();
+    _beobachtungTimer?.cancel();
+    super.dispose();
+  }
+
+  /// Jede Aenderung laeuft ueber setState - danach stimmt der gezaehlte Besitz nicht mehr.
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _besitzJeMotivCache = null;
+  }
+
+  // ------------------------------------------------------------------- Preisalarm
+
+  final PreisAlarmDateien _alarmDateien = PreisAlarmDateien();
+  PreisAlarmEinstellungen _alarm = const PreisAlarmEinstellungen();
+  Timer? _beobachtungTimer;
+  int _neueMeldungen = 0;
+  bool _preisSeiteOffen = false;
+
+  Future<void> _alarmVorbereiten() async {
+    await _sammlungGeladen.future;
+    try {
+      final e = await _alarmDateien.einstellungen();
+      if (!mounted) return;
+      setState(() => _alarm = e);
+      if (e.an) {
+        // Neu einplanen - nach einem App-Update oder wenn Android den Auftrag verworfen hat.
+        // Ein laufender Auftrag bleibt unberuehrt (KEEP).
+        await PreisAlarmKanal.planen(true);
+        _beobachtungVormerken();
+      }
+    } catch (_) {
+      // Ohne lesbare Einstellungen bleibt der Alarm aus
+    }
+    await _meldungenZaehlen();
+    // Wurde die App ueber eine Mitteilung gestartet?
+    final ziel = await PreisAlarmKanal.startZiel();
+    if (ziel == PreisAlarmKanal.zielPreise) await _preisaenderungenOeffnen();
+  }
+
+  Future<void> _meldungenZaehlen() async {
+    try {
+      final neu = PreisAlarmDateien.neue(await _alarmDateien.meldungen(), await _alarmDateien.gesehen());
+      if (mounted && neu != _neueMeldungen) setState(() => _neueMeldungen = neu);
+    } catch (_) {
+      // Zaehler bleibt, wie er ist
+    }
+  }
+
+  /// Schreibt die Karten fuer die Hintergrundpruefung - gesammelt, nicht nach jedem Scan.
+  void _beobachtungVormerken() {
+    if (!_alarm.an) return;
+    _beobachtungTimer?.cancel();
+    _beobachtungTimer = Timer(const Duration(seconds: 2), () => unawaited(_beobachtungSchreiben()));
+  }
+
+  Future<void> _beobachtungSchreiben() async {
+    try {
+      await _alarmDateien.beobachtungSchreiben(_alarm, PreisAlarmDateien.beobachtungAus(_collection, _versionWahl));
+    } catch (_) {
+      // Beim naechsten Speichern erneut
+    }
+  }
+
+  /// Vergleichsstand beim Einschalten: die Preise von heute, genau wie die App sie zeigt.
+  /// Ohne Tagespreise legt die erste Pruefung den Stand selbst fest.
+  Future<void> _standSetzen() async {
+    final live = _livePrices;
+    if (live == null) return;
+    final preise = <String, int>{};
+    final wahl = <String, int>{};
+    for (final e in _collection) {
+      final card = e.card;
+      if (preise.containsKey(card.id)) continue;
+      final w = _versionWahl[card.id];
+      final preis = (w == null ? null : _versionen?.produkt(card.baseId, w)?.preis) ?? live.byCardId[card.id];
+      if (preis == null || preis <= 0) continue;
+      preise[card.id] = (preis * 100).round();
+      if (w != null) wahl[card.id] = w;
+    }
+    await _alarmDateien.standSchreiben(live.asOf, preise, wahl: wahl);
+  }
+
+  Future<void> _alarmAendern(PreisAlarmEinstellungen neu) async {
+    final warAn = _alarm.an;
+    setState(() => _alarm = neu);
+    if (neu.an && !warAn) await _standSetzen();
+    _beobachtungTimer?.cancel();
+    // Auch beim Ausschalten schreiben: Die Pruefung liest "an" bei jedem Lauf
+    await _beobachtungSchreiben();
+    await PreisAlarmKanal.planen(neu.an);
+  }
+
+  Future<void> _preisaenderungenOeffnen() async {
+    if (_preisSeiteOffen || !mounted || _matcher == null) return;
+    _preisSeiteOffen = true;
+    if (_tab != 1) setState(() => _tab = 1);
+    try {
+      await PreisAenderungenSeite.oeffnen(
+        context,
+        PreisAenderungenSeite(
+          sammlung: List.of(_collection),
+          historyStore: _historyStore,
+          wahlVon: (k) => _versionWahl[k.id],
+          versionenVon: _versionenVon,
+          umgebung: _kartenUmgebung(),
+          alarm: _alarm,
+          onAlarmAendern: _alarmAendern,
+          dateien: _alarmDateien,
+        ),
+      );
+    } finally {
+      _preisSeiteOffen = false;
+    }
+    await _meldungenZaehlen();
+  }
+
+  // ------------------------------------------------------------------- Reiter "Karten"
+
+  /// Exemplare je Motiv (Karten-ID). Wird nach jeder Aenderung neu gezaehlt.
+  Map<String, int>? _besitzJeMotivCache;
+
+  Map<String, int> get _besitzJeMotiv {
+    final schonDa = _besitzJeMotivCache;
+    if (schonDa != null) return schonDa;
+    final zaehler = <String, int>{};
+    for (final e in _collection) {
+      zaehler[e.card.id] = (zaehler[e.card.id] ?? 0) + 1;
+    }
+    return _besitzJeMotivCache = zaehler;
+  }
+
+  /// Aendert sich mit Sammlung, Preisen und Versionswahl - der Reiter rechnet dann neu.
+  int get _datenStand => Object.hash(
+        Object.hashAllUnordered(_collection.map((e) => e.card.id)),
+        identityHashCode(_livePrices),
+        identityHashCode(_versionen),
+        Object.hashAllUnordered(_versionWahl.entries.map((e) => Object.hash(e.key, e.value))),
+        _matcher?.cards.length,
+      );
+
+  KartenUmgebung _kartenUmgebung() => KartenUmgebung(
+        katalog: _matcher?.cards ?? const [],
+        motiveVon: (k) => _matcher?.variantsOf(k) ?? [k],
+        preisVon: _priceOf,
+        versionenVon: _versionenVon,
+        besitzVon: (k) => _besitzJeMotiv[k.id] ?? 0,
+        historyStore: _historyStore,
+        wunschliste: _wunschliste,
+        setInfos: _setInfos,
+        preisStand: _priceAsOf,
+        stand: _datenStand,
+        hinzufuegen: _matcher == null ? null : _ausKatalogHinzufuegen,
+      );
+
+  /// Aus den Kartendetails des Reiters "Karten": Anzahl und Ordner waehlen, dann aufnehmen.
+  Future<void> _ausKatalogHinzufuegen(OpCard karte) async {
+    final wahl = await anzahlUndOrdnerWaehlen(context, karte: karte, ordner: _folders, vorschlag: _activeFolderId);
+    if (wahl == null || !mounted) return;
+    _karteHinzufuegen(karte, wahl.anzahl, wahl.ordner);
   }
 
   // ------------------------------------------------------------------- Update
@@ -238,6 +419,7 @@ class _HomePageState extends State<HomePage> {
         ..clear()
         ..addAll(restored);
     });
+    if (!_sammlungGeladen.isCompleted) _sammlungGeladen.complete();
     // Nach der Sammlung und ohne Speichervorgang - laden ist keine Aenderung
     _wunschliste.laden(state.wishlist);
     _meineDecks.laden(state.myDecks);
@@ -302,18 +484,22 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  Future<void> _persist() => CollectionStore.save(CollectionState(
-        folders: _folders,
-        activeFolderId: _activeFolderId,
-        // Die nicht aufloesbaren Eintraege muessen mit, sonst loescht sie der
-        // naechste Speichervorgang endgueltig.
-        scans: [..._collection.map((e) => e.toStored()), ..._unresolvedScans],
-        versionChoice: _versionWahl,
-        priceChoice: _alteWahl,
-        unreadableScans: _unreadableScans,
-        wishlist: _wunschliste.eintraege,
-        myDecks: _meineDecks.decks,
-      ));
+  Future<void> _persist() async {
+    await CollectionStore.save(CollectionState(
+      folders: _folders,
+      activeFolderId: _activeFolderId,
+      // Die nicht aufloesbaren Eintraege muessen mit, sonst loescht sie der
+      // naechste Speichervorgang endgueltig.
+      scans: [..._collection.map((e) => e.toStored()), ..._unresolvedScans],
+      versionChoice: _versionWahl,
+      priceChoice: _alteWahl,
+      unreadableScans: _unreadableScans,
+      wishlist: _wunschliste.eintraege,
+      myDecks: _meineDecks.decks,
+    ));
+    // Der Preisalarm soll dieselben Karten pruefen, die hier liegen
+    _beobachtungVormerken();
+  }
 
   /// Alle Cardmarket-Versionen dieser Kartennummer, guenstigste zuerst.
   List<KartenVersion> _versionenVon(OpCard card) => _versionen?.von(card.baseId) ?? const [];
@@ -476,6 +662,8 @@ class _HomePageState extends State<HomePage> {
       priceOf: _priceOf,
       sicherungVom: sicherungVom,
       onKarteSuchen: _karteSuchen,
+      // Damit eine Cardmarket-Datei ihre Produktnummern der richtigen Version zuordnet
+      versionen: _versionen,
       onRueckgaengig: () async {
         if (await CollectionStore.restoreBackup()) {
           await _load();
@@ -594,11 +782,26 @@ class _HomePageState extends State<HomePage> {
     // Neueste zuerst, wie es die Sammlung auch sonst haelt
     neu.sort((a, b) => b.at.compareTo(a.at));
 
+    // Versionswahl aus der Datei: Cardmarket-Produktnummer oder Spalte "Preiswahl". Nur, was
+    // es fuer diese Nummer wirklich gibt und nicht ohnehin automatisch gilt - eine Wahl aus
+    // alten Dateien (bis v0.12 ein Listenplatz) faellt so von selbst heraus.
+    final wahlen = <String, int>{};
+    final versionen = _versionen;
+    if (versionen != null) {
+      for (final z in r.treffer) {
+        final w = z.preiswahl, card = z.card;
+        if (w == null || card == null) continue;
+        final v = versionen.produkt(card.baseId, w);
+        if (v != null && !v.istStandardFuer(card)) wahlen[card.id] = w;
+      }
+    }
+
     setState(() {
       _folders = folders;
       _collection
         ..clear()
         ..addAll(neu);
+      _versionWahl.addAll(wahlen);
       if (festesZiel != null && folders.any((f) => f.id == festesZiel)) {
         _activeFolderId = festesZiel;
       }
@@ -608,6 +811,7 @@ class _HomePageState extends State<HomePage> {
     final nichtZugeordnet = r.fehler.length;
     _melden(
       '$geschrieben Karten übernommen'
+      '${wahlen.isNotEmpty ? ', ${wahlen.length} mit eigener Cardmarket-Version' : ''}'
       '${nichtZugeordnet > 0 ? ', $nichtZugeordnet Zeilen nicht zugeordnet' : ''}'
       '${gekappt ? ' (bei ${CollectionImport.maxGesamt} abgebrochen)' : ''}.',
       rueckgaengig: true,
@@ -815,14 +1019,17 @@ class _HomePageState extends State<HomePage> {
                 priceAsOf: _priceAsOf,
                 historyStore: _historyStore,
                 wunschliste: _wunschliste,
+                onPreisaenderungen: _matcher == null ? null : () => unawaited(_preisaenderungenOeffnen()),
+                neueMeldungen: _neueMeldungen,
               ),
+              KartenView(umgebung: _kartenUmgebung()),
               OverviewView(
                 entries: _collection,
                 katalog: _matcher?.cards ?? const [],
                 priceOf: _priceOf,
                 setInfos: _setInfos,
                 historyStore: _historyStore,
-                aktiv: _tab == 2,
+                aktiv: _tab == 3,
                 wunschliste: _wunschliste,
                 karteVon: (id) => _matcher?.byId(id),
                 aufWunschliste: _aufWunschliste,
@@ -882,6 +1089,11 @@ class _HomePageState extends State<HomePage> {
             ),
             selectedIcon: const Icon(Icons.grid_view, color: Colors.white),
             label: 'Sammlung',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.manage_search),
+            selectedIcon: Icon(Icons.manage_search, color: Colors.white),
+            label: 'Karten',
           ),
           const NavigationDestination(
             icon: Icon(Icons.insights_outlined),

@@ -60,8 +60,21 @@ englische Ausgabe, aus der das Motiv stammt, und sagt, wie sicher das war.
 
 **Sammlung** — Ordner, Dubletten-Zähler (×3), Suche über Name/Nummer/Set, Sortierung nach zuletzt
 gescannt, Name, Set oder Preis. Karten lassen sich im Vollbild vergrößern. Bleibt dauerhaft
-gespeichert und lässt sich **sichern**: eine CSV für Excel und eine JSON-Datei, die sich
-verlustfrei wieder einlesen lässt.
+gespeichert.
+
+**Exportieren** — die ganze Sammlung oder einen Ordner als **Cardmarket-Datei** (Produktnummer
+je Version, Anzahl, Sprache — für den Bestands-Upload über TCGPowerTools), als **Wunschliste** für
+Cardmarkets „Wants", als **Excel-Tabelle** oder als **Sicherung**, die sich verlustfrei wieder
+einlesen lässt. Speichern landet direkt im Ordner „Download".
+
+**Alle Karten** — eigener Reiter mit dem ganzen Katalog, wie die Suche bei Cardmarket: „op18"
+zeigt alle OP-18-Karten samt SP-Karten aus dem Display, sortiert nach Preis, Name, Nummer oder
+Seltenheit, gefiltert nach Seltenheit, Farbe, Typ, Motiv, Besitz und Preisspanne.
+
+**Preisänderungen und Preisalarm** — welche Karten deiner Sammlung seit gestern, 7 oder 30 Tagen
+teurer oder günstiger wurden, mit eigener Spanne („Bulk wird wertvoll": heute ab 1 €, um
+mindestens 0,50 € gestiegen). Auf Wunsch eine Mitteilung aufs Handy, sobald eine Karte um einen
+selbst gewählten Betrag teurer wird — auch wenn sie dafür mehrere Tage braucht.
 
 **Übersicht** — der Wert deiner Sammlung als Kurve, zurück bis Oktober 2026, mit Veränderung
 seit 7 und 30 Tagen. Je Set der Fortschritt („OP01 · Romance Dawn — 87 von 175"), Alt-Arts
@@ -73,7 +86,7 @@ Sets oder Turnierdecks mit einem Tipp übernehmen, als Deckliste an Händler sch
 eine gesuchte Karte, wird sie automatisch abgehakt.
 
 **Listen einlesen** — Sicherungsdatei, eigener CSV-Export, Deckliste (`4xOP01-001 …`), eine
-Nummer je Zeile oder ein Cardmarket-Bestandsexport. Das Format wird selbst erkannt, schief
+Nummer je Zeile, ein Cardmarket-Bestandsexport oder die eigene Cardmarket-Datei (samt Versionswahl). Das Format wird selbst erkannt, schief
 geschriebene Nummern (`OP1-1`, `OPO1-001`) werden korrigiert, und vor dem Übernehmen zeigt eine
 Vorschau, was erkannt wurde und was nicht. Ein Fehlgriff lässt sich rückgängig machen.
 
@@ -116,7 +129,8 @@ Asset in der App; nachgeladen werden nur die Kartenbilder (und die werden zwisch
 ```bash
 cd android_app
 flutter pub get
-flutter test                        # 302 Tests, laufen ohne Gerät
+flutter test                        # 345 Tests, laufen ohne Gerät
+(cd android && ./gradlew :app:testDebugUnitTest)  # 14 Kotlin-Tests des Preisalarms
 npm run test:data                   # 23 Tests der Datenaufbereitung (aus dem Hauptordner)
 flutter build apk --release --split-per-abi
 # Ergebnis: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
@@ -177,4 +191,10 @@ oder onepiecetopdecks.com. One Piece und alle Kartenbilder gehören ihren jeweil
   praktisch nie), aber nicht mit Fotos bei Zimmerlicht.
 - **Neue Sets kommen mit einer neuen App-Version** — Preise und Versionen werden täglich
   nachgeladen, der Kartenkatalog (Bilder, Namen) steckt in der App.
+- **Cardmarket nimmt von privaten Konten keine Datei an.** Die Cardmarket-Datei der App geht über
+  TCGPowerTools hoch; die Wunschliste passt als Text direkt in Cardmarkets „Wants".
+- **Der Preisalarm prüft auf dem Handy**, alle 6 Stunden — keine Server-Nachricht. Im
+  Energiesparmodus kann Android die Prüfung verschieben.
+- **Preisänderungen ohne eigene Versionswahl.** Der Verlauf gilt für die automatisch zugeordnete
+  Version; Karten mit selbst gewählter Version fehlen in der Liste (der Alarm prüft sie).
 - Die Web-Version hat die neuen Tabs (Sammlung, Decks) nicht; sie ist die ältere, einfachere Fassung.

@@ -114,7 +114,7 @@ anderes machst und nicht willst, dass die App im Hintergrund weiter Karten einsa
 
 ## 3. Die Liste
 
-Die App hat unten vier Reiter: **Scannen**, **Sammlung**, **Übersicht** und **Decks**.
+Die App hat unten fünf Reiter: **Scannen**, **Sammlung**, **Karten**, **Übersicht** und **Decks**.
 
 ### Ordner
 
@@ -128,9 +128,11 @@ Kartengitter mit Bild, Name, Nummer und Preis.
 | Element | Bedeutung |
 | --- | --- |
 | **×3** rote Ecke | So oft hast du diese Karte gescannt. Der Preis darunter ist der Gesamtwert aller Exemplare |
-| **Suchfeld** | Durchsucht Name, Kartennummer, Set und Kartentyp |
+| **Suchfeld** | Durchsucht Name, Kartennummer, Set, Kartentyp und Produkt — „op18" findet also auch die SP-Karten aus dem OP-18-Display |
 | **Ordner-Knöpfe** | Auf einen Ordner einschränken oder „Alle Ordner" |
 | **Sortierung** | Zuletzt gescannt, Name, Set (OP13, OP14, OP17 …) oder Preis |
+| **Preisänderungen** | Welche deiner Karten teurer oder günstiger wurden, und der Preisalarm (siehe [Preisänderungen](#welche-karten-teurer-oder-günstiger-wurden-ab-version-0150)) |
+| **Exportieren** | Sammlung oder einen Ordner als Datei speichern — für Cardmarket, Excel oder als Sicherung |
 
 Auf eine Karte tippen öffnet die Details: Preis mit Stand, Effekttext, Anzahl — und, wenn es die
 Nummer mehrfach gibt, **alle Motive und alle Cardmarket-Versionen zum Auswählen** (siehe
@@ -157,27 +159,36 @@ Japanisch) und auf Decks einschränken, von denen du mindestens die Hälfte besi
 Quelle ist onepiecetopdecks.com; der Stand steht oben. Die App holt sich neue Decklisten selbst,
 eine neue App-Version ist dafür nicht nötig.
 
-### Sammlung sichern
+### Exportieren und sichern (ab Version 0.15.0)
 
-Oben rechts in der Sammlung öffnet das Teilen-Symbol die Sicherung. Dabei entstehen **zwei
-Dateien**, die zusammen weitergegeben werden:
+In der Sammlung unter dem Kopf auf **Exportieren** tippen. Oben wählst du **was**: die ganze
+Sammlung oder einen einzelnen Ordner (die Knöpfe zeigen, wie viele Karten jeweils drin sind).
+Darunter **das Format**:
 
-| Datei | Wofür |
+| Format | Wofür |
 | --- | --- |
-| `sammlung-TT-MM-JJJJ.csv` | Zum Ansehen. Öffnet in Excel direkt richtig — Semikolon als Trennzeichen, Komma als Dezimalzeichen, kein Importdialog |
-| `sammlung-TT-MM-JJJJ.json` | **Die eigentliche Sicherung.** Nur diese Datei lässt sich verlustfrei wieder einlesen |
+| **Cardmarket-Datei (CSV)** | Eine Zeile je Cardmarket-Version, mit deren Produktnummer, Anzahl, Zustand NM, Sprache und Trendpreis. Für den Bestands-Upload über TCGPowerTools — und die App liest sie selbst wieder ein, samt deiner Versionswahl |
+| **Cardmarket-Wunschliste (Text)** | Zeilen wie `4x Nami OP01-016`. Auf Cardmarket unter **Wants** in eine Liste einfügen. Das Kopiersymbol legt sie gleich in die Zwischenablage |
+| **Tabelle für Excel (CSV)** | Alle Spalten auf Deutsch. Öffnet in Excel direkt richtig — Semikolon als Trennzeichen, Komma als Dezimalzeichen, kein Importdialog |
+| **Sicherung (JSON)** | **Die eigentliche Sicherung**: Sammlung, Ordner, Wunschliste, Decks. Nur diese Datei stellt alles verlustfrei wieder her. Sie enthält immer die ganze Sammlung |
 
-Die CSV enthält Kartennummer, Name, Set, Seltenheit, Kartentyp, Farbe, Anzahl, Einzel- und
-Gesamtpreis, Ordner, Erkennungsart und Scandatum. Ganz rechts stehen drei technische Spalten
-(Alt-Art, Ordner-ID, gewählte Cardmarket-Version) — die braucht die App beim Wiedereinlesen, im Alltag kannst du
-sie ignorieren.
+**Speichern** legt die Datei in den Ordner **„Download"** des Handys — die Meldung danach hat einen
+Knopf **Öffnen**. **Teilen** schickt sie an eine andere App (Drive, Mail, Messenger). Der Dateiname
+sagt, was drin ist, etwa `onepiece-sammlung-cardmarket-2026-12-19.csv` oder
+`onepiece-tausch-tabelle-2026-12-19.csv` für den Ordner „Tausch".
 
-Gesichert wird **immer die ganze Sammlung**, auch wenn gerade ein Suchbegriff oder ein
-Ordner-Filter aktiv ist. Darauf weist die App dann eigens hin.
+> **Cardmarket nimmt von privaten Konten keine Datei an.** Hochladen geht über **TCGPowerTools**,
+> einen Partnerdienst von Cardmarket (dort das Cardmarket-Konto verbinden, dann die Datei
+> hochladen). Für eine Wunschliste brauchst du nichts davon — der Text passt direkt in
+> Cardmarkets „Wants".
 
-> ⚠️ **Wichtig: Die Dateien liegen zunächst nur in der App selbst.** Das Teilen-Fenster zu öffnen
-> genügt nicht — schick sie dir wirklich zu, in Google Drive, in die Downloads oder per Mail an
-> dich selbst. Sonst sind sie bei einer Deinstallation mit weg.
+Die Spalten der Excel-Tabelle: Kartennummer, Name, Set, Seltenheit, Kartentyp, Farbe, Anzahl,
+Einzel- und Gesamtpreis, Ordner, Erkennungsart und Scandatum. Ganz rechts stehen drei technische
+Spalten (Alt-Art, Ordner-ID, gewählte Cardmarket-Version) — die braucht die App beim
+Wiedereinlesen, im Alltag kannst du sie ignorieren.
+
+> ⚠️ **Für eine Sicherung „Speichern" wählen** — oder beim Teilen wirklich irgendwohin schicken
+> (Drive, Mail an dich selbst). Nur das Teilen-Fenster zu öffnen genügt nicht.
 
 ### Karte von Hand hinzufügen (ab Version 0.14.0)
 
@@ -212,7 +223,7 @@ Vier Arten von Listen werden erkannt, ohne dass du etwas einstellen musst:
 | **Eigene CSV** | die `.csv` aus deiner Sicherung |
 | **Deckliste** | `4xOP01-001 2xST01-002 …` — das Format, das Deck-Seiten und Simulatoren ausgeben |
 | **Nummernliste** | eine Nummer je Zeile. `OP01-001`, `OP01-001 x3`, `3 OP01-001` und `4x OP01-001` gehen alle |
-| **Cardmarket-Export** | die Bestandsdatei aus deinem Cardmarket-Konto |
+| **Cardmarket-Datei** | die Bestandsdatei aus deinem Cardmarket-Konto, oder die Cardmarket-Datei aus dem Export dieser App |
 
 Zwei Wege hinein: **Datei auswählen** oder **Text einfügen** (für Decklisten aus der Zwischenablage).
 
@@ -235,7 +246,9 @@ solange kein zweiter Import hinterherkommt, auch dauerhaft unten im Import-Fenst
 
 **Was aus Cardmarket nicht mitkommt:** Zustand, Sprache, Folierung und deine eigenen
 Verkaufspreise — dafür hat die App kein Feld. Die Karten selbst werden über die Produktnummer
-zugeordnet und treffen damit genau die richtige Druckvariante.
+zugeordnet und treffen damit genau die richtige Druckvariante. Ist das nicht die Version, die die
+App von sich aus nehmen würde, merkt sie sich deine Version — die Meldung nach dem Einlesen sagt,
+bei wie vielen Karten.
 
 ### Japanische Karten
 
@@ -253,9 +266,38 @@ derselben Karte in der Hand hältst. Beide tragen dieselbe Nummer, und am Bild s
 > **Die Sammlung bleibt erhalten.** Sie wird auf dem Gerät gespeichert und ist beim nächsten
 > Öffnen wieder da.
 
+### Karten — alle Karten durchsuchen (ab Version 0.15.0)
+
+Der dritte Reiter unten. Er zeigt **alle Karten des Spiels**, nicht nur deine — wie die Suche bei
+Cardmarket.
+
+**Suchen:** Name, Nummer, Set oder Produkt eintippen. **„op18"** zeigt alle Karten aus OP-18,
+auch die SP-Karten aus dem OP-18-Display, die eine fremde Nummer tragen. „zoro" zeigt alle Zoros,
+mehrere Wörter grenzen ein („zoro op01").
+
+**Sortieren** (erster Knopf unter der Suche):
+
+| Sortierung | |
+| --- | --- |
+| Nummer | wie im Sammelalbum: Set für Set (OP, EB, ST, PRB, Promos), darin nach Kartennummer, die Normalversion vor ihren Parallelen |
+| Preis aufsteigend / absteigend | Karten ohne Preis stehen immer am Ende |
+| Name A–Z / Z–A | bei gleichem Namen nach Nummer |
+| Seltenheit | seltenste zuerst: TR, SP, SEC, SR, Leader, R, UC, C, Promos am Ende. Bei gleicher Seltenheit die Parallelen zuerst, dann die teurere |
+
+**Set wählen** (zweiter Knopf): eine Liste aller Sets mit Kartenzahl. Das ✕ am Knopf hebt die Wahl
+wieder auf.
+
+**Filter** (dritter Knopf): Seltenheit, Farbe, Kartentyp, nur Normalversionen oder nur
+Parallelen & SP, **Habe ich / Fehlt mir** und eine **Preisspanne von … bis … Euro**. Der Knopf
+zeigt, wie viele Filter aktiv sind; „Filter löschen" setzt alles zurück, Suche und Set bleiben.
+
+Rechts in jeder Zeile steht der Preis und, wenn du die Karte hast, **×2** für deine Anzahl. Eine
+Karte antippen zeigt die Details: Bild, Preis mit Verlauf, alle Motive dieser Nummer, alle
+Cardmarket-Versionen und den Effekttext. **Zur Sammlung** nimmt sie mit Anzahl und Ordner auf.
+
 ### Übersicht (ab Version 0.10.0)
 
-Der dritte Reiter unten, zwischen Sammlung und Decks. Er braucht beim ersten Öffnen kurz Internet,
+Der vierte Reiter unten, zwischen Karten und Decks. Er braucht beim ersten Öffnen kurz Internet,
 danach geht er auch offline mit dem zuletzt geladenen Stand.
 
 **Wert deiner Sammlung** — oben die große Zahl ist der heutige Wert, darunter die Veränderung
@@ -423,6 +465,63 @@ steht also immer ein Preis da, höchstens ein älterer.
 Deine Auswahl bleibt dabei richtig: Gespeichert wird **welche Version** du gewählt hast (ihre
 Cardmarket-Nummer), nicht der Betrag und nicht ihr Platz in der Liste.
 
+### Welche Karten teurer oder günstiger wurden (ab Version 0.15.0)
+
+In der Sammlung unter dem Kopf auf **Preisänderungen** tippen. Oben wählst du den Zeitraum —
+**1 Tag**, **7 Tage** oder **30 Tage** — und siehst:
+
+- **Vergleich 12.12. → 19.12.**, wie viele Karten teurer und günstiger wurden, und was das für
+  deine ganze Sammlung ausmacht
+- je Karte: Preis vorher → heute, die Änderung in Euro und Prozent, und bei mehreren Exemplaren
+  die Änderung für alle zusammen. Ein **⚡** markiert auffällige Änderungen — mindestens so groß
+  wie die Schwelle des Preisalarms
+
+| Knopf | Was er tut |
+| --- | --- |
+| **Alle / Gestiegen / Gefallen** | Richtung. Bei „Alle" stehen starke Verluste genauso oben wie starke Gewinne |
+| **⚡ ab 1,00 €** | nur auffällige Änderungen (der Betrag ist die Schwelle des Preisalarms) |
+| **Spanne** | eigene Grenzen: **Änderung je Karte** von … bis … Euro und **heutiger Preis** von … bis … Euro. Leer heißt offen, ein Minus steht für gefallene Karten. Drei Vorschläge zum Antippen: *Bulk wird wertvoll* (heute ab 1 €, um mindestens 0,50 € gestiegen), *über 5 € teurer*, *über 1 € günstiger* |
+| **Sortierung** | größte Änderung in Euro, in Prozent, für alle Exemplare zusammen, heutiger Preis oder Name |
+
+Nach unten ziehen lädt neu. Eine Karte antippen öffnet ihre Details mit Preiskurve.
+
+> **Gut zu wissen:** Verglichen wird mit dem Preisverlauf, den die App täglich sammelt — der gilt
+> für die automatisch zugeordnete Version. Karten, bei denen du eine andere Version gewählt hast,
+> fehlen deshalb in dieser Liste (unten steht, wie viele); der Preisalarm prüft sie trotzdem, mit
+> dem Preis deiner Version. Verglichen wird höchstens ab dem 24.11.2026 — davor waren viele Preise
+> falsch (siehe oben).
+
+### Preisalarm (ab Version 0.15.0)
+
+Eine Mitteilung aufs Handy, wenn eine Karte deiner Sammlung deutlich teurer wird. Einschalten:
+**Preisänderungen** → oben **Preisalarm aus** antippen.
+
+1. **Mitteilung bei starker Preisänderung** einschalten. Beim ersten Mal fragt Android, ob die App
+   Mitteilungen senden darf → **Zulassen**.
+2. **Ab welcher Änderung je Karte?** — Betrag eintippen oder einen Vorschlag antippen (0,50 € bis
+   10 €). Mindestens 0,05 €.
+3. Wer auch fallende Preise gemeldet haben will: **Auch melden, wenn Karten günstiger werden**.
+4. **Speichern**.
+
+**Probemitteilung senden** zeigt sofort, wie eine Meldung aussieht.
+
+Ab dann prüft die App **alle 6 Stunden im Hintergrund**, auch wenn sie geschlossen ist. Eine
+Meldung sieht so aus: *„Nami ist teurer geworden: +1,20 €"*, darunter *„OP01-016: 0,20 € → 1,40 €
+seit 15.12."*. Bei mehreren Karten kommt eine Mitteilung mit einer Zeile je Karte. Antippen öffnet
+die Preisänderungen; oben unter **Zuletzt gemeldet** steht, was zuletzt gemeldet wurde, und in der
+Sammlung zeigt der Knopf „Preisänderungen · 2 neu".
+
+**Womit wird verglichen?** Die App merkt sich je Karte einen Vergleichspreis: beim Einschalten den
+heutigen, nach jeder Meldung den gemeldeten. Ein Anstieg über mehrere Tage zählt also mit —
+0,20 → 0,60 → 1,10 → 1,40 € meldet sich bei 1 € Schwelle am dritten Tag, auch wenn kein einzelner
+Tag 1 € ausmacht. Fällt eine Karte und werden Rückgänge nicht gemeldet, rutscht der Vergleichspreis
+mit nach unten: Erholt sie sich danach um den Betrag, kommt eine Meldung.
+
+> **Grenzen:** Cardmarket-Preise kommen einmal am Tag — öfter als täglich kann sich nichts ändern.
+> Im **Energiesparmodus** kann Android die Prüfung um Stunden verschieben. Und es ist eine Prüfung
+> auf dem Handy, keine Nachricht von einem Server: Ist das Handy lange aus, kommt die Meldung beim
+> nächsten Lauf.
+
 ---
 
 ## 5. Wenn etwas nicht klappt
@@ -442,6 +541,7 @@ nicht geht.
 | Falsche Variante erkannt | Prüfe das Etikett: steht „über Name" dran, war die Kartennummer nicht lesbar. Karte leicht kippen, damit die Nummer unten besser ins Bild kommt |
 | Kartenbilder bleiben leer | Internetverbindung — die Bilder werden von der offiziellen Bandai-Seite nachgeladen |
 | App ruckelt / Akku heiß | Über den runden Knopf pausieren, wenn du gerade nicht scannst |
+| Kein Preisalarm kommt | **Probemitteilung senden** (Preisänderungen → Preisalarm). Kommt keine, sind Mitteilungen blockiert — der Knopf **Erlauben** führt in die Einstellungen. Kommt sie, aber nie ein echter Alarm: Hat sich wirklich eine Karte um den Betrag bewegt? Die Liste der Preisänderungen zeigt es |
 
 ---
 

@@ -5,12 +5,69 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'card_model.dart';
+import 'card_versions.dart';
 import 'collection_store.dart';
 import 'collection_view.dart';
 
+/// Was beim Exportieren entsteht.
+enum ExportFormat {
+  /// Cardmarket-Produktnummer, Anzahl, Zustand, Sprache, Preis - eine Zeile je Angebot.
+  cardmarket,
+
+  /// Textzeilen wie "4x Nami OP01-016" zum Einfuegen in eine Cardmarket-Wunschliste.
+  wunschliste,
+
+  /// Die deutsche Tabelle fuer Excel (Semikolon, Dezimalkomma).
+  tabelle,
+
+  /// Die vollstaendige Sicherung (JSON). Immer die ganze Sammlung.
+  sicherung,
+}
+
+extension ExportFormatInfo on ExportFormat {
+  String get label => switch (this) {
+        ExportFormat.cardmarket => 'Cardmarket-Datei (CSV)',
+        ExportFormat.wunschliste => 'Cardmarket-Wunschliste (Text)',
+        ExportFormat.tabelle => 'Tabelle für Excel (CSV)',
+        ExportFormat.sicherung => 'Sicherung (JSON)',
+      };
+
+  String get beschreibung => switch (this) {
+        ExportFormat.cardmarket => 'Mit Cardmarket-Produktnummer je Version, Anzahl, Zustand NM, Sprache '
+            'und Trendpreis. Für den Bestands-Upload über TCGPowerTools (Cardmarket-Partner) '
+            'und zum Wiedereinlesen in diese App.',
+        ExportFormat.wunschliste => 'Zeilen wie „4x Nami OP01-016" – auf Cardmarket unter Wants in eine '
+            'Liste einfügen. Ohne Versionsangabe.',
+        ExportFormat.tabelle => 'Alle Spalten auf Deutsch, öffnet sich direkt richtig in Excel.',
+        ExportFormat.sicherung => 'Alles, auch Ordner, Wunschliste und Decks. Immer die ganze Sammlung – '
+            'nur diese Datei stellt alles verlustfrei wieder her.',
+      };
+
+  String get endung => switch (this) {
+        ExportFormat.cardmarket => 'csv',
+        ExportFormat.wunschliste => 'txt',
+        ExportFormat.tabelle => 'csv',
+        ExportFormat.sicherung => 'json',
+      };
+
+  String get mime => switch (this) {
+        ExportFormat.cardmarket || ExportFormat.tabelle => 'text/csv',
+        ExportFormat.wunschliste => 'text/plain',
+        ExportFormat.sicherung => 'application/json',
+      };
+
+  /// Teil des Dateinamens, damit man die Dateien im Download-Ordner auseinanderhaelt.
+  String get namensteil => switch (this) {
+        ExportFormat.cardmarket => 'cardmarket',
+        ExportFormat.wunschliste => 'wunschliste',
+        ExportFormat.tabelle => 'tabelle',
+        ExportFormat.sicherung => 'sicherung',
+      };
+}
+
 /// Exportiert die Sammlung - zum Sichern, Weitergeben oder Auswerten.
 ///
-/// Es entstehen zwei Dateien, die zusammen geteilt werden:
+/// Fuer den Teilen-Knopf im Update-Dialog entstehen zwei Dateien, die zusammen geteilt werden:
 ///
 /// * `sammlung-TT-MM-JJJJ.csv` - zum Ansehen in Excel. Bewusst mit Semikolon getrennt
 ///   und Komma als Dezimalzeichen, damit Excel in deutscher Einstellung die Datei
@@ -128,6 +185,155 @@ class CollectionExport {
       'exportedAt': (at ?? DateTime.now()).toUtc().toIso8601String(),
       'state': state,
     });
+  }
+
+  // ------------------------------------------------------------------ Cardmarket
+
+  /// Spalten der Cardmarket-Datei.
+  ///
+  /// Cardmarket selbst nimmt von privaten Konten keine Datei an - der Massen-Upload in den
+  /// Bestand laeuft ueber Partner wie TCGPowerTools. Deren Import erkennt ein Angebot an
+  /// der Cardmarket-Produktnummer (`cardmarketId`) und verlangt dazu nur die Menge;
+  /// Name, Ausgabe und Nummer sind lesbarer Zusammenhang und Rueckfall. Komma-getrennt,
+  /// UTF-8 ohne BOM, Dezimalpunkt - so, wie es diese Werkzeuge erwarten.
+  static const cardmarketSpalten = [
+    'cardmarketId',
+    'quantity',
+    'name',
+    'set',
+    'cn',
+    'condition',
+    'language',
+    'price',
+    'comment',
+  ];
+
+  /// Eine Zeile je Cardmarket-Angebot: gleiche Produktnummer und Sprache werden
+  /// zusammengezaehlt, auch ueber Ordner hinweg - Cardmarket kennt keine Ordner.
+  ///
+  /// [versionVon] liefert die geltende Version einer Karte (vom Nutzer gewaehlt oder die
+  /// automatische). Ohne Version bleibt die Produktnummer des Katalogs; fehlt auch die,
+  /// steht die Karte mit Name und Nummer da, aber ohne `cardmarketId`.
+  static String buildCardmarketCsv({
+    required List<CollectionEntry> entries,
+    required double Function(OpCard card) priceOf,
+    required KartenVersion? Function(OpCard card) versionVon,
+  }) {
+    final zeilen = <String, ({OpCard card, KartenVersion? version, int? produkt, String sprache, int anzahl})>{};
+    for (final e in entries) {
+      final card = e.card;
+      final version = versionVon(card);
+      final produkt = version?.idProduct ?? card.price?.idProduct;
+      final sprache = cardmarketSprache(card, version);
+      final schluessel = produkt != null ? 'p$produkt|$sprache' : 'k${card.id}';
+      final bisher = zeilen[schluessel];
+      zeilen[schluessel] = (
+        card: bisher?.card ?? card,
+        version: bisher?.version ?? version,
+        produkt: produkt,
+        sprache: sprache,
+        anzahl: (bisher?.anzahl ?? 0) + 1,
+      );
+    }
+
+    final sortiert = zeilen.values.toList()
+      ..sort((a, b) {
+        final s = a.card.setCode.compareTo(b.card.setCode);
+        if (s != 0) return s;
+        final n = a.card.baseId.compareTo(b.card.baseId);
+        return n != 0 ? n : a.card.motivIndex.compareTo(b.card.motivIndex);
+      });
+
+    final buffer = StringBuffer()..writeln(cardmarketSpalten.join(','));
+    for (final z in sortiert) {
+      final preis = priceOf(z.card);
+      buffer.writeln([
+        z.produkt?.toString() ?? '',
+        '${z.anzahl}',
+        _komma(z.card.name),
+        _komma(cardmarketAusgabe(z.version)),
+        _komma(z.card.baseId),
+        'NM',
+        z.sprache,
+        preis > 0 ? preis.toStringAsFixed(2) : '',
+        '',
+      ].join(','));
+    }
+    return buffer.toString();
+  }
+
+  /// Japanische Drucke fuehrt Cardmarket in eigenen Ausgaben "(Non-English)". Die
+  /// "(Asia Region Legal)"-Auflage ist englisch.
+  static String cardmarketSprache(OpCard card, KartenVersion? version) {
+    if (card.jpOnly) return 'Japanese';
+    if (version != null && version.ausgabe.contains('Non-English')) return 'Japanese';
+    return 'English';
+  }
+
+  /// Name der Cardmarket-Ausgabe - aber nur, wenn er echt ist. Die Datenaufbereitung
+  /// erfindet fuer gemischte Promo-Ausgaben Hilfsnamen ("Promo-Sammlung", "Sonderausgabe
+  /// OP12", "Promos · Nr. 5262"); die wuerden einen Import, der nach Namen sucht, nur
+  /// in die Irre fuehren. Die Produktnummer bleibt ja stehen.
+  static String cardmarketAusgabe(KartenVersion? version) {
+    if (version == null) return '';
+    var name = version.ausgabe.replaceAll(RegExp(r' · Nr\. \d+$'), '');
+    if (name.startsWith('Sonderausgabe') || name.startsWith('Promo-Sammlung') || name.startsWith('Cardmarket-Ausgabe')) {
+      name = '';
+    }
+    return name;
+  }
+
+  /// Textliste fuer eine Cardmarket-Wunschliste: "4x Nami OP01-016", je Nummer eine Zeile.
+  ///
+  /// Motive derselben Nummer werden zusammengezaehlt - die Zeile kann keine Version
+  /// angeben. Klammern im Namen werden zu Leerzeichen: Cardmarket liest "(...)" als
+  /// Versionsangabe, "Mr.3(Galdino)" wuerde sonst nicht gefunden.
+  static String buildWunschliste(List<CollectionEntry> entries) {
+    final jeNummer = <String, ({String name, String nummer, int anzahl})>{};
+    for (final e in entries) {
+      final nummer = e.card.baseId.toUpperCase();
+      final bisher = jeNummer[nummer];
+      jeNummer[nummer] = (
+        name: bisher?.name ?? _ohneKlammern(e.card.name),
+        nummer: nummer,
+        anzahl: (bisher?.anzahl ?? 0) + 1,
+      );
+    }
+    final nummern = jeNummer.keys.toList()..sort();
+    return nummern.map((n) {
+      final z = jeNummer[n]!;
+      return '${z.anzahl}x ${z.name} ${z.nummer}';
+    }).join('\n');
+  }
+
+  static String _ohneKlammern(String name) =>
+      name.replaceAll(RegExp(r'[()]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  /// Komma-CSV: quoten, wenn Komma, Anfuehrungszeichen oder Zeilenumbruch drinstehen.
+  static String _komma(String value) {
+    if (!value.contains(',') && !value.contains('"') && !value.contains('\n')) return value;
+    return '"${value.replaceAll('"', '""')}"';
+  }
+
+  /// Dateiname ohne Endung: "onepiece-sammlung-cardmarket-2026-12-19" oder mit Ordnername.
+  static String dateiname(ExportFormat format, {String? ordnerName, DateTime? am}) {
+    final d = am ?? DateTime.now();
+    final datum = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final umfang = ordnerName == null ? 'sammlung' : _kurzname(ordnerName);
+    return 'onepiece-$umfang-${format.namensteil}-$datum.${format.endung}';
+  }
+
+  /// Ordnername als Teil eines Dateinamens: klein, Umlaute ausgeschrieben, nur a-z, 0-9, "-".
+  static String _kurzname(String name) {
+    var s = name.toLowerCase()
+        .replaceAll('ä', 'ae')
+        .replaceAll('ö', 'oe')
+        .replaceAll('ü', 'ue')
+        .replaceAll('ß', 'ss')
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    if (s.length > 40) s = s.substring(0, 40).replaceAll(RegExp(r'-+$'), '');
+    return s.isEmpty ? 'ordner' : s;
   }
 
   /// Schreibt beide Dateien und oeffnet den Teilen-Dialog des Geraets.

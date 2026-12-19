@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'card_model.dart';
 import 'card_versions.dart';
-import 'collection_export.dart';
 import 'collection_store.dart';
+import 'export_blatt.dart';
 import 'line_chart.dart';
 import 'price_history.dart';
 import 'widgets.dart';
@@ -98,6 +98,12 @@ class CollectionView extends StatefulWidget {
   /// Fuer den Stern in den Kartendetails - etwa, um weitere Exemplare zu suchen.
   final Wunschliste? wunschliste;
 
+  /// Oeffnet die Preisaenderungen der Sammlung. Null = kein Knopf.
+  final VoidCallback? onPreisaenderungen;
+
+  /// Meldungen des Preisalarms, die der Nutzer noch nicht gesehen hat.
+  final int neueMeldungen;
+
   const CollectionView({
     super.key,
     required this.entries,
@@ -105,6 +111,8 @@ class CollectionView extends StatefulWidget {
     this.loadFailed = false,
     this.historyStore,
     this.wunschliste,
+    this.onPreisaenderungen,
+    this.neueMeldungen = 0,
     required this.onRemoveOne,
     required this.onSwitchArtwork,
     required this.variantsOf,
@@ -129,7 +137,6 @@ class _CollectionViewState extends State<CollectionView> {
   String _query = '';
   SortMode _sort = SortMode.neueste;
   String? _folderFilter; // null = alle Ordner
-  bool _exporting = false;
 
   @override
   void dispose() {
@@ -145,6 +152,8 @@ class _CollectionViewState extends State<CollectionView> {
       return e.card.name.toLowerCase().contains(q) ||
           e.card.id.toLowerCase().contains(q) ||
           e.card.setCode.toLowerCase().contains(q) ||
+          // "op18" findet auch Karten aus dem OP-18-Display mit fremder Nummer
+          e.card.produktSets.any((s) => s.toLowerCase().contains(q)) ||
           e.card.cardType.toLowerCase().contains(q);
     });
 
@@ -207,41 +216,46 @@ class _CollectionViewState extends State<CollectionView> {
     );
   }
 
-  /// Sichert IMMER die vollstaendige Sammlung, nie die gerade angezeigte Auswahl.
+  /// Die geltende Cardmarket-Version einer Karte: die gewaehlte, sonst die automatische.
+  KartenVersion? _versionVon(OpCard card) {
+    final versionen = widget.versionenVon(card);
+    final wahl = widget.wahlVon(card);
+    if (wahl != null) {
+      final gewaehlt = versionen.where((v) => v.idProduct == wahl).firstOrNull;
+      if (gewaehlt != null) return gewaehlt;
+    }
+    return versionen.where((v) => v.istStandardFuer(card)).firstOrNull;
+  }
+
+  /// Exportiert die ganze Sammlung oder einen Ordner - nie die Suchauswahl.
   ///
-  /// Frueher wurde die gefilterte Liste exportiert: Wer einen Suchbegriff stehen
-  /// hatte und dann sicherte, bekam ohne jeden Hinweis eine Teilsicherung. Fuer ein
-  /// Sicherungsnetz ist das die gefaehrlichste denkbare Eigenschaft.
-  Future<void> _export(int angezeigt) async {
-    setState(() => _exporting = true);
-    try {
-      await CollectionExport.share(
-        entries: widget.entries,
-        priceOf: widget.priceOf,
-        choiceOf: widget.wahlVon,
-        folderName: (id) =>
-            widget.folders.firstWhere((f) => f.id == id, orElse: () => const ScanFolder(id: '', name: '—')).name,
+  /// Frueher wurde die gefilterte Liste exportiert: Wer einen Suchbegriff stehen hatte,
+  /// sicherte ohne jeden Hinweis nur einen Teil. Jetzt fragt das Blatt ausdruecklich nach
+  /// dem Umfang; vorgewaehlt ist der Ordner, der gerade angezeigt wird.
+  Future<void> _exportieren() => zeigeExportBlatt(
+        context,
+        eintraege: widget.entries,
+        ordner: widget.folders,
+        ordnerVorwahl: _folderFilter,
+        preisVon: widget.priceOf,
+        wahlVon: widget.wahlVon,
+        versionVon: _versionVon,
         priceAsOf: widget.priceAsOf,
       );
-      if (mounted && angezeigt < widget.entries.length) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Gesichert wurde die ganze Sammlung: '
-                '${widget.entries.length} Karten, nicht nur die $angezeigt angezeigten.'),
-            duration: const Duration(seconds: 5),
+
+  Widget _aktion(IconData icon, String text, VoidCallback onTap, {required String tooltip, int neu = 0}) => Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Tooltip(
+          message: tooltip,
+          child: ActionChip(
+            avatar: Icon(icon, size: 15, color: kGold),
+            label: Text(text, style: const TextStyle(fontSize: 12)),
+            backgroundColor: kRow,
+            side: neu > 0 ? const BorderSide(color: kGold) : BorderSide.none,
+            onPressed: onTap,
           ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Export fehlgeschlagen: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
-  }
+        ),
+      );
 
   Widget _header(int totalCards, double totalValue, List<StackedCard> stacks) {
     final distinct = stacks.length;
@@ -277,17 +291,6 @@ class _CollectionViewState extends State<CollectionView> {
               ),
               Text(formatEuro(totalValue),
                   style: const TextStyle(color: kGold, fontWeight: FontWeight.bold, fontSize: 15)),
-              // Haengt an der GESAMTEN Sammlung, nicht an der gefilterten Ansicht -
-              // sonst waere der Knopf genau dann weg, wenn ein Filter nichts findet.
-              if (widget.entries.isNotEmpty)
-                IconButton(
-                  onPressed: _exporting ? null : () => _export(totalCards),
-                  tooltip: 'Sammlung sichern (CSV + Sicherungsdatei)',
-                  visualDensity: VisualDensity.compact,
-                  icon: _exporting
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.ios_share, size: 19, color: kDim),
-                ),
               if (widget.onKarteSuchen != null)
                 IconButton(
                   onPressed: widget.onKarteSuchen,
@@ -334,7 +337,28 @@ class _CollectionViewState extends State<CollectionView> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          // Haengt an der GESAMTEN Sammlung, nicht an der gefilterten Ansicht - sonst waeren
+          // die Knoepfe genau dann weg, wenn ein Filter nichts findet.
+          if (widget.entries.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                runSpacing: 6,
+                children: [
+                  if (widget.onPreisaenderungen != null)
+                    _aktion(
+                      Icons.trending_up,
+                      widget.neueMeldungen > 0 ? 'Preisänderungen · ${widget.neueMeldungen} neu' : 'Preisänderungen',
+                      widget.onPreisaenderungen!,
+                      tooltip: 'Welche Karten teurer oder günstiger wurden, und der Preisalarm',
+                      neu: widget.neueMeldungen,
+                    ),
+                  _aktion(Icons.ios_share, 'Exportieren', _exportieren,
+                      tooltip: 'Als Datei speichern oder teilen – für Cardmarket, Excel oder als Sicherung'),
+                ],
+              ),
+            ),
+          const SizedBox(height: 8),
           TextField(
             controller: _search,
             onChanged: (v) => setState(() => _query = v.trim()),

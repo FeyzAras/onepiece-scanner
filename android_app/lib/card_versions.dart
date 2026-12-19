@@ -66,6 +66,28 @@ class VersionsDaten {
     return null;
   }
 
+  /// Die Version, die fuer eine Karte gilt: die vom Nutzer gewaehlte ([wahl], eine
+  /// Produktnummer), sonst die automatische. Eine Wahl, die es nicht mehr gibt, zaehlt nicht.
+  KartenVersion? geltend(OpCard karte, int? wahl) {
+    if (wahl != null) {
+      final v = produkt(karte.baseId, wahl);
+      if (v != null) return v;
+    }
+    return standardFuer(karte);
+  }
+
+  static final _produktIndex = Expando<Map<int, ({String nummer, KartenVersion version})>>('produkte');
+
+  /// Sucht eine Produktnummer ueber alle Kartennummern - fuer den Import einer
+  /// Cardmarket-Datei, die nur die Produktnummer nennt.
+  ({String nummer, KartenVersion version})? findeProdukt(int idProduct) {
+    final index = _produktIndex[this] ??= {
+      for (final e in jeNummer.entries)
+        for (final v in e.value) v.idProduct: (nummer: e.key, version: v),
+    };
+    return index[idProduct];
+  }
+
   /// Liest die Datei. Unbrauchbare Eintraege fallen weg; null nur, wenn gar nichts zu
   /// gebrauchen ist - dann bleibt der bisherige Stand.
   ///

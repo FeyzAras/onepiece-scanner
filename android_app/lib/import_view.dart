@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'card_matcher.dart';
 import 'card_model.dart';
+import 'card_versions.dart';
 import 'collection_import.dart';
 import 'collection_store.dart';
 import 'csv_reader.dart';
@@ -52,6 +53,7 @@ Future<ImportPlan?> showImportSheet(
   DateTime? sicherungVom,
   required Future<void> Function() onRueckgaengig,
   VoidCallback? onKarteSuchen,
+  VersionsDaten? versionen,
 }) {
   return showModalBottomSheet<ImportPlan>(
     context: context,
@@ -68,6 +70,7 @@ Future<ImportPlan?> showImportSheet(
       sicherungVom: sicherungVom,
       onRueckgaengig: onRueckgaengig,
       onKarteSuchen: onKarteSuchen,
+      versionen: versionen,
     ),
   );
 }
@@ -81,6 +84,9 @@ class _ImportSheet extends StatefulWidget {
   final Future<void> Function() onRueckgaengig;
   final VoidCallback? onKarteSuchen;
 
+  /// Fuer Cardmarket-Dateien: Produktnummer -> Version und Motiv.
+  final VersionsDaten? versionen;
+
   const _ImportSheet({
     required this.matcher,
     required this.folders,
@@ -89,6 +95,7 @@ class _ImportSheet extends StatefulWidget {
     required this.sicherungVom,
     required this.onRueckgaengig,
     this.onKarteSuchen,
+    this.versionen,
   });
 
   @override
@@ -158,7 +165,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   void _ausTextfeld() => _auswerten(_text.text, quelle: 'eingefügter Text');
 
   void _auswerten(String text, {required String quelle, ImportFormat? alsFormat}) {
-    final ergebnis = CollectionImport.read(text, matcher: widget.matcher, alsFormat: alsFormat);
+    final ergebnis = CollectionImport.read(text, matcher: widget.matcher, alsFormat: alsFormat, versionen: widget.versionen);
     setState(() {
       _laeuft = false;
       _fehler = null;

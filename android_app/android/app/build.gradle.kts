@@ -114,6 +114,17 @@ kotlin {
     }
 }
 
+dependencies {
+    // Preisalarm: Pruefung alle 6 Stunden im Hintergrund, auch bei geschlossener App
+    // (PreisAlarm.kt). Bewusst ohne Flutter-Plugin - die Pruefung ist reines Kotlin.
+    implementation("androidx.work:work-runtime:2.10.0")
+
+    // Tests der Preisalarm-Rechnung auf dem Rechner (src/test, ./gradlew testDebugUnitTest).
+    // org.json gehoert zu Android, fehlt aber ausserhalb eines Geraets.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+}
+
 flutter {
     source = "../.."
 }
