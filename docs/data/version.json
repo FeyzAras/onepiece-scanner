@@ -1,18 +1,19 @@
 {
-    "version":  "0.16.0",
-    "versionCode":  3600,
+    "version":  "0.16.1",
+    "versionCode":  3601,
     "released":  "2026-12-20",
     "minSdk":  24,
     "abi":  "arm64-v8a",
     "apk":  {
-                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.16.0/onepiece-scanner-arm64.apk",
-                "bytes":  40770896,
-                "sha256":  "8128f286c733fb75e2ea1279c08edebe4e6a029e6b970b92d6f65477837f1c36"
+                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.16.1/onepiece-scanner-arm64.apk",
+                "bytes":  40837844,
+                "sha256":  "5420e21b19e19a2d2bcac5c863a583452e14fa5112d304e58b23f7203820c875"
             },
     "notes":  [
-                  "Angebote aus Deutschland: Ein Knopf in den Kartendetails öffnet die Cardmarket-Seite genau deiner Version – mit dem Filter „Verkäufer aus Deutschland“, als Browser-Tab über der App. Dort stehen alle Angebote live, mit Zustand und Sprache",
-                  "Ein Pfeil neben jeder Cardmarket-Version öffnet deren Seite zum Vergleichen, ohne deine Wahl zu ändern",
-                  "Ist zu einem Motiv keine Version bekannt, öffnet „Auf Cardmarket suchen“ die Suche nach der Kartennummer"
+                  "Angebote aus Deutschland ohne Anmeldung: Der Knopf öffnet jetzt direkt die Produktseite deiner Version, zum Beispiel …/Singles/The-Dominance-of-God/Loki-OP17-119-V2?sellerCountry=7. In 0.16.0 verlangte Cardmarket dort eine Anmeldung",
+                  "Ist die Seite einer Version nicht sicher bekannt, heißt der Knopf „Alle Versionen auf Cardmarket“ und öffnet die Übersicht aller Versionen der Karte – die App rät keine Adresse",
+                  "Der Pfeil neben jeder Version folgt derselben Regel",
+                  "Welche Seiten sicher bekannt sind, lernt die App täglich dazu, ohne Update"
               ],
     "mandatory":  false
 }
