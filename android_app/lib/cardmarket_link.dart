@@ -9,10 +9,13 @@ import 'widgets.dart';
 ///
 /// Eine eigene Angebotsliste kann die App nicht zeigen. Einzelne Angebote gibt Cardmarket
 /// nur ueber die geschlossene API oder die Website heraus (ENTWICKLUNG.md, Abschnitt 6).
-/// Deshalb oeffnet sie Cardmarkets eigene Produktseite, mit schon gesetztem Filter.
+/// Deshalb oeffnet sie Cardmarkets eigene Produktseite, mit schon gesetztem Filter:
+/// `/de/OnePiece/Products/Singles/<Ausgabe>/<Karte>[-V<n>]?sellerCountry=7`.
 ///
-/// Das Format stammt aus go-cardmarket (`BuildURL`): `/Products?idProduct=` leitet auf die
-/// Produktseite weiter und nimmt einfache Parameter wie `sellerCountry` dabei mit.
+/// Die Adressteile kommen mit den Versionen (scripts/cardmarket-adressen.js). Die Kurzform
+/// `/Products?idProduct=` aus v0.16.0 fuehrte bei One Piece auf die Anmeldung. Ist die Seite
+/// einer Version nicht sicher bekannt, oeffnet der Knopf die Uebersicht aller Versionen der
+/// Karte - geraten wird nicht. Ohne bekannte Version bleibt die Suche nach der Nummer.
 class CardmarketLink {
   static const _kanal = MethodChannel('de.feyzaras.onepiece_scanner/links');
 
@@ -20,14 +23,21 @@ class CardmarketLink {
   static const deutschland = 7;
 
   static const _host = 'www.cardmarket.com';
-  static const _pfad = '/de/OnePiece/Products';
+  static const _spiel = '/de/OnePiece';
 
   /// Produktseite einer Version, nur Angebote von Verkaeufern aus Deutschland.
-  static String angebote(int idProduct) =>
-      Uri.https(_host, _pfad, {'idProduct': '$idProduct', 'sellerCountry': '$deutschland'}).toString();
+  static String angebote(String ausgabePfad, String produktPfad) => Uri.https(
+        _host,
+        '$_spiel/Products/Singles/$ausgabePfad/$produktPfad',
+        {'sellerCountry': '$deutschland'},
+      ).toString();
+
+  /// Uebersicht aller Versionen einer Karte - [kartenPfad] ohne V-Zusatz.
+  static String versionen(String kartenPfad) => Uri.https(_host, '$_spiel/Cards/$kartenPfad/Versions').toString();
 
   /// Suche nach einer Kartennummer, wenn keine Version bekannt ist.
-  static String suche(String nummer) => Uri.https(_host, '$_pfad/Search', {'searchString': nummer}).toString();
+  static String suche(String nummer) =>
+      Uri.https(_host, '$_spiel/Products/Search', {'searchString': nummer}).toString();
 
   /// Oeffnet die Adresse als Browser-Tab ueber der App. false, wenn es keinen Browser gibt.
   static Future<bool> oeffnen(String url) async {
@@ -39,17 +49,53 @@ class CardmarketLink {
   }
 }
 
-/// Die Cardmarket-Produktnummer, die fuer eine Karte gilt. Es ist dieselbe Version, nach
-/// der sich ihr Preis richtet: die eigene Wahl, sonst die automatische, sonst die aus dem
-/// Katalog. Null, wenn keine bekannt ist.
+/// Welche Cardmarket-Seite ein Link oeffnet.
+enum CardmarketSeite {
+  /// Die Produktseite der Version, gefiltert auf Verkaeufer aus Deutschland.
+  angebote,
+
+  /// Alle Versionen der Karte - die Seite der Version selbst ist nicht sicher bekannt.
+  versionen,
+
+  /// Die Suche nach der Kartennummer - keine Version bekannt.
+  suche,
+}
+
+typedef CardmarketZiel = ({String url, CardmarketSeite seite});
+
+/// Die Version, die fuer eine Karte gilt - dieselbe, nach der sich ihr Preis richtet: die
+/// eigene Wahl, sonst die automatische, sonst die des Katalogpreises. Null, wenn keine davon
+/// in der Liste steht.
 ///
 /// Eine Wahl zaehlt nur, wenn es die Version noch gibt - wie beim Preis.
-int? produktFuer(OpCard karte, List<KartenVersion> versionen, {int? wahl}) {
-  if (wahl != null && versionen.any((v) => v.idProduct == wahl)) return wahl;
-  for (final v in versionen) {
-    if (v.istStandardFuer(karte)) return v.idProduct;
+KartenVersion? versionFuer(OpCard karte, List<KartenVersion> versionen, {int? wahl}) {
+  if (wahl != null) {
+    for (final v in versionen) {
+      if (v.idProduct == wahl) return v;
+    }
   }
-  return karte.price?.idProduct;
+  for (final v in versionen) {
+    if (v.istStandardFuer(karte)) return v;
+  }
+  final katalog = karte.price?.idProduct;
+  if (katalog != null) {
+    for (final v in versionen) {
+      if (v.idProduct == katalog) return v;
+    }
+  }
+  return null;
+}
+
+/// Wohin der Link zu einer Version fuehrt: auf ihre Produktseite, wenn Ausgabe und V-Nummer
+/// sicher bekannt sind, sonst auf die Versions-Uebersicht der Karte. Ohne Version oder ohne
+/// Adressteile (Datenstand vor v0.16.1) auf die Suche nach [nummer].
+CardmarketZiel zielFuer(String nummer, KartenVersion? version) {
+  final ausgabe = version?.ausgabePfad, produkt = version?.produktPfad, karte = version?.kartenPfad;
+  if (ausgabe != null && produkt != null) {
+    return (url: CardmarketLink.angebote(ausgabe, produkt), seite: CardmarketSeite.angebote);
+  }
+  if (karte != null) return (url: CardmarketLink.versionen(karte), seite: CardmarketSeite.versionen);
+  return (url: CardmarketLink.suche(nummer), seite: CardmarketSeite.suche);
 }
 
 /// Oeffnet eine Cardmarket-Adresse. Klappt das nicht, bietet ein Dialog die Adresse zum
@@ -77,11 +123,12 @@ Future<void> cardmarketOeffnen(BuildContext context, String url) async {
 }
 
 /// Knopf in den Kartendetails: die Angebote der geltenden Version auf Cardmarket, nur von
-/// Verkaeufern aus Deutschland. Ohne bekannte Version oeffnet er die Suche nach der Nummer.
+/// Verkaeufern aus Deutschland. Ist ihre Seite nicht sicher bekannt, oeffnet er die
+/// Uebersicht aller Versionen der Karte, ohne bekannte Version die Suche nach der Nummer.
 class CardmarketAngebote extends StatelessWidget {
   final OpCard karte;
 
-  /// Alle Cardmarket-Versionen der Nummer (leer, wenn es nichts zu waehlen gibt).
+  /// Alle Cardmarket-Versionen der Nummer (leer, wenn keine bekannt ist).
   final List<KartenVersion> versionen;
 
   /// Eigene Versionswahl (Produktnummer) oder null.
@@ -91,47 +138,69 @@ class CardmarketAngebote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final produkt = produktFuer(karte, versionen, wahl: wahl);
-    final ausgabe = produkt == null ? null : versionen.where((v) => v.idProduct == produkt).firstOrNull?.ausgabe;
-    final url = produkt == null ? CardmarketLink.suche(karte.baseId) : CardmarketLink.angebote(produkt);
+    final version = versionFuer(karte, versionen, wahl: wahl);
+    final ziel = zielFuer(karte.baseId, version);
+    final (symbol, text, zeile) = switch (ziel.seite) {
+      CardmarketSeite.angebote => (
+          Icons.storefront_outlined,
+          'Angebote aus Deutschland',
+          ['Cardmarket', 'Verkäufer aus Deutschland', ?version?.ausgabe].join(' · '),
+        ),
+      CardmarketSeite.versionen => (
+          Icons.layers_outlined,
+          'Alle Versionen auf Cardmarket',
+          'Seite dieser Version nicht sicher bekannt – dort die Version '
+              '${version == null ? '' : 'aus ${version.ausgabe} '}wählen',
+        ),
+      CardmarketSeite.suche => (
+          Icons.search,
+          'Auf Cardmarket suchen',
+          'Keine Cardmarket-Version bekannt – öffnet die Suche nach ${karte.baseId}',
+        ),
+    };
     return Padding(
       padding: const EdgeInsets.only(top: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           FilledButton.tonalIcon(
-            onPressed: () => cardmarketOeffnen(context, url),
-            icon: Icon(produkt == null ? Icons.search : Icons.storefront_outlined, size: 18),
+            onPressed: () => cardmarketOeffnen(context, ziel.url),
+            icon: Icon(symbol, size: 18),
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-            label: Text(produkt == null ? 'Auf Cardmarket suchen' : 'Angebote aus Deutschland'),
+            label: Text(text),
           ),
           const SizedBox(height: 4),
-          Text(
-            produkt == null
-                ? 'Keine Cardmarket-Version bekannt – öffnet die Suche nach ${karte.baseId}'
-                : ['Cardmarket', 'Verkäufer aus Deutschland', ?ausgabe].join(' · '),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 11, color: kDim),
-          ),
+          Text(zeile, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: kDim)),
         ],
       ),
     );
   }
 }
 
-/// Symbol an einer Versionszeile: oeffnet die Angebote genau dieser Version.
+/// Symbol an einer Versionszeile: oeffnet die Angebote genau dieser Version - oder, ist ihre
+/// Seite nicht sicher bekannt, die Uebersicht aller Versionen der Karte.
 class AngeboteSymbol extends StatelessWidget {
-  final int idProduct;
+  final KartenVersion version;
 
-  const AngeboteSymbol({super.key, required this.idProduct});
+  /// Kartennummer, fuer die Suche bei einem Datenstand ohne Adressteile.
+  final String nummer;
+
+  const AngeboteSymbol({super.key, required this.version, required this.nummer});
 
   @override
-  Widget build(BuildContext context) => IconButton(
-        onPressed: () => cardmarketOeffnen(context, CardmarketLink.angebote(idProduct)),
-        icon: const Icon(Icons.open_in_new, size: 16),
-        color: kDim,
-        tooltip: 'Angebote dieser Version aus Deutschland',
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 40, height: 34),
-      );
+  Widget build(BuildContext context) {
+    final ziel = zielFuer(nummer, version);
+    return IconButton(
+      onPressed: () => cardmarketOeffnen(context, ziel.url),
+      icon: const Icon(Icons.open_in_new, size: 16),
+      color: kDim,
+      tooltip: switch (ziel.seite) {
+        CardmarketSeite.angebote => 'Angebote dieser Version aus Deutschland',
+        CardmarketSeite.versionen => 'Alle Versionen auf Cardmarket – Seite dieser Version nicht sicher bekannt',
+        CardmarketSeite.suche => 'Auf Cardmarket nach $nummer suchen',
+      },
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 40, height: 34),
+    );
+  }
 }

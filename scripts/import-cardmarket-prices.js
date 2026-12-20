@@ -19,10 +19,17 @@
 //   priceOptions  - alle Preise dieser Nummer aufsteigend (nur noch fuer App-Versionen
 //                   bis 0.12, die die Wahl als Listenplatz speichern)
 // und data/versions.json die vollstaendige Liste zum Auswaehlen in der App.
+//
+// ── Adressen der Produktseiten (seit v0.16.1) ────────────────────────────────
+// Jede Version traegt ihren Kartenteil und Cardmarkets V-Nummer, die Datei dazu den
+// Ausgabeteil je Ausgabe (ausgabePfade). Daraus baut die App die Adresse der Produktseite:
+//   .../de/OnePiece/Products/Singles/<Ausgabeteil>/<Kartenteil>[-V<n>]?sellerCountry=7
+// Regel, V-Zaehlung und die gepflegte Tabelle der Ausgabeteile: cardmarket-adressen.js.
 
 const fs = require("fs");
 const path = require("path");
 const Z = require("./cardmarket-zuordnung");
+const A = require("./cardmarket-adressen");
 
 const DATA = path.join(__dirname, "..", "data");
 
@@ -43,14 +50,25 @@ function pickPrice(entry) {
 }
 
 /// Eine Version fuer die App, so knapp wie moeglich - die Datei wird taeglich geladen:
-/// [idProduct, idExpansion, Preis in Cent, [Motive]?]
+/// [idProduct, idExpansion, Preis in Cent, [Motive]?, "Kartenteil"?, V?]
 /// Motive = Plaetze der Motive, deren automatische Version das ist (0 Normal, 1 -ALT,
-/// k -ALTk). Meist eins, bei einem Nachdruck auch zwei. Fehlt, wenn die Version keinem
-/// Motiv zugeordnet ist - die gibt es nur zum Auswaehlen.
-function versionsEintrag(p, motiveJeProdukt) {
+/// k -ALTk). Meist eins, bei einem Nachdruck auch zwei. Leer oder fehlend, wenn die Version
+/// keinem Motiv zugeordnet ist - die gibt es nur zum Auswaehlen.
+/// Kartenteil und V aus cardmarket-adressen.js (produktPfade): V fehlt, wenn der Name in der
+/// Ausgabe eindeutig ist, n heisst "-Vn", 0 heisst "Nummer unsicher". Steht ein Kartenteil
+/// dabei, steht davor immer die Motivliste, notfalls leer - so bleibt jede Stelle eindeutig.
+/// App-Versionen bis 0.16.0 lesen nur die ersten drei Stellen und eine Motivliste.
+function versionsEintrag(p, motiveJeProdukt, pfade = new Map()) {
   const e = [p.idProduct, p.idExpansion, Math.round(p.amount * 100)];
   const motive = motiveJeProdukt.get(p.idProduct);
-  if (motive && motive.length) e.push([...motive].sort((a, b) => a - b));
+  const liste = motive && motive.length ? [...motive].sort((a, b) => a - b) : null;
+  const pfad = pfade.get(p.idProduct);
+  if (pfad) {
+    e.push(liste || [], pfad.karte);
+    if (pfad.v !== undefined) e.push(pfad.v);
+  } else if (liste) {
+    e.push(liste);
+  }
   return e;
 }
 
@@ -65,6 +83,12 @@ function main() {
   const priceByProduct = new Map(priceFile.priceGuides.map((p) => [p.idProduct, p]));
   const ausgaben = Z.ausgabenBenennen(productFile.products, nonsingles);
   const ctx = { ausgaben, haupt: Z.hauptAusgaben(productFile.products, ausgaben) };
+
+  // Adressteile aller Produkte und die gepflegte Tabelle der Ausgabeteile
+  const { pfade, kollisionen } = A.produktPfade(productFile.products, (id) => pickPrice(priceByProduct.get(id))?.amount ?? null);
+  const { tabelle, fehler: tabellenFehler } = A.ladeAusgabenTabelle();
+  const labels = new Map([...ausgaben].map(([id, a]) => [id, a.label]));
+  const tabellenWarnungen = A.pruefeTabelle(tabelle, { gruppen: A.gruppenGroessen(productFile.products), labels });
 
   // Alle Produkte je Kartennummer, mit Preis und Ausgabe
   const byNumber = new Map();
@@ -117,8 +141,9 @@ function main() {
       else delete card.priceOptions;
     }
 
-    // Eine Auswahl braucht es nur, wenn es etwas zu waehlen gibt
-    if (produkte.length > 1 || (produkte.length && motive.length > 1)) {
+    // Liste fuer jede Nummer mit Produkt: Auch eine einzige Version braucht ihre Adresse fuer
+    // den Angebote-Knopf. Zum Auswaehlen zeigt die App erst ab zwei Versionen etwas an.
+    if (produkte.length) {
       const motiveJeProdukt = new Map();
       for (const [id, s] of standard) {
         const p = s.produkt.idProduct;
@@ -129,20 +154,51 @@ function main() {
         .sort((a, b) => a.amount - b.amount || a.idProduct - b.idProduct)
         .map((p) => {
           benutzt.add(p.idExpansion);
-          return versionsEintrag(p, motiveJeProdukt);
+          return versionsEintrag(p, motiveJeProdukt, pfade);
         });
     }
   }
 
   fs.writeFileSync(path.join(DATA, "cards.normalized.json"), JSON.stringify(cards, null, 2), "utf8");
 
+  // Anzeigenamen (ein belegter Name aus der Tabelle ersetzt unseren erschlossenen) und
+  // Ausgabeteile der Adressen - beide nur fuer Ausgaben, die in den Listen vorkommen
   const ausgabenNamen = {};
-  for (const id of [...benutzt].sort((a, b) => a - b)) ausgabenNamen[id] = ausgaben.get(id)?.label || `Ausgabe ${id}`;
+  const ausgabePfade = {};
+  for (const id of [...benutzt].sort((a, b) => a - b)) {
+    const eintrag = tabelle.get(id);
+    ausgabenNamen[id] = eintrag?.name || ausgaben.get(id)?.label || `Ausgabe ${id}`;
+    if (eintrag) ausgabePfade[id] = eintrag.pfad;
+  }
+  const jeName = new Map();
+  for (const [id, name] of Object.entries(ausgabenNamen)) jeName.set(name, [...(jeName.get(name) || []), id]);
+  for (const [name, ids] of jeName) {
+    if (ids.length > 1) for (const id of ids) if (!name.includes("· Nr.")) ausgabenNamen[id] = `${name} · Nr. ${id}`;
+  }
   fs.writeFileSync(
     path.join(DATA, "versions.json"),
-    JSON.stringify({ asOf, ausgaben: ausgabenNamen, versionen }),
+    JSON.stringify({ asOf, ausgaben: ausgabenNamen, ausgabePfade, versionen }),
     "utf8",
   );
+
+  // Wie viele Versionen fuehren direkt auf ihre Produktseite?
+  const adressen = { alle: 0, seite: 0, auto: 0, autoSeite: 0, unsicher: 0 };
+  const autoOhnePfad = new Map();
+  for (const liste of Object.values(versionen)) {
+    for (const e of liste) {
+      const auto = Array.isArray(e[3]) && e[3].length > 0;
+      const pfad = pfade.get(e[0]);
+      const seite = !!ausgabePfade[e[1]] && !!A.produktTeil(pfad);
+      adressen.alle++;
+      if (seite) adressen.seite++;
+      if (pfad && pfad.v === 0) adressen.unsicher++;
+      if (auto) {
+        adressen.auto++;
+        if (seite) adressen.autoSeite++;
+        if (!ausgabePfade[e[1]]) autoOhnePfad.set(e[1], (autoOhnePfad.get(e[1]) || 0) + 1);
+      }
+    }
+  }
 
   const matched = cards.length - stats.ohnePreis;
   const pct = ((matched / cards.length) * 100).toFixed(1);
@@ -157,6 +213,18 @@ function main() {
   console.log(`  unsicher                  : ${stats.unsicher}`);
   console.log(`  ohne Preis                : ${stats.ohnePreis}`);
   console.log(`Versionslisten:          ${Object.keys(versionen).length} Nummern, ${Object.values(versionen).reduce((s, v) => s + v.length, 0)} Versionen`);
+  const anteil = (n, von) => `${n} von ${von} (${von ? ((n / von) * 100).toFixed(1) : "0.0"} %)`;
+  console.log(`Mit Produktseite:        ${anteil(adressen.seite, adressen.alle)}`);
+  console.log(`  automatische Versionen    : ${anteil(adressen.autoSeite, adressen.auto)}`);
+  console.log(`  V-Nummer unsicher         : ${adressen.unsicher} (oeffnen die Versions-Uebersicht)`);
+  console.log(`Ausgabe-Tabelle:         ${tabelle.size} Ausgaben mit Pfad, ${Object.keys(ausgabePfade).length} davon in den Listen`);
+  if (autoOhnePfad.size) {
+    const offen = [...autoOhnePfad].sort((a, b) => b[1] - a[1]).slice(0, 8);
+    console.log(`  ohne Pfad, mit automatischen Versionen: ${offen.map(([id, n]) => `${id} ${ausgabenNamen[id]} (${n})`).join(", ")}`);
+  }
+  if (kollisionen.length) console.log(`  gleicher Kartenteil fuer verschiedene Namen, ohne Adresse: ${kollisionen.length} Produkte`);
+  for (const f of tabellenFehler) console.warn(`  Tabelle, Zeile verworfen: ${f}`);
+  for (const w of tabellenWarnungen) console.warn(`  Tabelle, Beleg pruefen: ${w}`);
 }
 
 module.exports = { pickPrice, versionsEintrag };

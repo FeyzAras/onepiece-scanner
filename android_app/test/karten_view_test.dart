@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onepiece_scanner/card_model.dart';
+import 'package:onepiece_scanner/card_versions.dart';
 import 'package:onepiece_scanner/karten_details.dart';
 import 'package:onepiece_scanner/karten_view.dart';
 
@@ -62,6 +63,16 @@ void main() {
     'OP18-003': 1.50,
     'OP17-040-ALT2': 40.00,
   };
+  // OP18-001: eine Version mit Produktseite. OP18-002: zwei Versionen, V-Nummer unsicher.
+  final versionen = VersionsDaten.parse('''
+{"asOf":"2026-12-19",
+ "ausgaben":{"6772":"The Dominance of God"},
+ "ausgabePfade":{"6772":"The-Dominance-of-God"},
+ "versionen":{
+   "OP18-001":[[912345,6772,1200,[0],"Teure-Karte-OP18-001"]],
+   "OP18-002":[[912350,6772,10,[0],"Billige-Karte-OP18-002",0],[912351,6772,900,[],"Billige-Karte-OP18-002",0]]
+ }}
+''')!;
 
   late List<OpCard> aufgenommen;
 
@@ -78,7 +89,7 @@ void main() {
             katalog: katalog,
             motiveVon: (k) => katalog.where((x) => x.baseId == k.baseId).toList(),
             preisVon: (k) => preise[k.id] ?? 0,
-            versionenVon: (_) => const [],
+            versionenVon: (k) => versionen.von(k.baseId),
             besitzVon: (k) => k.id == 'OP18-003' ? 2 : 0,
             preisStand: '2026-12-19',
             hinzufuegen: (k) async => aufgenommen.add(k),
@@ -165,16 +176,44 @@ void main() {
     await aufbauen(tester);
     await tester.tap(find.text('Teure Karte').first);
     await tester.pumpAndSettle();
-    expect(find.text('Cardmarket · Verkäufer aus Deutschland'), findsOneWidget);
+    expect(find.text('Cardmarket · Verkäufer aus Deutschland · The Dominance of God'), findsOneWidget);
+    await tester.ensureVisible(find.text('Angebote aus Deutschland'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Angebote aus Deutschland'));
     await tester.pumpAndSettle();
-    expect(geoeffnet, ['https://www.cardmarket.com/de/OnePiece/Products?idProduct=912345&sellerCountry=7']);
+    expect(geoeffnet, [
+      'https://www.cardmarket.com/de/OnePiece/Products/Singles/The-Dominance-of-God/Teure-Karte-OP18-001?sellerCountry=7',
+    ]);
 
     // Die Parallele hat hier keine Cardmarket-Version - dann wird nach der Nummer gesucht
     await tester.tap(find.text('Parallele'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Auf Cardmarket suchen'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Auf Cardmarket suchen'));
     await tester.pumpAndSettle();
     expect(geoeffnet.last, 'https://www.cardmarket.com/de/OnePiece/Products/Search?searchString=OP18-001');
+  });
+
+  testWidgets('Details: unsichere V-Nummer oeffnet die Uebersicht aller Versionen', (tester) async {
+    await aufbauen(tester);
+    await tester.tap(find.text('Billige Karte').first);
+    await tester.pumpAndSettle();
+    expect(find.text('2 Versionen auf Cardmarket'), findsOneWidget);
+    expect(find.text('Seite dieser Version nicht sicher bekannt – dort die Version aus The Dominance of God wählen'),
+        findsOneWidget);
+    await tester.ensureVisible(find.text('Alle Versionen auf Cardmarket'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alle Versionen auf Cardmarket'));
+    await tester.pumpAndSettle();
+    const uebersicht = 'https://www.cardmarket.com/de/OnePiece/Cards/Billige-Karte-OP18-002/Versions';
+    expect(geoeffnet, [uebersicht]);
+
+    // Das Symbol der teuren Version fuehrt ebenso auf die Uebersicht
+    await tester.ensureVisible(find.byKey(const ValueKey('angebote-912351')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('angebote-912351')));
+    await tester.pumpAndSettle();
+    expect(geoeffnet, [uebersicht, uebersicht]);
   });
 }

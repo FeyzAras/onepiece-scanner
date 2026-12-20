@@ -190,6 +190,22 @@ class PreisAlarmLogikTest {
     }
 
     @Test
+    fun `Eintraege mit Adressteilen seit v0 16 1 liefern denselben Preis`() {
+        val b = beobachtung(karte("OP17-119", wahl = 923824))
+        val versionen = JSONObject().put(
+            "OP17-119",
+            JSONArray()
+                .put(JSONArray(listOf(904148, 6492, 788, JSONArray(listOf(0)), "Loki-OP17-119", 1)))
+                .put(JSONArray(listOf(904995, 6723, 149, JSONArray(), "Loki-OP17-119")))
+                .put(JSONArray(listOf(923824, 6772, 31473, JSONArray(listOf(3)), "Loki-OP17-119", 2)))
+        )
+        val k = PreisAlarmLogik.karten(b)
+        assertEquals(31473, PreisAlarmLogik.preisVon(k[0], preise("OP17-119" to 7.88), versionen))
+        val ohneMotiv = PreisAlarmLogik.karten(beobachtung(karte("OP17-119", wahl = 904995)))[0]
+        assertEquals(149, PreisAlarmLogik.preisVon(ohneMotiv, preise("OP17-119" to 7.88), versionen))
+    }
+
+    @Test
     fun `ohne gewaehlte Version wird versions json nicht gebraucht`() {
         assertFalse(PreisAlarmLogik.brauchtVersionen(PreisAlarmLogik.karten(beobachtung(karte("OP01-001")))))
     }

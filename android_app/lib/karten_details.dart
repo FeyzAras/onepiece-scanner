@@ -320,7 +320,7 @@ class _KartenDetailsBlattState extends State<_KartenDetailsBlatt> {
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
                               color: v.istStandardFuer(k) ? kGold : Colors.white)),
-                      AngeboteSymbol(key: ValueKey('angebote-${v.idProduct}'), idProduct: v.idProduct),
+                      AngeboteSymbol(key: ValueKey('angebote-${v.idProduct}'), version: v, nummer: k.baseId),
                     ],
                   ),
                 ),

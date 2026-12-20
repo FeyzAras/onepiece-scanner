@@ -68,7 +68,8 @@ object PreisAlarmLogik {
      *
      * [preise]: das Objekt "prices" aus prices.json (Euro je Karten-ID).
      * [versionen]: das Objekt "versionen" aus versions.json (je Nummer `[[idProduct,
-     * idExpansion, Cent, Motive?], ...]`).
+     * idExpansion, Cent, Motive?, "Kartenteil"?, V?], ...]`). Gelesen werden nur die ersten
+     * drei Stellen - die Adressteile seit v0.16.1 braucht der Preisalarm nicht.
      */
     fun preisVon(k: Karte, preise: JSONObject?, versionen: JSONObject?): Int? {
         if (k.wahl != null && versionen != null) {

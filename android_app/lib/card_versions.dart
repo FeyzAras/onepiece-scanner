@@ -25,15 +25,38 @@ class KartenVersion {
   /// die Version keinem Motiv zugeordnet ist - die gibt es dann nur zum Auswaehlen.
   final List<int> motive;
 
+  /// Adressteil der Ausgabe auf Cardmarket, z.B. "The-Dominance-of-God". Null, solange die
+  /// Ausgabe nicht belegt ist (scripts/cardmarket-ausgaben.json).
+  final String? ausgabePfad;
+
+  /// Adressteil der Karte ohne V-Zusatz, z.B. "Loki-OP17-119". Fuehrt auch auf die
+  /// Uebersicht aller Versionen der Karte.
+  final String? kartenPfad;
+
+  /// Cardmarkets V-Nummer der Version in ihrer Ausgabe: null ohne Zusatz (der Name kommt in
+  /// der Ausgabe nur einmal vor), n fuer "-Vn", 0 wenn sie nicht sicher bekannt ist.
+  final int? vNummer;
+
   const KartenVersion({
     required this.idProduct,
     required this.idExpansion,
     required this.ausgabe,
     required this.preis,
     this.motive = const [],
+    this.ausgabePfad,
+    this.kartenPfad,
+    this.vNummer,
   });
 
   bool istStandardFuer(OpCard karte) => motive.contains(karte.motivIndex);
+
+  /// Adressteil der Produktseite, z.B. "Loki-OP17-119-V2". Null, wenn er nicht sicher
+  /// bekannt ist - dann bleibt die Versions-Uebersicht ueber [kartenPfad].
+  String? get produktPfad {
+    final karte = kartenPfad;
+    if (karte == null || vNummer == 0) return null;
+    return vNummer == null ? karte : '$karte-V$vNummer';
+  }
 }
 
 /// Alle Cardmarket-Versionen, wie `scripts/import-cardmarket-prices.js` sie schreibt.
@@ -48,7 +71,8 @@ class VersionsDaten {
 
   int get anzahlNummern => jeNummer.length;
 
-  /// Versionen einer Nummer, guenstigste zuerst. Leer, wenn es nichts zu waehlen gibt.
+  /// Versionen einer Nummer, guenstigste zuerst. Leer, wenn Cardmarket zu ihr keine Version
+  /// mit Preis kennt. Seit v0.16.1 steht auch eine einzelne Version hier - ihrer Adresse wegen.
   List<KartenVersion> von(String baseId) => jeNummer[baseId.toUpperCase()] ?? const [];
 
   KartenVersion? produkt(String baseId, int idProduct) {
@@ -88,11 +112,18 @@ class VersionsDaten {
     return index[idProduct];
   }
 
+  /// Nur Buchstaben, Ziffern und Bindestriche: So baut Cardmarket seine Adressen, und so
+  /// kann ein Eintrag die Adresse nicht verbiegen.
+  static final _adressTeil = RegExp(r'^[A-Za-z0-9-]+$');
+
+  static String? _pfad(Object? roh) => roh is String && _adressTeil.hasMatch(roh) ? roh : null;
+
   /// Liest die Datei. Unbrauchbare Eintraege fallen weg; null nur, wenn gar nichts zu
   /// gebrauchen ist - dann bleibt der bisherige Stand.
   ///
-  /// Format: `{asOf, ausgaben: {idExpansion: Name}, versionen: {Nummer: [[idProduct,
-  /// idExpansion, Cent, [Motive]?], ...]}}` - knapp, weil die Datei taeglich geladen wird.
+  /// Format: `{asOf, ausgaben: {idExpansion: Name}, ausgabePfade: {idExpansion: Adressteil},
+  /// versionen: {Nummer: [[idProduct, idExpansion, Cent, [Motive]?, "Kartenteil"?, V?], ...]}}`
+  /// - knapp, weil die Datei taeglich geladen wird. Bis v0.16.0 ohne die Adressteile.
   static VersionsDaten? parse(String raw) {
     try {
       final map = jsonDecode(raw);
@@ -103,6 +134,15 @@ class VersionsDaten {
         rohAusgaben.forEach((k, v) {
           final id = int.tryParse('$k');
           if (id != null && v is String && v.isNotEmpty) ausgaben[id] = v;
+        });
+      }
+      final ausgabePfade = <int, String>{};
+      final rohPfade = map['ausgabePfade'];
+      if (rohPfade is Map) {
+        rohPfade.forEach((k, v) {
+          final id = int.tryParse('$k');
+          final pfad = _pfad(v);
+          if (id != null && pfad != null) ausgabePfade[id] = pfad;
         });
       }
       final rohVersionen = map['versionen'];
@@ -119,12 +159,22 @@ class VersionsDaten {
           final motive = e.length > 3 && e[3] is List
               ? (e[3] as List).whereType<num>().map((n) => n.toInt()).toList()
               : const <int>[];
+          final kartenPfad = e.length > 4 ? _pfad(e[4]) : null;
+          int? vNummer;
+          if (kartenPfad != null && e.length > 5) {
+            final v = e[5];
+            // Unlesbar zaehlt wie unsicher: lieber die Versions-Uebersicht als eine falsche Seite
+            vNummer = v is int && v >= 0 ? v : 0;
+          }
           versionen.add(KartenVersion(
             idProduct: p.toInt(),
             idExpansion: x.toInt(),
             ausgabe: ausgaben[x.toInt()] ?? 'Cardmarket-Ausgabe ${x.toInt()}',
             preis: cent / 100,
             motive: motive,
+            ausgabePfad: ausgabePfade[x.toInt()],
+            kartenPfad: kartenPfad,
+            vNummer: vNummer,
           ));
         }
         if (versionen.isEmpty) return;
@@ -188,7 +238,7 @@ int? produktZumAltenBetrag(List<KartenVersion> versionen, double betrag) {
 
 /// Laedt die Versionen: mitgeliefert, zuletzt geladen, oder frisch aus dem Repository.
 ///
-/// Zwischenspeicher als Datei, nicht in SharedPreferences - die Liste ist rund 250 KB
+/// Zwischenspeicher als Datei, nicht in SharedPreferences - die Liste ist rund 600 KB
 /// gross, und die Einstellungsdatei liegt bei Android vollstaendig im Arbeitsspeicher.
 class VersionStore {
   static const remoteUrl = 'https://raw.githubusercontent.com/FeyzAras/onepiece-scanner/master/docs/data/versions.json';

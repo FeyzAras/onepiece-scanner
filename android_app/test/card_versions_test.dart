@@ -49,6 +49,79 @@ void main() {
     });
   });
 
+  group('Adressteile der Produktseiten (seit v0.16.1)', () {
+    // Loki OP17-119 wie am 20.12.2026, dazu ein Eintrag ohne V-Zusatz und einer ohne Ausgabe-Pfad
+    const neu = '''
+{"asOf":"2026-12-20",
+ "ausgaben":{"6492":"The World's Strongest Warriors","6723":"The World's Strongest Warriors (Asia Region Legal)","6772":"The Dominance of God","5263":"Paramount War"},
+ "ausgabePfade":{"6492":"OP17","6772":"The-Dominance-of-God","5263":"Paramount-War"},
+ "versionen":{
+   "OP17-119":[[904148,6492,788,[0],"Loki-OP17-119",1],[904995,6723,149,[],"Loki-OP17-119",1],[923824,6772,31473,[3],"Loki-OP17-119",2]],
+   "OP02-025":[[700860,5263,28,[0],"Kinemon-OP02-025",0]],
+   "OP03-051":[[113,5263,100,[],"Bell-mere-OP03-051"]]
+ }}
+''';
+
+    test('Ausgabe, Kartenteil und V-Nummer ergeben den Produktteil', () {
+      final d = VersionsDaten.parse(neu)!;
+      final loki = d.produkt('OP17-119', 923824)!;
+      expect(loki.ausgabePfad, 'The-Dominance-of-God');
+      expect(loki.kartenPfad, 'Loki-OP17-119');
+      expect(loki.vNummer, 2);
+      expect(loki.produktPfad, 'Loki-OP17-119-V2');
+      expect(loki.motive, [3]);
+
+      final asia = d.produkt('OP17-119', 904995)!;
+      expect(asia.ausgabePfad, isNull, reason: 'Ausgabe noch nicht belegt');
+      expect(asia.produktPfad, 'Loki-OP17-119-V1');
+      expect(asia.motive, isEmpty, reason: 'leere Motivliste vor dem Kartenteil');
+
+      final kinemon = d.von('OP02-025').single;
+      expect(kinemon.vNummer, 0);
+      expect(kinemon.produktPfad, isNull, reason: 'V-Nummer unsicher - nur die Versions-Uebersicht');
+      expect(kinemon.kartenPfad, 'Kinemon-OP02-025');
+
+      final bellmere = d.von('OP03-051').single;
+      expect(bellmere.vNummer, isNull);
+      expect(bellmere.produktPfad, 'Bell-mere-OP03-051', reason: 'eindeutiger Name, kein Zusatz');
+    });
+
+    test('nur Buchstaben, Ziffern und Bindestriche werden angenommen', () {
+      final d = VersionsDaten.parse('''
+{"ausgaben":{},
+ "ausgabePfade":{"1":"../Konto","2":"Romance Dawn","3":"","4":"Ümlaut","5":7,"6":"OK-6"},
+ "versionen":{"A-001":[
+   [11,1,100,[],"Karte/../x",1],[12,2,100,[],"Karte A-001"],[13,6,100,[],5,1],[14,6,100,[],null],
+   [15,6,100,[],"Karte-A-001","2"],[16,6,100,[],"Karte-A-001",-1],[17,6,100,[],"Karte-A-001",2.5],
+   [18,6,100,[],"Karte-A-001",3]
+ ]}}
+''')!;
+      final v = {for (final x in d.von('A-001')) x.idProduct: x};
+      expect(v.length, 8, reason: 'die Version bleibt, nur ohne Adresse');
+      expect([v[11]!.ausgabePfad, v[12]!.ausgabePfad], [null, null]);
+      for (final id in [11, 12, 13, 14]) {
+        expect(v[id]!.kartenPfad, isNull, reason: '$id');
+        expect(v[id]!.produktPfad, isNull, reason: '$id');
+      }
+      for (final id in [15, 16, 17]) {
+        expect(v[id]!.vNummer, 0, reason: '$id: unlesbare V-Nummer zaehlt wie unsicher');
+        expect(v[id]!.produktPfad, isNull, reason: '$id');
+      }
+      expect(v[18]!.ausgabePfad, 'OK-6');
+      expect(v[18]!.produktPfad, 'Karte-A-001-V3');
+    });
+
+    test('das Format bis v0.16.0 bleibt lesbar, nur ohne Adressen', () {
+      final d = VersionsDaten.parse(beispiel)!;
+      final v = d.von('OP17-040');
+      expect(v.map((x) => x.idProduct), [904855, 904022, 904023, 923820]);
+      expect(v[1].motive, [0]);
+      for (final x in v) {
+        expect([x.ausgabePfad, x.kartenPfad, x.vNummer, x.produktPfad], everyElement(isNull));
+      }
+    });
+  });
+
   group('Automatische Version und Gruppierung', () {
     final d = VersionsDaten.parse(beispiel)!;
 
@@ -221,6 +294,25 @@ void main() {
         geprueft++;
       }
       expect(geprueft, greaterThan(2000));
+    });
+
+    test('Loki in The Dominance of God fuehrt auf die Seite aus dem Link des Nutzers', () {
+      final loki = daten.produkt('OP17-119', 923824);
+      expect(loki, isNotNull);
+      expect('${loki!.ausgabePfad}/${loki.produktPfad}', 'The-Dominance-of-God/Loki-OP17-119-V2');
+    });
+
+    test('die meisten automatischen Versionen haben eine Produktseite', () {
+      var auto = 0, seite = 0;
+      for (final versionen in daten.jeNummer.values) {
+        for (final v in versionen) {
+          if (v.motive.isEmpty) continue;
+          auto++;
+          if (v.ausgabePfad != null && v.produktPfad != null) seite++;
+        }
+      }
+      expect(auto, greaterThan(2000));
+      expect(seite / auto, greaterThan(0.8), reason: '$seite von $auto');
     });
 
     test('keine Originalausgabe in anderer Sprache - der Fehler bis v0.12', () {

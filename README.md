@@ -58,10 +58,12 @@ zwischen 0,06 € und 74 €. In den Kartendetails steht **jede Version mit dem 
 Cardmarket-Ausgabe und ihrem Preis**; man tippt die eigene an. Von sich aus wählt die App die
 englische Ausgabe, aus der das Motiv stammt, und sagt, wie sicher das war.
 
-**Angebote aus Deutschland** — ein Knopf in den Kartendetails öffnet die Cardmarket-Seite genau
-der Version, nach der sich der Preis richtet, mit dem Filter „Verkäufer aus Deutschland" — als
-Browser-Tab über der App. Dort stehen alle Angebote live, mit Zustand und Sprache; ein Pfeil an
-jeder Version öffnet deren Seite zum Vergleichen.
+**Angebote aus Deutschland** — ein Knopf in den Kartendetails öffnet die Cardmarket-Produktseite
+genau der Version, nach der sich der Preis richtet, mit dem Filter „Verkäufer aus Deutschland" —
+als Browser-Tab über der App, ohne Anmeldung. Dort stehen alle Angebote live, mit Zustand und
+Sprache; ein Pfeil an jeder Version öffnet deren Seite zum Vergleichen. Ist die Seite einer
+Version nicht sicher bekannt, öffnet sich die Übersicht aller Versionen der Karte — geraten wird
+nicht.
 
 **Sammlung** — Ordner, Dubletten-Zähler (×3), Suche über Name/Nummer/Set, Sortierung nach zuletzt
 gescannt, Name, Set oder Preis. Karten lassen sich im Vollbild vergrößern. Bleibt dauerhaft
@@ -134,9 +136,9 @@ Asset in der App; nachgeladen werden nur die Kartenbilder (und die werden zwisch
 ```bash
 cd android_app
 flutter pub get
-flutter test                        # 359 Tests, laufen ohne Gerät
-(cd android && ./gradlew :app:testDebugUnitTest)  # 14 Kotlin-Tests des Preisalarms
-npm run test:data                   # 23 Tests der Datenaufbereitung (aus dem Hauptordner)
+flutter test                        # 369 Tests, laufen ohne Gerät
+(cd android && ./gradlew :app:testDebugUnitTest)  # 15 Kotlin-Tests des Preisalarms
+npm run test:data                   # 39 Tests der Datenaufbereitung (aus dem Hauptordner)
 flutter build apk --release --split-per-abi
 # Ergebnis: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```

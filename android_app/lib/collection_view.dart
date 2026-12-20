@@ -754,7 +754,7 @@ class _CollectionViewState extends State<CollectionView> {
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: aktiv ? kGold : Colors.white),
             ),
             // Eigenes Symbol: Die Zeile selbst waehlt die Version
-            AngeboteSymbol(key: ValueKey('angebote-${v.idProduct}'), idProduct: v.idProduct),
+            AngeboteSymbol(key: ValueKey('angebote-${v.idProduct}'), version: v, nummer: stack.card.baseId),
           ],
         ),
       ),

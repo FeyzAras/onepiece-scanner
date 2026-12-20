@@ -477,15 +477,22 @@ Preisänderungen.
 
 Er öffnet die Cardmarket-Seite **genau deiner Version** — der, nach der sich der Preis in der App
 richtet, also deiner Wahl, falls du eine getroffen hast — mit dem Filter **Verkäufer aus
-Deutschland**. Die Seite erscheint als Browser-Tab über der App; **Zurück** oder das **✕** oben
-links bringt dich zurück. Dort stehen alle Angebote mit Preis, Zustand und Sprache. Du kannst
-anders sortieren, weitere Filter setzen oder den Länderfilter wieder entfernen.
+Deutschland**. Ab Version 0.16.1 ist das die Produktseite selbst, zum Beispiel
+`…/Singles/The-Dominance-of-God/Loki-OP17-119-V2?sellerCountry=7`, ohne Anmeldung. Die Seite
+erscheint als Browser-Tab über der App; **Zurück** oder das **✕** oben links bringt dich zurück.
+Dort stehen alle Angebote mit Preis, Zustand und Sprache. Du kannst anders sortieren, weitere
+Filter setzen oder den Länderfilter wieder entfernen.
 
 | Wo | Was sich öffnet |
 | --- | --- |
 | Knopf **Angebote aus Deutschland** | die Version, die für die Karte gilt. Darunter steht, welche (z. B. „The World's Strongest Warriors") |
-| **Pfeil-Symbol** neben einer Version | genau diese Version — zum Vergleichen. Deine Wahl ändert sich dadurch nicht |
+| Knopf **Alle Versionen auf Cardmarket** | erscheint, wenn die Seite deiner Version noch nicht sicher bekannt ist — etwa bei manchen Promos und Starter-Decks oder wenn Cardmarket zwei gleichnamige Versionen anders zählt als üblich. Es öffnet sich die Übersicht aller Versionen der Karte; tippe dort die Version an, die unter dem Knopf genannt ist |
+| **Pfeil-Symbol** neben einer Version | genau diese Version — ist ihre Seite nicht sicher bekannt, die Übersicht aller Versionen. Deine Wahl ändert sich dadurch nicht |
 | Knopf **Auf Cardmarket suchen** | erscheint, wenn zu einem Motiv keine Cardmarket-Version bekannt ist: die Suche nach der Kartennummer |
+
+Die App rät keine Adresse: Lieber zeigt sie dir alle Versionen, als dich auf eine falsche Seite zu
+schicken, deren Preise richtig aussähen. Welche Seiten sicher bekannt sind, lernt sie täglich
+dazu, ohne dass du etwas aktualisieren musst.
 
 > **Gut zu wissen:** Die Kennzahlen **oben** auf der Cardmarket-Seite (Preis-Trend,
 > Durchschnittspreise) gelten für ganz Europa — gefiltert ist nur die **Liste der Angebote**
@@ -572,7 +579,9 @@ nicht geht.
 | Kartenbilder bleiben leer | Internetverbindung — die Bilder werden von der offiziellen Bandai-Seite nachgeladen |
 | App ruckelt / Akku heiß | Über den runden Knopf pausieren, wenn du gerade nicht scannst |
 | Kein Preisalarm kommt | **Probemitteilung senden** (Preisänderungen → Preisalarm). Kommt keine, sind Mitteilungen blockiert — der Knopf **Erlauben** führt in die Einstellungen. Kommt sie, aber nie ein echter Alarm: Hat sich wirklich eine Karte um den Betrag bewegt? Die Liste der Preisänderungen zeigt es |
+| „Angebote aus Deutschland" verlangt eine Anmeldung bei Cardmarket | So war es in Version 0.16.0. Die App auf 0.16.1 oder neuer aktualisieren ([Aktualisieren](#aktualisieren--ab-version-090-aus-der-app-heraus)) — dann öffnet der Knopf die Produktseite direkt |
 | „Angebote aus Deutschland" zeigt auch andere Länder | Auf der Cardmarket-Seite unter **Filter** das Verkäuferland **Deutschland** wählen — und bitte Bescheid geben: Dann hat Cardmarket seine Adressen geändert |
+| Cardmarket zeigt „Seite nicht gefunden" | Bitte Bescheid geben, mit Kartennummer und Version — dann stimmt eine Adresse nicht mehr. Bis dahin hilft **Auf Cardmarket suchen** über die Kartennummer |
 | „Kein Browser gefunden" | Auf dem Handy ist kein Browser eingerichtet. **Adresse kopieren** und in einem Browser deiner Wahl einfügen |
 
 ---

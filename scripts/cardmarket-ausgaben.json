@@ -1,0 +1,769 @@
+{
+  "_hinweis": [
+    "Ausgabeteil der Cardmarket-Adressen je idExpansion: .../de/OnePiece/Products/Singles/<pfad>/<Produkt>.",
+    "Jede Zeile ist belegt durch echte Adressen (Internet-Archiv, Suchtreffer, Link des Nutzers).",
+    "grund: A = idExpansion steht im Link, E = die Produkt-Adressen passen nur zu dieser Ausgabe,",
+    "Z = von den passenden hat nur diese den Sprachzusatz des Pfads, N = Name oder Seitentitel entscheidet,",
+    "X = die einzige noch nicht anders belegte (mindestens zwei Produkt-Adressen).",
+    "titel: Titel der Ausgabe-Seite im Suchtreffer. name: Anzeigename statt unseres erschlossenen.",
+    "Neue Zeile: node scripts/cardmarket-adressen.js [--titel \"Seitentitel\"] <Adresse> [...]",
+    "Alle pruefen: node scripts/cardmarket-adressen.js --pruefe",
+    "Herleitung und Regeln: ENTWICKLUNG.md, Abschnitt 'Angebote auf Cardmarket'."
+  ],
+  "stand": "2026-12-20",
+  "ausgaben": {
+    "5229": {
+      "pfad": "Romance-Dawn",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Romance-Dawn?idCategory=1621&idExpansion=5229&idRarity=0&sortBy=price_desc&perSite=20"
+      ]
+    },
+    "5230": {
+      "pfad": "Promos",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Promos?idCategory=1621&idExpansion=5230&idRarity=0&sortBy=price_desc&perSite=20"
+      ]
+    },
+    "5237": {
+      "pfad": "STARTER-DECK-Straw-Hat-Crew",
+      "grund": "N",
+      "titel": "Starter Deck: Straw Hat Crew Singles",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/STARTER-DECK-Straw-Hat-Crew"
+      ]
+    },
+    "5238": {
+      "pfad": "Starter-Deck-Worst-Generation",
+      "grund": "E",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Worst-Generation/EustassCaptainKid-ST02-001-V3"
+      ]
+    },
+    "5239": {
+      "pfad": "Starter-Deck-The-Seven-Warlords-of-the-Sea",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-The-Seven-Warlords-of-the-Sea"
+      ]
+    },
+    "5240": {
+      "pfad": "Starter-Deck-Animal-Kingdom-Pirates",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Animal-Kingdom-Pirates"
+      ]
+    },
+    "5255": {
+      "pfad": "Starter-Deck-ONE-PIECE-FILM-edition",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-ONE-PIECE-FILM-edition"
+      ]
+    },
+    "5262": {
+      "pfad": "Special-Tournaments-Promos",
+      "grund": "E",
+      "belege": [
+        "https://www.cardmarket.com/de/OnePiece/Products/Singles/Special-Tournaments-Promos/MonkeyDLuffy-OP07-109-V4"
+      ]
+    },
+    "5263": {
+      "pfad": "Paramount-War",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Paramount-War",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Paramount-War/Kinemon-OP02-025-V2"
+      ]
+    },
+    "5265": {
+      "pfad": "Starter-Deck-Absolute-Justice",
+      "grund": "E",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Absolute-Justice",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Absolute-Justice/Sakazuki-ST06-001"
+      ]
+    },
+    "5267": {
+      "pfad": "Premium-Bandai-Products",
+      "grund": "X",
+      "belege": [
+        "https://www.cardmarket.com/de/OnePiece/Products/Singles/Premium-Bandai-Products/Sanji-ST01-004",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Premium-Bandai-Products/When-Youre-at-Sea-You-Fight-against-Pirates-OP05-076"
+      ]
+    },
+    "5303": {
+      "pfad": "Unnumbered-Promos",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Unnumbered-Promos?idCategory=1621&idExpansion=5303&idRarity=0&sortBy=date_desc&mode=gallery&site=2"
+      ]
+    },
+    "5364": {
+      "pfad": "Pillars-of-Strength",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Pillars-of-Strength",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Pillars-of-Strength/Bell-mere-OP03-051"
+      ]
+    },
+    "5365": {
+      "pfad": "Kingdoms-of-Intrigue",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Kingdoms-of-Intrigue/CaponeGangBege-OP04-100-V2?language=1&utm_campaign=card_prices&utm_medium=text&utm_source=dbscards_fr"
+      ]
+    },
+    "5366": {
+      "pfad": "Starter-Deck-MonkeyDLuffy",
+      "grund": "E",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-MonkeyDLuffy/MonkeyDLuffy-ST08-001"
+      ]
+    },
+    "5367": {
+      "pfad": "Starter-Deck-Yamato",
+      "grund": "E",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Yamato",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Yamato/Kouzuki-Oden-ST09-005"
+      ]
+    },
+    "5377": {
+      "pfad": "Starter-Deck-Big-Mom-Pirates",
+      "grund": "E",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Big-Mom-Pirates/Charlotte-Katakuri-ST07-003"
+      ]
+    },
+    "5380": {
+      "pfad": "Ultra-Deck-The-Three-Captains",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Ultra-Deck-The-Three-Captains/MonkeyDLuffy-ST10-002"
+      ]
+    },
+    "5426": {
+      "pfad": "Awakening-of-the-New-Era",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/fr/OnePiece/Products/Singles/Awakening-of-the-New-Era/Trafalgar-Law-OP05-069-V2?language=1"
+      ]
+    },
+    "5427": {
+      "pfad": "Starter-Deck-Uta",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/fr/OnePiece/Products/Singles/Starter-Deck-Uta"
+      ]
+    },
+    "5482": {
+      "pfad": "Pillars-of-Strength-Japanese",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Pillars-of-Strength-Japanese/Izo-OP03-003"
+      ]
+    },
+    "5483": {
+      "pfad": "Paramount-War-Japanese",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/de/OnePiece/Products/Singles/Paramount-War-Japanese/DON-OP02"
+      ]
+    },
+    "5484": {
+      "pfad": "Romance-Dawn-Japanese",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Romance-Dawn-Japanese/DON-OP01"
+      ]
+    },
+    "5485": {
+      "pfad": "Kingdoms-of-Intrigue-Japanese",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Kingdoms-of-Intrigue-Japanese/Sanji-OP04-104-V1"
+      ]
+    },
+    "5510": {
+      "pfad": "Unnumbered-Promos-Japanese",
+      "grund": "E",
+      "belege": [
+        "https://www.cardmarket.com/es/OnePiece/Products/Singles/Unnumbered-Promos-Japanese/PortgasDAce-OP07-053-V2",
+        "https://www.cardmarket.com/fr/OnePiece/Products/Singles/Unnumbered-Promos-Japanese/Nami-OP01-016-V2"
+      ]
+    },
+    "5511": {
+      "pfad": "Promos-Japanese",
+      "grund": "X",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Promos-Japanese/EustassCaptainKid-P-067",
+        "https://www.cardmarket.com/de/OnePiece/Products/Singles/Promos-Japanese/MonkeyDLuffy-P-043"
+      ]
+    },
+    "5524": {
+      "pfad": "Wings-of-the-Captain",
+      "grund": "E",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Wings-of-the-Captain/Roronoa-Zoro-OP06-118-V3?utm_source=limitlesstcg&utm_medium=text&utm_campaign=card_prices",
+        "https://www.cardmarket.com/fr/OnePiece/Products/Singles/Wings-of-the-Captain/Nami-ST01-007"
+      ]
+    },
+    "5551": {
+      "pfad": "Wings-of-the-Captain-Japanese",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Wings-of-the-Captain-Japanese/Gecko-Moria-OP06-086-V1"
+      ]
+    },
+    "5558": {
+      "pfad": "Ultimate-Deck-The-Three-Captains-Japanese",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Ultimate-Deck-The-Three-Captains-Japanese"
+      ]
+    },
+    "5585": {
+      "pfad": "Memorial-Collection",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Memorial-Collection?idCategory=1621&idExpansion=5585&idRarity=0&sortBy=price_desc&perSite=20"
+      ]
+    },
+    "5586": {
+      "pfad": "500-Years-into-the-Future",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/500-Years-into-the-Future/Jewelry-Bonney-OP07-019-V2"
+      ]
+    },
+    "5592": {
+      "pfad": "Starter-Deck-Zoro-Sanji-Japanese",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Zoro-Sanji-Japanese"
+      ]
+    },
+    "5593": {
+      "pfad": "Starter-Deck-Zoro-Sanji",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Zoro-Sanji"
+      ]
+    },
+    "5594": {
+      "pfad": "Ultra-Deck-The-Three-Brothers-Japanese",
+      "grund": "N",
+      "titel": "Ultimate Deck: The Three Brothers (Non-English) Singles",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Ultra-Deck-The-Three-Brothers-Japanese"
+      ]
+    },
+    "5595": {
+      "pfad": "Ultimate-Deck-The-Three-Brothers",
+      "grund": "A",
+      "titel": "Ultra Deck: The Three Brothers Singles",
+      "name": "Ultra Deck: The Three Brothers",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Ultimate-Deck-The-Three-Brothers",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Ultimate-Deck-The-Three-Brothers?idCategory=1621&idExpansion=5595&idRarity=0&sortBy=price_desc&perSite=20"
+      ]
+    },
+    "5610": {
+      "pfad": "Two-Legends",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Two-Legends/Kaido-OP08-079-V1"
+      ]
+    },
+    "5611": {
+      "pfad": "Starter-Deck-3D2Y",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-3D2Y",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-3D2Y/Haredas-ST14-008"
+      ]
+    },
+    "5624": {
+      "pfad": "Romance-Dawn-Pre-Errata",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Romance-Dawn-Pre-Errata"
+      ]
+    },
+    "5747": {
+      "pfad": "Starter-Deck-EdwardNewgate",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-EdwardNewgate"
+      ]
+    },
+    "5748": {
+      "pfad": "Starter-Deck-Green-Uta",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Green-Uta",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Green-Uta/Gordon-ST16-002"
+      ]
+    },
+    "5749": {
+      "pfad": "Starter-Deck-Donquixote-Doflamingo",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/fr/OnePiece/Products/Singles/Starter-Deck-Donquixote-Doflamingo?perSite=30&idRarity=0&sortBy=collectorsnumber_asc"
+      ]
+    },
+    "5750": {
+      "pfad": "Starter-Deck-Purple-MonkeyDLuffy",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Purple-MonkeyDLuffy/San-Gorou-ST18-003",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Purple-MonkeyDLuffy/Luffy-Tarou-ST18-005"
+      ]
+    },
+    "5751": {
+      "pfad": "Starter-Deck-Smoker",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Smoker",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Smoker/Hina-ST19-004"
+      ]
+    },
+    "5752": {
+      "pfad": "Starter-Deck-Charlotte-Katakuri",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Charlotte-Katakuri/Charlotte-Katakuri-ST20-001"
+      ]
+    },
+    "5755": {
+      "pfad": "Emperors-in-the-New-World",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Emperors-in-the-New-World?idCategory=1621&idExpansion=5755&searchString=007+&idRarity=0&sortBy=price_desc&perSite=20"
+      ]
+    },
+    "5804": {
+      "pfad": "The-Best-Non-English",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/The-Best-Non-English?mode=gallery&idCategory=1621&idExpansion=5804&idRarity=0&perSite=20"
+      ]
+    },
+    "5805": {
+      "pfad": "The-Best",
+      "grund": "E",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/The-Best/Otama-OP01-006-V4"
+      ]
+    },
+    "5850": {
+      "pfad": "Starter-Deck-3D2Y-Japanese",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-3D2Y-Japanese"
+      ]
+    },
+    "5887": {
+      "pfad": "Emperors-in-the-New-World-Non-English",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Emperors-in-the-New-World-Non-English/GolDRoger-OP09-118-V3"
+      ]
+    },
+    "5968": {
+      "pfad": "Starter-Deck-EdwardNewgate-Non-English",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-EdwardNewgate-Non-English"
+      ]
+    },
+    "5969": {
+      "pfad": "Starter-Deck-Green-Uta-Non-English",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Green-Uta-Non-English/Gordon-ST16-002"
+      ]
+    },
+    "5971": {
+      "pfad": "Starter-Deck-Purple-MonkeyDLuffy-Non-English",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Purple-MonkeyDLuffy-Non-English/Luffy-Tarou-ST18-005"
+      ]
+    },
+    "5973": {
+      "pfad": "Starter-Deck-Charlotte-Katakuri-Non-English",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Charlotte-Katakuri-Non-English/Charlotte-Katakuri-ST20-001"
+      ]
+    },
+    "5974": {
+      "pfad": "Royal-Blood",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/es/OnePiece/Products/Singles/Royal-Blood/Trafalgar-Law-OP10-022-V2"
+      ]
+    },
+    "5975": {
+      "pfad": "Royal-Blood-Non-English",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Royal-Blood-Non-English?mode=gallery&searchMode=v2&idCategory=1621&idExpansion=5975&idRarity=0&sortBy=price_desc&perSite=30"
+      ]
+    },
+    "5998": {
+      "pfad": "Ultra-Deck-EX-Gear-5",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Ultra-Deck-EX-Gear-5/MonkeyDLuffy-ST21-001-V2"
+      ]
+    },
+    "5999": {
+      "pfad": "Starter-Deck-EX-Gear-5-Non-English",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-EX-Gear-5-Non-English/MonkeyDLuffy-ST21-001-V2"
+      ]
+    },
+    "6018": {
+      "pfad": "Anime-25th-Collection-Japanese",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Anime-25th-Collection-Japanese/Nefeltari-Vivi-EB02-026-V2"
+      ]
+    },
+    "6028": {
+      "pfad": "Anime-25th-Collection",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Anime-25th-Collection?searchMode=v2&idCategory=1621&idExpansion=6028&idRarity=0&sortBy=price_desc"
+      ]
+    },
+    "6029": {
+      "pfad": "Starter-Deck-Straw-Hat-Crew-Non-English",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Straw-Hat-Crew-Non-English"
+      ]
+    },
+    "6033": {
+      "pfad": "A-Fist-of-Divine-Speed",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/es/OnePiece/Products/Singles/A-Fist-of-Divine-Speed/Honesty-Impact-OP11-018-V2"
+      ]
+    },
+    "6034": {
+      "pfad": "A-Fist-of-Divine-Speed-Non-English",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/A-Fist-of-Divine-Speed-Non-English/Sanji-OP06-119"
+      ]
+    },
+    "6138": {
+      "pfad": "Starter-Deck-EX-Ace-Newgate-Non-English",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-EX-Ace-Newgate-Non-English"
+      ]
+    },
+    "6147": {
+      "pfad": "Starter-Deck-Green-Yellow-Yamato",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Green-Yellow-Yamato/Yamato-ST28-005"
+      ]
+    },
+    "6148": {
+      "pfad": "Starter-Deck-Black-MarshallDTeach",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Black-MarshallDTeach",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Black-MarshallDTeach/Kuzan-ST27-003"
+      ]
+    },
+    "6149": {
+      "pfad": "Starter-Deck-Purple-Black-MonkeyDLuffy",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/fr/OnePiece/Products/Singles/Starter-Deck-Purple-Black-MonkeyDLuffy?perSite=30&idRarity=0&sortBy=collectorsnumber_asc"
+      ]
+    },
+    "6150": {
+      "pfad": "Starter-Deck-Blue-Buggy",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/fr/OnePiece/Products/Singles/Starter-Deck-Blue-Buggy?perSite=30&idRarity=0&sortBy=collectorsnumber_asc"
+      ]
+    },
+    "6151": {
+      "pfad": "Starter-Deck-Green-Jewlery-Bonney",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Green-Jewlery-Bonney/Basil-Hawkins-ST24-003"
+      ]
+    },
+    "6152": {
+      "pfad": "Starter-Deck-Red-Shanks",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Red-Shanks/MonkeyDLuffy-ST23-004"
+      ]
+    },
+    "6186": {
+      "pfad": "Legacy-of-the-Master",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Legacy-of-the-Master/Sanji-OP12-070-V2"
+      ]
+    },
+    "6187": {
+      "pfad": "Carrying-on-his-Will",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Carrying-on-his-Will/Jewelry-Bonney-OP13-100-V2"
+      ]
+    },
+    "6215": {
+      "pfad": "Starter-Deck-Yamato-Non-English",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Yamato-Non-English"
+      ]
+    },
+    "6224": {
+      "pfad": "Starter-Deck-Green-Yellow-Yamato-Non-English",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Green-Yellow-Yamato-Non-English/Ashura-Doji-ST28-001"
+      ]
+    },
+    "6225": {
+      "pfad": "Starter-Deck-Black-MarshallDTeach-Non-English",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Black-MarshallDTeach-Non-English/MarshallDTeach-ST27-005"
+      ]
+    },
+    "6228": {
+      "pfad": "Starter-Deck-Green-Jewelry-Bonney-Non-English",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Green-Jewelry-Bonney-Non-English/XDrake-ST24-005"
+      ]
+    },
+    "6233": {
+      "pfad": "The-Best-Vol-2-Non-English",
+      "grund": "X",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/The-Best-Vol-2-Non-English/Sabo-PRB02-014-V2",
+        "https://www.cardmarket.com/es/OnePiece/Products/Singles/The-Best-Vol-2-Non-English/DON-PRB02-Boa-Hancock-V3"
+      ]
+    },
+    "6242": {
+      "pfad": "The-Best-Vol2",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/de/OnePiece/Products/Singles/The-Best-Vol2/Gum-Gum-Giant-OP09-078-V2"
+      ]
+    },
+    "6270": {
+      "pfad": "Starter-Deck-EX-Ace-Newgate",
+      "grund": "Z",
+      "titel": "Starter Deck: EX Ace & Newgate Singles",
+      "name": "Starter Deck: EX Ace & Newgate",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-EX-Ace-Newgate",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-EX-Ace-Newgate/Izo-ST22-002-V2"
+      ]
+    },
+    "6277": {
+      "pfad": "Carrying-on-his-Will-Non-English",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Carrying-on-his-Will-Non-English?searchMode=v2&idCategory=1621&idExpansion=6277&idRarity=0&sortBy=price_desc&perSite=30"
+      ]
+    },
+    "6411": {
+      "pfad": "The-Azure-Seas-Seven-Asia-Region-Legal",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/de/OnePiece/Products/Singles/The-Azure-Seas-Seven-Asia-Region-Legal?searchMode=v2&idCategory=1621&idExpansion=6411&idRarity=0&sortBy=price_desc&perSite=30&mode=gallery"
+      ]
+    },
+    "6432": {
+      "pfad": "The-Azure-Seas-Seven",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/The-Azure-Seas-Seven?searchMode=v2&idCategory=1621&idExpansion=6432&idRarity=0&sortBy=price_desc&perSite=30"
+      ]
+    },
+    "6444": {
+      "pfad": "Starter-Deck-Egghead",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Egghead/Roronoa-Zoro-ST29-014-V2"
+      ]
+    },
+    "6445": {
+      "pfad": "Starter-Deck-Egghead-Asia-Region-Legal",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Egghead-Asia-Region-Legal"
+      ]
+    },
+    "6449": {
+      "pfad": "Heroines-Edition",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/de/OnePiece/Products/Singles/Heroines-Edition?searchMode=v2&idCategory=1621&idExpansion=6449&idRarity=0&sortBy=price_desc&perSite=30"
+      ]
+    },
+    "6456": {
+      "pfad": "Adventure-on-Kamis-Island",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/fr/OnePiece/Products/Singles/Adventure-on-Kamis-Island?searchMode=v2&idCategory=1621&idExpansion=6456&searchString=rob+lucci&idRarity=0&perSite=30"
+      ]
+    },
+    "6457": {
+      "pfad": "OP16",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Expansions/OP16",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/OP16/Sengoku-OP16-060-V2"
+      ]
+    },
+    "6478": {
+      "pfad": "Egghead-Crisis-Asia-Region-Legal",
+      "grund": "E",
+      "belege": [
+        "https://www.cardmarket.com/de/OnePiece/Products/Singles/Egghead-Crisis-Asia-Region-Legal/Nefeltari-Vivi-EB04-025-V2",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Egghead-Crisis-Asia-Region-Legal/Rob-Lucci-EB04-048-V1"
+      ]
+    },
+    "6492": {
+      "pfad": "OP17",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Expansions/OP17",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/OP17/Shanks-OP17-022-V1"
+      ]
+    },
+    "6504": {
+      "pfad": "Adventure-on-Kamis-Island-Asia-Region-Legal",
+      "grund": "A",
+      "belege": [
+        "https://www.cardmarket.com/de/OnePiece/Products/Singles/Adventure-on-Kamis-Island-Asia-Region-Legal?searchMode=v2&idCategory=1621&idExpansion=6504&idRarity=0&sortBy=price_desc&perSite=30"
+      ]
+    },
+    "6562": {
+      "pfad": "Heroines-Edition-Vol2",
+      "grund": "E",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Heroines-Edition-Vol2",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Heroines-Edition-Vol2/Don-EB05-Heroines-Edition-Vol2-V2",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Heroines-Edition-Vol2/Yamato-EB05-046-V1"
+      ]
+    },
+    "6608": {
+      "pfad": "Starter-Deck-EX-Luffy-Ace",
+      "grund": "Z",
+      "titel": "Starter Deck: EX Luffy & Ace",
+      "name": "Starter Deck: EX Luffy & Ace",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Expansions/Starter-Deck-EX-Luffy-Ace",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-EX-Luffy-Ace/Luffy-Ace-ST30-001-V2"
+      ]
+    },
+    "6646": {
+      "pfad": "Starter-Deck-RedBlack-Sabo",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Expansions/Starter-Deck-RedBlack-Sabo"
+      ]
+    },
+    "6647": {
+      "pfad": "Starter-Deck-Purple-Charlotte-Katakuri",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Purple-Charlotte-Katakuri/Charlotte-Katakuri-ST34-001"
+      ]
+    },
+    "6648": {
+      "pfad": "Starter-Deck-Blue-Kuzan",
+      "grund": "Z",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Expansions/Starter-Deck-Blue-Kuzan",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Blue-Kuzan/Koby-ST33-001"
+      ]
+    },
+    "6649": {
+      "pfad": "Starter-Deck-Green-Roronoa-Zoro",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Green-Roronoa-Zoro/Kouzuki-Oden-ST32-002"
+      ]
+    },
+    "6650": {
+      "pfad": "Starter-Deck-Red-MonkeyDLuffy",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Red-MonkeyDLuffy/MonkeyDLuffy-ST31-004"
+      ]
+    },
+    "6707": {
+      "pfad": "Promos-The-Worlds-Strongest-Warriors",
+      "grund": "E",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Promos-The-Worlds-Strongest-Warriors/Don-World-United-Zoro",
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Promos-The-Worlds-Strongest-Warriors/Roronoa-Zoro-OP17-035"
+      ]
+    },
+    "6710": {
+      "pfad": "Starter-Deck-Purple-Charlotte-Katakuri-Asia-Region-Legal",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Purple-Charlotte-Katakuri-Asia-Region-Legal/Charlotte-Katakuri-OP11-062"
+      ]
+    },
+    "6711": {
+      "pfad": "Starter-Deck-Blue-Kuzan-Asia-Region-Legal",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Blue-Kuzan-Asia-Region-Legal"
+      ]
+    },
+    "6712": {
+      "pfad": "Starter-Deck-Green-Roronoa-Zoro-Asia-Region-Legal",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-Green-Roronoa-Zoro-Asia-Region-Legal/Roronoa-Zoro-ST32-005"
+      ]
+    },
+    "6723": {
+      "pfad": "The-Worlds-Strongest-Warriors-Asia-Region-Legal",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Expansions/The-Worlds-Strongest-Warriors-Asia-Region-Legal"
+      ]
+    },
+    "6772": {
+      "pfad": "The-Dominance-of-God",
+      "grund": "N",
+      "belege": [
+        "https://www.cardmarket.com/de/OnePiece/Products/Singles/The-Dominance-of-God/Loki-OP17-119-V2?sellerCountry=7"
+      ]
+    },
+    "7006": {
+      "pfad": "Starter-Deck-The-Desert-Princess-and-the-Pirates",
+      "grund": "E",
+      "belege": [
+        "https://www.cardmarket.com/en/OnePiece/Products/Singles/Starter-Deck-The-Desert-Princess-and-the-Pirates/MonkeyDLuffy-ST37-001"
+      ]
+    }
+  }
+}

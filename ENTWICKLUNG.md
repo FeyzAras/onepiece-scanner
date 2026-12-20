@@ -13,8 +13,8 @@ in [README.md](README.md).
 # Android-App bauen
 cd android_app
 flutter pub get
-flutter test                                  # 359 Tests, laufen ohne Gerät
-(cd android && ./gradlew :app:testDebugUnitTest)  # 14 Kotlin-Tests: Rechnung des Preisalarms
+flutter test                                  # 369 Tests, laufen ohne Gerät
+(cd android && ./gradlew :app:testDebugUnitTest)  # 15 Kotlin-Tests: Rechnung des Preisalarms
 flutter build apk --release --split-per-abi   # -> build/app/outputs/flutter-apk/
 
 # Daten aktualisieren
@@ -67,7 +67,7 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     collection_export.dart Export-Formate: Cardmarket-CSV, Wunschliste, Excel-Tabelle, JSON-Sicherung
     export_blatt.dart   Export-Blatt: Umfang (Sammlung/Ordner), Format, Speichern/Teilen/Kopieren
     datei_ablage.dart   Brücke zu DateiChannel.kt: in „Download" speichern, öffnen, teilen
-    cardmarket_link.dart Angebote auf Cardmarket: Link je Version (Filter Deutschland), Knopf, Brücke zu LinkChannel.kt
+    cardmarket_link.dart Angebote auf Cardmarket: Produktseite je Version (Filter Deutschland), Ersatzwege, Knopf, Brücke zu LinkChannel.kt
     preis_aenderungen.dart Preisänderungen je Karte aus dem Verlauf, Filter, Sortierung — ohne UI
     preis_aenderungen_view.dart Seite „Preisänderungen", Spannen-Blatt, Preisalarm-Blatt
     preis_alarm.dart    Preisalarm: Einstellungen, Dateien zur Kotlin-Prüfung, MethodChannel
@@ -90,7 +90,7 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     price_store.dart    Tagesaktuelle Preise nachladen
     widgets.dart        Gemeinsame Bausteine und Farben (inkl. geprüfter Diagrammfarben)
   assets/             cards.json, decks.json, sets.json, versions.json (in die App eingebacken)
-  test/               359 Tests, laufen ohne Gerät (davon 20 Oberflächentests)
+  test/               369 Tests, laufen ohne Gerät (davon 21 Oberflächentests)
   android/app/src/main/kotlin/…/InstallChannel.kt, InstallStatusReceiver.kt
                       PackageInstaller-Sitzung für die Aktualisierung aus der App
   android/app/src/main/kotlin/…/DateiChannel.kt
@@ -119,7 +119,8 @@ Vier Schritte, **die Reihenfolge ist wichtig**:
 2. scripts/fetch-cardmarket.js      Cardmarket-Exporte -> data/cm_*.json (Einzelkarten,
                                     Preise, versiegelte Produkte fuer die Ausgabe-Namen)
    scripts/import-cardmarket-prices.js  ordnet Preise den Motiven zu -> data/versions.json
-                                    (Logik in cardmarket-zuordnung.js)
+                                    (Logik in cardmarket-zuordnung.js, Adressen der Produkt-
+                                    seiten in cardmarket-adressen.js + cardmarket-ausgaben.json)
 3. scripts/build-image-hashes.js    lädt ~2.200 Bilder, berechnet Fingerabdrücke
 4. scripts/fetch-decks.js           Turnierdecks -> docs/data/decks.json
    scripts/build-price-file.js      schlanke Preisdatei -> docs/data/prices.json
@@ -343,37 +344,116 @@ gesehenSetzen()  ─────────────────►  gesehen
 **Nur am Gerät prüfbar:** ob WorkManager im Energiesparmodus des Handys verlässlich läuft, die
 Berechtigungsabfrage ab Android 13 und das Antippen der Mitteilung bei geschlossener App.
 
-### Angebote auf Cardmarket (seit v0.16.0)
+### Angebote auf Cardmarket (seit v0.16.0, Produktseite seit v0.16.1)
 
 Nutzerwunsch: zu einer Karte alle Angebote sehen wie bei Cardmarket, nur von Verkäufern aus
 Deutschland. Eine eigene Liste in der App geht nicht — Einzelangebote und Verkäuferland gibt es
 nur über die geschlossene API oder die Website (Abschnitt 6). Deshalb öffnet der Knopf
-**Angebote aus Deutschland** in den Kartendetails Cardmarkets eigene Produktseite, Filter gesetzt:
+**Angebote aus Deutschland** in den Kartendetails Cardmarkets eigene Produktseite, Filter gesetzt.
+Drei Ziele, in dieser Reihenfolge:
 
 ```
-https://www.cardmarket.com/de/OnePiece/Products?idProduct=<Produktnummer>&sellerCountry=7
-https://www.cardmarket.com/de/OnePiece/Products/Search?searchString=<Nummer>   (keine Version bekannt)
+…/de/OnePiece/Products/Singles/<Ausgabe>/<Karte>[-V<n>]?sellerCountry=7   Produktseite der Version
+…/de/OnePiece/Cards/<Karte>/Versions                                     Seite nicht sicher bekannt
+…/de/OnePiece/Products/Search?searchString=<Nummer>                      keine Version bekannt
 ```
 
-`cardmarket_link.dart` baut die Adresse und den Knopf, `LinkChannel.kt` öffnet sie.
+Beispiel, der Link, mit dem der Nutzer am 20.12.2026 zeigte, wohin der Knopf führen soll — Loki
+OP17-119 in „The Dominance of God", Produkt 923824:
+`https://www.cardmarket.com/de/OnePiece/Products/Singles/The-Dominance-of-God/Loki-OP17-119-V2?sellerCountry=7`.
+Ein Test in Node und einer in Dart prüfen, dass genau diese Adresse entsteht.
+
+**Warum nicht mehr `/Products?idProduct=…`.** v0.16.0 öffnete diese Kurzform (aus
+[go-cardmarket `urls.go`](https://github.com/mtgban/go-cardmarket/blob/main/urls.go), `BuildURL`).
+Am Gerät verlangte Cardmarket dort eine **Anmeldung**. Bei Magic leitet die Kurzform auf die
+Produktseite weiter, bei One Piece offenbar nicht; das Internet-Archiv hat sie für One Piece nie
+aufgenommen. Die Namens-Adressen dagegen sind öffentlich, auch mit `?sellerCountry=` in echten Links.
+
+**Der Kartenteil folgt einer festen Regel** (`adressTeil` in `scripts/cardmarket-adressen.js`):
+Akzente werden zum Grundbuchstaben, alles außer Buchstaben, Ziffern, Leerzeichen und Bindestrich
+fällt weg, Folgen aus Leerzeichen und Bindestrichen werden ein `-`. Belegt an echten Adressen:
+
+| Name bei Cardmarket | Adressteil |
+| --- | --- |
+| `Monkey.D.Luffy (OP01-024)` | `MonkeyDLuffy-OP01-024` |
+| `Eustass""Captain""Kid (OP05-074)` | `EustassCaptainKid-OP05-074` |
+| `Kin´emon (OP02-025)` | `Kinemon-OP02-025` |
+| `One, Two, Jango` · `Bell-mère` · `Red/Black Sabo` | `One-Two-Jango` · `Bell-mere` · `RedBlack-Sabo` |
+| `Ace & Sabo & Luffy` · `Don!! (OP17 Luffy)` · `Tony Tony.Chopper` | `Ace-Sabo-Luffy` · `Don-OP17-Luffy` · `Tony-TonyChopper` |
+
+Ein Abgleich mit 253 archivierten Adressen ergab 242 genaue Treffer; die 11 Abweichungen sind
+ältere Aufnahmen vor Katalogänderungen oder DON-Karten. Ergeben zwei verschiedene Namen einer
+Ausgabe denselben Teil, bekommt keiner eine Adresse (im echten Katalog: kein Fall).
+
+**V-Zählung.** Steht derselbe Name mehrfach in einer Ausgabe, hängt Cardmarket `-V1`, `-V2` … an —
+nach Produktnummer, belegt an Suchtreffern mit Preis: Luffy OP01-024 (V1 ≈ 1 €, V2 ab 135 €), Kid
+OP05-074 (V3 ab 680 €), Luffy P-001 über sechs Versionen (V3 ≈ 7.900 €), Zoro ST01-013, Sakazuki
+OP16-065. Die Zählung gilt für den heutigen Stand: Alte Adressen ohne Zusatz wurden später zu V1/V2.
+**Gegenbeleg:** Kin´emon OP02-025 in Paramount War — die ältere Nummer 696569 (Alt-Art, um 30 €)
+ist V2, die jüngere 700860 (Normaldruck, unter 0,30 €) V1. Cardmarket hatte die Alt-Art vor dem Erscheinen angelegt.
+Alle Belege passen zu „Normaldruck zuerst, dann nach Nummer".
+
+Daraus die **sichere Regel** (`vNummerSicher`): Die Nummernfolge gilt nur, wenn das älteste Produkt
+der Gruppe höchstens halb so viel kostet wie jedes andere — dann ergeben beide Lesarten dasselbe.
+Sonst, oder wenn ein Preis fehlt, ist die V-Nummer **unsicher (0)**, und der Knopf öffnet die
+Versions-Übersicht der Karte. Geraten wird nicht.
+
+**Für den Ausgabeteil gibt es keine Regel.** OP16 heißt `OP16`, OP17 `OP17`, OP18 dagegen
+`The-Dominance-of-God`; ST01 heißt `STARTER-DECK-Straw-Hat-Crew`, „Romance Dawn (Non-English)"
+`Romance-Dawn-Japanese` (umbenannt, die Adresse blieb), Cardmarket schreibt sogar
+`Starter-Deck-Green-Jewlery-Bonney`. Deshalb eine gepflegte Tabelle,
+`scripts/cardmarket-ausgaben.json`: je idExpansion der Pfad und die **Belege** — echte Adressen aus
+Suchmaschinen-Treffern, aus den Adresslisten des Internet-Archivs (CDX) oder vom Nutzer. Inhalte
+archivierter Cardmarket-Seiten wurden nicht gelesen, cardmarket.com selbst nicht abgerufen.
+`grund` sagt, warum der Beleg genau diese Ausgabe trifft:
+
+| grund | Bedeutung |
+| --- | --- |
+| A | `idExpansion=` steht im Link (Filter-Adressen aus dem Archiv) |
+| E | die Produkt-Adressen passen nur zu dieser Ausgabe — mit V-Zusatz braucht die Ausgabe mindestens n Produkte dieses Namens, ohne Zusatz eins (alte Suchtreffer); höchstens jede zehnte Adresse darf abweichen |
+| Z | von den passenden hat nur diese den Sprachzusatz des Pfads (`-Asia-Region-Legal`, `-Non-English`/`-Japanese`) |
+| N | Name oder Seitentitel entscheidet (`-Japanese` gilt wie `-Non-English`) |
+| X | die einzige noch nicht anders belegte — nur mit mindestens zwei Produkt-Adressen |
+
+`name` in der Tabelle ersetzt unseren erschlossenen Anzeigenamen, wenn der Seitentitel einen
+anderen zeigt (5595 heißt bei Cardmarket „Ultra Deck: The Three Brothers").
+
+| Werkzeug | Zweck |
+| --- | --- |
+| `node scripts/cardmarket-adressen.js [--titel "Seitentitel"] <Adresse> …` | nennt zu echten Adressen die passende Ausgabe, den Grund und eine fertige Tabellenzeile |
+| `node scripts/cardmarket-adressen.js --pruefe` | prüft jede Zeile gegen den aktuellen Katalog (Rückgabewert 1 bei Befund) |
+| täglicher Lauf (`import-cardmarket-prices.js`) | prüft ebenso und meldet Ausgaben ohne Pfad, sortiert nach automatisch zugeordneten Versionen |
+
+**Format** in `versions.json`: je Version `[idProduct, idExpansion, Cent, [Motive], "Kartenteil", V?]`
+— V fehlt ohne Zusatz, n heißt `-Vn`, 0 unsicher. Steht ein Kartenteil da, steht davor immer die
+Motivliste, notfalls leer. Dazu oben `ausgabePfade {idExpansion: Pfad}`, nur für belegte Ausgaben.
+Seit v0.16.1 hat **jede Nummer mit Produkt** eine Liste, auch mit nur einer Version — ihrer Adresse
+wegen. App-Versionen bis 0.16.0 lesen nur die ersten vier Stellen, der Preisalarm nur drei.
+
+Stand 20.12.2026: 103 Ausgaben belegt. Von 12.471 Versionen führen 8.181 (66 %) direkt auf ihre
+Produktseite, von den 4.826 automatisch zugeordneten 4.234 (88 %); 1.254 haben eine unsichere
+V-Nummer. Ohne Pfad mit automatischen Versionen: 6645 „Starter Deck: Yellow Eustass ‚Captain'
+Kid" (15) und 6770 „Set Sail Deck Set" (2) — dort öffnet der Knopf die Versions-Übersicht. Neue
+Belege brauchen kein App-Update: Der tägliche Lauf verteilt sie.
+
+`cardmarket_link.dart` baut die Adressen und den Knopf, `LinkChannel.kt` öffnet sie.
 
 | Entscheidung | Begründung |
 | --- | --- |
-| `/Products?idProduct=` statt Namens-Adresse | Cardmarket leitet auf die Produktseite weiter. Die Namens-Adressen (`…/Singles/Romance-Dawn/Roronoa-Zoro-OP01-001-V1`) bräuchten Ausgaben-Kürzel und Cardmarkets V1/V2-Zählung — beides steht in keiner Export-Datei. Das Format stammt aus [go-cardmarket `urls.go`](https://github.com/mtgban/go-cardmarket/blob/main/urls.go) (`BuildURL`, Spiel 18 = „OnePiece") |
-| Filter `sellerCountry=7` | Länder-Nummern in [go-cardmarket `types.go`](https://github.com/mtgban/go-cardmarket/blob/main/types.go): Austria=1 … Germany=7 … Netherlands=23. Die Weiterleitung nimmt einfache Parameter mit: [mtgban PR #1032](https://github.com/mtgban/go-mtgban/pull/1032) verlinkt mit `sellerCountry=7%2C23&sellerType=2`; verstümmelt werden nur Namen mit eckigen Klammern (`extra[…]`) |
-| Geöffnet wird die Version, nach der sich der Preis richtet (`produktFuer`) | eigene Wahl → automatische Version des Motivs → `price.idProduct` aus dem Katalog → Suche. Dieselbe Reihenfolge wie `_priceOf` in main.dart — sonst zeigte die Seite eine andere Karte als den Betrag in der App. Dafür reicht `KartenUmgebung.wahlVon` die Wahl in die Katalog-Details |
+| Namens-Adresse statt `/Products?idProduct=` | die Kurzform führte bei One Piece zur Anmeldung (oben) |
+| Unsichere Seite → Versions-Übersicht | eine falsche Version mit Filter sähe richtig aus und zeigte falsche Preise. Die Übersicht ist eine echte Cardmarket-Seite (20 Adressen aus Archiv und Suche passen zur Regel); dort wählt man die Version mit einem Tipp |
+| Tabelle nur mit Beleg, geprüft gegen den Katalog | ein erfundener Pfad führte auf eine Fehlerseite; ein veralteter fällt im täglichen Lauf auf |
+| Filter `sellerCountry=7` | Länder-Nummern in [go-cardmarket `types.go`](https://github.com/mtgban/go-cardmarket/blob/main/types.go): Austria=1 … Germany=7 … Netherlands=23; der Link des Nutzers trägt denselben Filter |
+| Geöffnet wird die Version, nach der sich der Preis richtet (`versionFuer`) | eigene Wahl → automatische Version des Motivs → Produkt des Katalogpreises, wenn es in der Liste steht → sonst Suche. Dieselbe Reihenfolge wie `_priceOf` in main.dart — sonst zeigte die Seite eine andere Karte als den Betrag in der App. Dafür reicht `KartenUmgebung.wahlVon` die Wahl in die Katalog-Details |
 | Pfeil-Symbol an jeder Versionszeile | zum Vergleichen; in der Sammlung wählt die Zeile selbst weiterhin die Version |
 | Browser-Tab (Custom Tab, `androidx.browser`) statt WebView | der Browser hat Login und Cookie-Zustimmung des Nutzers, die Cloudflare-Prüfung läuft dort ohne Umweg, und es braucht kein Flutter-Plugin (wie bei WorkManager). „Zurück" führt in die App |
 | Gezielt der Browser (`CustomTabsClient.getPackageName` + `setPackage`), dafür `<queries>` mit `CustomTabsService` im Manifest | sonst könnte eine andere App, die cardmarket.com-Links abfängt, die Seite ohne den Filter öffnen. Ohne den `<queries>`-Eintrag sieht die App ab Android 11 keinen Browser |
 | Kanal öffnet nur `https` | er ist nur für Webseiten gedacht |
 | Kein Browser: Dialog mit „Adresse kopieren" statt SnackBar | eine SnackBar läge unter dem Kartenblatt |
 
-**Nur am Gerät prüfbar:** ob die Weiterleitung bei One Piece den Filter wirklich mitnimmt —
-belegt ist das Format für Magic, cardmarket.com selbst blockt jeden automatischen Abruf. Testlink
-(Zoro OP01-001, Normaldruck):
-https://www.cardmarket.com/de/OnePiece/Products?idProduct=690368&sellerCountry=7. Fehlt der Filter
-nach der Weiterleitung, wäre der Ersatzweg eine WebView, die `sellerCountry=7` an die Zieladresse
-anhängt.
+**Nur am Gerät prüfbar** (v0.16.1): Loki OP17-119 in der Version „The Dominance of God" öffnet
+genau den Link oben, ohne Anmeldung und mit Filter Deutschland; Kin´emon OP02-025 öffnet die
+Versions-Übersicht; eine Starter-Deck-Karte öffnet ihre Produktseite; „Zurück" führt in die App.
 
 ### Diagramme
 
@@ -547,9 +627,10 @@ Stand 24.11.2026: 4.624 von 4.958 Motiven haben einen Preis — 2.404 eindeutig,
 Normal/Parallele-Paar, 702 unsicher. Ohne Preis bleiben vor allem Turnier- und Sammelmotive ohne
 erkennbares Cardmarket-Gegenstück; dort wählt der Nutzer selbst.
 
-**Alle Versionen sind in der App wählbar** (`docs/data/versions.json`, täglich, 258 KB, gzip
-74 KB): je Nummer `[idProduct, idExpansion, Cent, [Motive]]`, die Motive sind die Plätze, deren
-automatische Version das ist (0 Normal, 1 `-ALT`, k `-ALTk`). Bewusst eine eigene Datei: App-
+**Alle Versionen sind in der App wählbar** (`docs/data/versions.json`, täglich, 586 KB, gzip
+138 KB): je Nummer `[idProduct, idExpansion, Cent, [Motive], "Kartenteil", V?]`, die Motive sind
+die Plätze, deren automatische Version das ist (0 Normal, 1 `-ALT`, k `-ALTk`); Kartenteil und V
+bilden die Adresse der Produktseite (Abschnitt 3, „Angebote auf Cardmarket"). Bewusst eine eigene Datei: App-
 Versionen bis 0.12 lesen `prices.json` streng und verlören bei einem geänderten Format alle
 Tagespreise. `prices.json` behält deshalb sein Format, inklusive `options`.
 
@@ -660,7 +741,8 @@ oder die Website.
 
 > **Ausweg seit v0.16.0:** Die App zeigt die Angebote nicht selbst, sondern öffnet Cardmarkets
 > Produktseite der richtigen Version mit dem Filter „Verkäufer aus Deutschland" (Abschnitt 3,
-> „Angebote auf Cardmarket").
+> „Angebote auf Cardmarket"). Seit v0.16.1 über die Namens-Adresse — die Kurzform
+> `/Products?idProduct=` führte bei One Piece auf die Anmeldung (am Gerät festgestellt am 2026-12-20).
 
 **Nach Sprache doch** (seit v0.13 erkannt): Japanische und asiatische Drucke führt Cardmarket als
 **eigene Ausgaben** („… (Non-English)", „… (Asia Region Legal)"). Über die Namen der versiegelten
@@ -930,8 +1012,21 @@ müssen die Adressen in `price_store.dart` und `deck_model.dart` angepasst werde
   Katalogbildern statt Kamerafotos.
 - Ist die Erkennung im Alltag schnell genug, oder nervt die doppelte Bestätigung?
 - Stimmen die Preise gegen den echten Markt?
-- Öffnet „Angebote aus Deutschland" (v0.16.0) die Cardmarket-Seite wirklich mit gesetztem Filter?
-  Testlink und Ersatzweg in Abschnitt 3, „Angebote auf Cardmarket".
+- Öffnet „Angebote aus Deutschland" (v0.16.1) die Produktseite ohne Anmeldung und mit Filter?
+  Prüfliste am Ende von Abschnitt 3, „Angebote auf Cardmarket".
+
+**Offen seit v0.16.1:**
+- Ausgaben ohne belegten Pfad: 6645 „Starter Deck: Yellow Eustass ‚Captain' Kid" (15 automatische
+  Versionen, drei Suchen ohne Produkt-Adresse), 6770 „Set Sail Deck Set" (2). Dazu Adressen, die
+  noch keiner Ausgabe sicher zuzuordnen waren: `Awakening-of-the-New-Era-Japanese`,
+  `One-Piece-Products`, `Premium-Bandai-Products-Asia-Region-Legal`,
+  `Special-Tournament-Promos-Japanese`, `Promos-Awakening-of-the-New-Era`,
+  `Promos-The-Time-of-Battle`, `Starter-Deck-EX-Luffy-Ace-Asia-Region-Legal`,
+  `Starter-Deck-Smoker-Non-English`. Mit zwei weiteren Produkt-Adressen je Pfad entscheidet das
+  Werkzeug (`node scripts/cardmarket-adressen.js <Adresse> …`).
+- **Neues Set:** Seine Ausgabe braucht eine Tabellenzeile, sonst öffnet der Knopf nur die
+  Versions-Übersicht. Eine Produkt-Adresse aus der Suche (`site:cardmarket.com <Set-Name>`)
+  genügt meist; der tägliche Lauf nennt die Ausgaben ohne Pfad.
 
 **Erledigt aus der Nutzerwunsch-Recherche (Stand 2026-11-14):** Import (v0.8.0), Aktualisierung
 aus der App (v0.9.0), Übersicht mit Wert- und Preisverlauf und Set-Vervollständigung (v0.10.0),
@@ -939,7 +1034,7 @@ Wunschliste (v0.11.0), eigene Decks mit Regelprüfung (v0.12.0).
 
 **Erledigt auf Nutzerwunsch:** Cardmarket-Versionen wählen (v0.13.0), Karte von Hand suchen
 (v0.14.0), Reiter „Karten", Export für Cardmarket, Preisänderungen und Preisalarm (v0.15.0),
-Angebote aus Deutschland je Karte (v0.16.0).
+Angebote aus Deutschland je Karte (v0.16.0, Produktseite statt Anmeldung seit v0.16.1).
 
 **Offen seit v0.15.0:**
 - Preisverlauf je Cardmarket-Version archivieren. Dann könnten Preisänderungen und Wertverlauf

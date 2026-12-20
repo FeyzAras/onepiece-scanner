@@ -34,11 +34,17 @@ void main() {
 
   final normal = karte('OP17-040', preis: 0.16, idProduct: 904022);
   final parallele = karte('OP17-040-ALT', preis: 25.50, idProduct: 904023, rarity: 'TR');
+  // Die Asien-Auflage hat noch keinen Ausgabe-Pfad, die SP-Version eine unsichere V-Nummer
   final versionen = VersionsDaten.parse('''
 {"asOf":"2026-11-24",
  "ausgaben":{"6492":"The World's Strongest Warriors","6723":"The World's Strongest Warriors (Asia Region Legal)","6772":"The Dominance of God"},
- "versionen":{"OP17-040":[[904855,6723,6],[904022,6492,16,[0]],[904023,6492,2550,[1]],[923820,6772,7446]]}}
+ "ausgabePfade":{"6492":"OP17","6772":"The-Dominance-of-God"},
+ "versionen":{"OP17-040":[[904855,6723,6,[],"EdwardNewgate-OP17-040"],[904022,6492,16,[0],"EdwardNewgate-OP17-040",1],
+   [904023,6492,2550,[1],"EdwardNewgate-OP17-040",2],[923820,6772,7446,[],"EdwardNewgate-OP17-040",0]]}}
 ''')!;
+  const seiteNormal =
+      'https://www.cardmarket.com/de/OnePiece/Products/Singles/OP17/EdwardNewgate-OP17-040-V1?sellerCountry=7';
+  const uebersicht = 'https://www.cardmarket.com/de/OnePiece/Cards/EdwardNewgate-OP17-040/Versions';
 
   CollectionEntry eintrag(OpCard k) => CollectionEntry(card: k, folderId: 'default', how: 'number', at: DateTime(2026, 11, 24));
 
@@ -161,25 +167,33 @@ void main() {
     expect(gewaehlt.single.$2, isNull);
   });
 
-  testWidgets('Angebote aus Deutschland oeffnet die geltende Version auf Cardmarket', (tester) async {
+  testWidgets('Angebote aus Deutschland oeffnet die Produktseite der geltenden Version', (tester) async {
     await aufbauen(tester, [eintrag(normal)]);
     expect(find.text("Cardmarket · Verkäufer aus Deutschland · The World's Strongest Warriors"), findsOneWidget);
     await sichtbarTippen(tester, find.text('Angebote aus Deutschland'));
-    expect(geoeffnet, ['https://www.cardmarket.com/de/OnePiece/Products?idProduct=904022&sellerCountry=7']);
+    expect(geoeffnet, [seiteNormal]);
   });
 
-  testWidgets('mit eigener Wahl oeffnet der Knopf die gewaehlte Version', (tester) async {
+  testWidgets('ist die Seite der gewaehlten Version unbekannt, oeffnet der Knopf alle Versionen', (tester) async {
     await aufbauen(tester, [eintrag(normal)], wahl: const {'OP17-040': 904855});
-    expect(find.text("Cardmarket · Verkäufer aus Deutschland · The World's Strongest Warriors (Asia Region Legal)"),
+    expect(find.text('Angebote aus Deutschland'), findsNothing);
+    expect(
+        find.text('Seite dieser Version nicht sicher bekannt – dort die Version aus '
+            "The World's Strongest Warriors (Asia Region Legal) wählen"),
         findsOneWidget);
-    await sichtbarTippen(tester, find.text('Angebote aus Deutschland'));
-    expect(geoeffnet.single, contains('idProduct=904855'));
+    await sichtbarTippen(tester, find.text('Alle Versionen auf Cardmarket'));
+    expect(geoeffnet, [uebersicht]);
   });
 
-  testWidgets('das Symbol an einer Version oeffnet deren Angebote und waehlt sie nicht', (tester) async {
+  testWidgets('das Symbol an einer Version oeffnet deren Seite und waehlt sie nicht', (tester) async {
     await aufbauen(tester, [eintrag(normal)]);
+    await sichtbarTippen(tester, find.byKey(const ValueKey('angebote-904023')));
+    expect(geoeffnet, [
+      'https://www.cardmarket.com/de/OnePiece/Products/Singles/OP17/EdwardNewgate-OP17-040-V2?sellerCountry=7',
+    ]);
+    // Unsichere V-Nummer: die Uebersicht statt einer geratenen Seite
     await sichtbarTippen(tester, find.byKey(const ValueKey('angebote-923820')));
-    expect(geoeffnet, ['https://www.cardmarket.com/de/OnePiece/Products?idProduct=923820&sellerCountry=7']);
+    expect(geoeffnet.last, uebersicht);
     expect(gewaehlt, isEmpty);
     expect(umgestellt, isEmpty);
     expect(find.text('Welche Version hast du?'), findsOneWidget, reason: 'das Blatt bleibt offen');
@@ -202,7 +216,7 @@ void main() {
     expect(find.text('Kein Browser gefunden'), findsOneWidget);
     await tester.tap(find.text('Adresse kopieren'));
     await tester.pumpAndSettle();
-    expect(kopiert, 'https://www.cardmarket.com/de/OnePiece/Products?idProduct=904022&sellerCountry=7');
+    expect(kopiert, seiteNormal);
     expect(find.text('Kein Browser gefunden'), findsNothing);
   });
 
