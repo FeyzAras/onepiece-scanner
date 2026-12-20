@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'card_model.dart';
 import 'card_versions.dart';
+import 'cardmarket_link.dart';
 import 'collection_store.dart';
 import 'export_blatt.dart';
 import 'line_chart.dart';
@@ -709,7 +710,8 @@ class _CollectionViewState extends State<CollectionView> {
             const SizedBox(height: 6),
             const Text(
               'Die Wahl gilt für alle Exemplare dieser Karte. Preise: Cardmarket-Trend. '
-              '„Asia Region Legal" sind englische Karten für Asien, „Non-English" meist japanische.',
+              '„Asia Region Legal" sind englische Karten für Asien, „Non-English" meist japanische. '
+              'Das Pfeil-Symbol zeigt die Angebote einer Version aus Deutschland.',
               style: TextStyle(fontSize: 10.5, color: kDim, height: 1.4),
             ),
           ],
@@ -751,6 +753,8 @@ class _CollectionViewState extends State<CollectionView> {
               formatEuro(v.preis),
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: aktiv ? kGold : Colors.white),
             ),
+            // Eigenes Symbol: Die Zeile selbst waehlt die Version
+            AngeboteSymbol(key: ValueKey('angebote-${v.idProduct}'), idProduct: v.idProduct),
           ],
         ),
       ),
@@ -865,6 +869,7 @@ class _CollectionViewState extends State<CollectionView> {
                   ),
                 ],
               ),
+              CardmarketAngebote(karte: card, versionen: widget.versionenVon(card), wahl: widget.wahlVon(card)),
               _motivAbschnitt(ctx, stack),
               _versionenAbschnitt(ctx, stack),
               if (widget.historyStore != null)

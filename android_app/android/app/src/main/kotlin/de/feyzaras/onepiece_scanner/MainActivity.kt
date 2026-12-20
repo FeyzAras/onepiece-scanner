@@ -12,6 +12,8 @@ class MainActivity : FlutterActivity() {
         InstallChannel.register(this, messenger)
         // Exporte im Download-Ordner ablegen
         DateiChannel.register(this, messenger)
+        // Cardmarket-Angebote als Browser-Tab ueber der App
+        LinkChannel.register(this, messenger)
         // Preisalarm: Hintergrundpruefung, Mitteilungen, Erlaubnis
         PreisAlarm.register(this, messenger)
         // Per Mitteilung gestartet? Flutter fragt das Ziel nach dem Laden ab.

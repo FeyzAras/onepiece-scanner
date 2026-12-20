@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onepiece_scanner/card_model.dart';
 import 'package:onepiece_scanner/card_versions.dart';
@@ -43,6 +44,19 @@ void main() {
 
   late List<(List<CollectionEntry>, OpCard, bool)> umgestellt;
   late List<(OpCard, KartenVersion?)> gewaehlt;
+
+  // Was "Angebote aus Deutschland" an den Browser-Kanal gibt
+  const linkKanal = MethodChannel('de.feyzaras.onepiece_scanner/links');
+  late List<String> geoeffnet;
+  setUp(() {
+    geoeffnet = [];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(linkKanal, (call) async {
+      geoeffnet.add('${(call.arguments as Map)['url']}');
+      return true;
+    });
+  });
+  tearDown(() =>
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(linkKanal, null));
 
   Future<void> aufbauen(WidgetTester tester, List<CollectionEntry> eintraege, {Map<String, int> wahl = const {}}) async {
     tester.view.physicalSize = const Size(1080, 2340);
@@ -147,6 +161,51 @@ void main() {
     expect(gewaehlt.single.$2, isNull);
   });
 
+  testWidgets('Angebote aus Deutschland oeffnet die geltende Version auf Cardmarket', (tester) async {
+    await aufbauen(tester, [eintrag(normal)]);
+    expect(find.text("Cardmarket · Verkäufer aus Deutschland · The World's Strongest Warriors"), findsOneWidget);
+    await sichtbarTippen(tester, find.text('Angebote aus Deutschland'));
+    expect(geoeffnet, ['https://www.cardmarket.com/de/OnePiece/Products?idProduct=904022&sellerCountry=7']);
+  });
+
+  testWidgets('mit eigener Wahl oeffnet der Knopf die gewaehlte Version', (tester) async {
+    await aufbauen(tester, [eintrag(normal)], wahl: const {'OP17-040': 904855});
+    expect(find.text("Cardmarket · Verkäufer aus Deutschland · The World's Strongest Warriors (Asia Region Legal)"),
+        findsOneWidget);
+    await sichtbarTippen(tester, find.text('Angebote aus Deutschland'));
+    expect(geoeffnet.single, contains('idProduct=904855'));
+  });
+
+  testWidgets('das Symbol an einer Version oeffnet deren Angebote und waehlt sie nicht', (tester) async {
+    await aufbauen(tester, [eintrag(normal)]);
+    await sichtbarTippen(tester, find.byKey(const ValueKey('angebote-923820')));
+    expect(geoeffnet, ['https://www.cardmarket.com/de/OnePiece/Products?idProduct=923820&sellerCountry=7']);
+    expect(gewaehlt, isEmpty);
+    expect(umgestellt, isEmpty);
+    expect(find.text('Welche Version hast du?'), findsOneWidget, reason: 'das Blatt bleibt offen');
+  });
+
+  testWidgets('ohne Browser bietet ein Dialog die Adresse zum Kopieren an', (tester) async {
+    await aufbauen(tester, [eintrag(normal)]);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(linkKanal, (call) async => false);
+    String? kopiert;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform,
+        (call) async {
+      if (call.method == 'Clipboard.setData') kopiert = '${(call.arguments as Map)['text']}';
+      return null;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+
+    await sichtbarTippen(tester, find.text('Angebote aus Deutschland'));
+    expect(find.text('Kein Browser gefunden'), findsOneWidget);
+    await tester.tap(find.text('Adresse kopieren'));
+    await tester.pumpAndSettle();
+    expect(kopiert, 'https://www.cardmarket.com/de/OnePiece/Products?idProduct=904022&sellerCountry=7');
+    expect(find.text('Kein Browser gefunden'), findsNothing);
+  });
+
   testWidgets('ein Motiv ohne zugeordnete Version bittet um die Wahl', (tester) async {
     final ohnePreis = karte('OP17-040-ALT2');
     tester.view.physicalSize = const Size(1080, 2340);
@@ -175,5 +234,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('kein Preis'), findsOneWidget);
     expect(find.text('keine Version zugeordnet – bitte wählen'), findsOneWidget);
+    // Ohne bekannte Version sucht der Knopf nach der Nummer
+    expect(find.text('Keine Cardmarket-Version bekannt – öffnet die Suche nach OP17-040'), findsOneWidget);
+    await tester.ensureVisible(find.text('Auf Cardmarket suchen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Auf Cardmarket suchen'));
+    await tester.pumpAndSettle();
+    expect(geoeffnet, ['https://www.cardmarket.com/de/OnePiece/Products/Search?searchString=OP17-040']);
   });
 }

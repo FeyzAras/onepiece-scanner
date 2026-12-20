@@ -13,7 +13,7 @@ in [README.md](README.md).
 # Android-App bauen
 cd android_app
 flutter pub get
-flutter test                                  # 345 Tests, laufen ohne Gerät
+flutter test                                  # 359 Tests, laufen ohne Gerät
 (cd android && ./gradlew :app:testDebugUnitTest)  # 14 Kotlin-Tests: Rechnung des Preisalarms
 flutter build apk --release --split-per-abi   # -> build/app/outputs/flutter-apk/
 
@@ -67,6 +67,7 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     collection_export.dart Export-Formate: Cardmarket-CSV, Wunschliste, Excel-Tabelle, JSON-Sicherung
     export_blatt.dart   Export-Blatt: Umfang (Sammlung/Ordner), Format, Speichern/Teilen/Kopieren
     datei_ablage.dart   Brücke zu DateiChannel.kt: in „Download" speichern, öffnen, teilen
+    cardmarket_link.dart Angebote auf Cardmarket: Link je Version (Filter Deutschland), Knopf, Brücke zu LinkChannel.kt
     preis_aenderungen.dart Preisänderungen je Karte aus dem Verlauf, Filter, Sortierung — ohne UI
     preis_aenderungen_view.dart Seite „Preisänderungen", Spannen-Blatt, Preisalarm-Blatt
     preis_alarm.dart    Preisalarm: Einstellungen, Dateien zur Kotlin-Prüfung, MethodChannel
@@ -89,11 +90,13 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     price_store.dart    Tagesaktuelle Preise nachladen
     widgets.dart        Gemeinsame Bausteine und Farben (inkl. geprüfter Diagrammfarben)
   assets/             cards.json, decks.json, sets.json, versions.json (in die App eingebacken)
-  test/               345 Tests, laufen ohne Gerät (davon 15 Oberflächentests)
+  test/               359 Tests, laufen ohne Gerät (davon 20 Oberflächentests)
   android/app/src/main/kotlin/…/InstallChannel.kt, InstallStatusReceiver.kt
                       PackageInstaller-Sitzung für die Aktualisierung aus der App
   android/app/src/main/kotlin/…/DateiChannel.kt
                       Datei über MediaStore in „Download" legen und öffnen
+  android/app/src/main/kotlin/…/LinkChannel.kt
+                      Cardmarket-Seite als Browser-Tab (Custom Tab) über der App
   android/app/src/main/kotlin/…/PreisAlarm.kt, PreisAlarmLogik.kt
                       Hintergrundprüfung (WorkManager), Mitteilung; die Rechnung ohne Android-Klassen
   android/app/src/test/kotlin/…/PreisAlarmLogikTest.kt
@@ -339,6 +342,38 @@ gesehenSetzen()  ─────────────────►  gesehen
 
 **Nur am Gerät prüfbar:** ob WorkManager im Energiesparmodus des Handys verlässlich läuft, die
 Berechtigungsabfrage ab Android 13 und das Antippen der Mitteilung bei geschlossener App.
+
+### Angebote auf Cardmarket (seit v0.16.0)
+
+Nutzerwunsch: zu einer Karte alle Angebote sehen wie bei Cardmarket, nur von Verkäufern aus
+Deutschland. Eine eigene Liste in der App geht nicht — Einzelangebote und Verkäuferland gibt es
+nur über die geschlossene API oder die Website (Abschnitt 6). Deshalb öffnet der Knopf
+**Angebote aus Deutschland** in den Kartendetails Cardmarkets eigene Produktseite, Filter gesetzt:
+
+```
+https://www.cardmarket.com/de/OnePiece/Products?idProduct=<Produktnummer>&sellerCountry=7
+https://www.cardmarket.com/de/OnePiece/Products/Search?searchString=<Nummer>   (keine Version bekannt)
+```
+
+`cardmarket_link.dart` baut die Adresse und den Knopf, `LinkChannel.kt` öffnet sie.
+
+| Entscheidung | Begründung |
+| --- | --- |
+| `/Products?idProduct=` statt Namens-Adresse | Cardmarket leitet auf die Produktseite weiter. Die Namens-Adressen (`…/Singles/Romance-Dawn/Roronoa-Zoro-OP01-001-V1`) bräuchten Ausgaben-Kürzel und Cardmarkets V1/V2-Zählung — beides steht in keiner Export-Datei. Das Format stammt aus [go-cardmarket `urls.go`](https://github.com/mtgban/go-cardmarket/blob/main/urls.go) (`BuildURL`, Spiel 18 = „OnePiece") |
+| Filter `sellerCountry=7` | Länder-Nummern in [go-cardmarket `types.go`](https://github.com/mtgban/go-cardmarket/blob/main/types.go): Austria=1 … Germany=7 … Netherlands=23. Die Weiterleitung nimmt einfache Parameter mit: [mtgban PR #1032](https://github.com/mtgban/go-mtgban/pull/1032) verlinkt mit `sellerCountry=7%2C23&sellerType=2`; verstümmelt werden nur Namen mit eckigen Klammern (`extra[…]`) |
+| Geöffnet wird die Version, nach der sich der Preis richtet (`produktFuer`) | eigene Wahl → automatische Version des Motivs → `price.idProduct` aus dem Katalog → Suche. Dieselbe Reihenfolge wie `_priceOf` in main.dart — sonst zeigte die Seite eine andere Karte als den Betrag in der App. Dafür reicht `KartenUmgebung.wahlVon` die Wahl in die Katalog-Details |
+| Pfeil-Symbol an jeder Versionszeile | zum Vergleichen; in der Sammlung wählt die Zeile selbst weiterhin die Version |
+| Browser-Tab (Custom Tab, `androidx.browser`) statt WebView | der Browser hat Login und Cookie-Zustimmung des Nutzers, die Cloudflare-Prüfung läuft dort ohne Umweg, und es braucht kein Flutter-Plugin (wie bei WorkManager). „Zurück" führt in die App |
+| Gezielt der Browser (`CustomTabsClient.getPackageName` + `setPackage`), dafür `<queries>` mit `CustomTabsService` im Manifest | sonst könnte eine andere App, die cardmarket.com-Links abfängt, die Seite ohne den Filter öffnen. Ohne den `<queries>`-Eintrag sieht die App ab Android 11 keinen Browser |
+| Kanal öffnet nur `https` | er ist nur für Webseiten gedacht |
+| Kein Browser: Dialog mit „Adresse kopieren" statt SnackBar | eine SnackBar läge unter dem Kartenblatt |
+
+**Nur am Gerät prüfbar:** ob die Weiterleitung bei One Piece den Filter wirklich mitnimmt —
+belegt ist das Format für Magic, cardmarket.com selbst blockt jeden automatischen Abruf. Testlink
+(Zoro OP01-001, Normaldruck):
+https://www.cardmarket.com/de/OnePiece/Products?idProduct=690368&sellerCountry=7. Fehlt der Filter
+nach der Weiterleitung, wäre der Ersatzweg eine WebView, die `sellerCountry=7` an die Zieladresse
+anhängt.
 
 ### Diagramme
 
@@ -623,6 +658,10 @@ Aggregate (`avg`, `low`, `trend`, `avg1`, `avg7`, `avg30`, jeweils auch für Foi
 und Zustand existieren bei Cardmarket nur auf **Angebotsebene** — erreichbar nur über die API
 oder die Website.
 
+> **Ausweg seit v0.16.0:** Die App zeigt die Angebote nicht selbst, sondern öffnet Cardmarkets
+> Produktseite der richtigen Version mit dem Filter „Verkäufer aus Deutschland" (Abschnitt 3,
+> „Angebote auf Cardmarket").
+
 **Nach Sprache doch** (seit v0.13 erkannt): Japanische und asiatische Drucke führt Cardmarket als
 **eigene Ausgaben** („… (Non-English)", „… (Asia Region Legal)"). Über die Namen der versiegelten
 Produkte sind sie erkennbar und in der App als Version wählbar.
@@ -891,13 +930,16 @@ müssen die Adressen in `price_store.dart` und `deck_model.dart` angepasst werde
   Katalogbildern statt Kamerafotos.
 - Ist die Erkennung im Alltag schnell genug, oder nervt die doppelte Bestätigung?
 - Stimmen die Preise gegen den echten Markt?
+- Öffnet „Angebote aus Deutschland" (v0.16.0) die Cardmarket-Seite wirklich mit gesetztem Filter?
+  Testlink und Ersatzweg in Abschnitt 3, „Angebote auf Cardmarket".
 
 **Erledigt aus der Nutzerwunsch-Recherche (Stand 2026-11-14):** Import (v0.8.0), Aktualisierung
 aus der App (v0.9.0), Übersicht mit Wert- und Preisverlauf und Set-Vervollständigung (v0.10.0),
 Wunschliste (v0.11.0), eigene Decks mit Regelprüfung (v0.12.0).
 
 **Erledigt auf Nutzerwunsch:** Cardmarket-Versionen wählen (v0.13.0), Karte von Hand suchen
-(v0.14.0), Reiter „Karten", Export für Cardmarket, Preisänderungen und Preisalarm (v0.15.0).
+(v0.14.0), Reiter „Karten", Export für Cardmarket, Preisänderungen und Preisalarm (v0.15.0),
+Angebote aus Deutschland je Karte (v0.16.0).
 
 **Offen seit v0.15.0:**
 - Preisverlauf je Cardmarket-Version archivieren. Dann könnten Preisänderungen und Wertverlauf

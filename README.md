@@ -58,6 +58,11 @@ zwischen 0,06 € und 74 €. In den Kartendetails steht **jede Version mit dem 
 Cardmarket-Ausgabe und ihrem Preis**; man tippt die eigene an. Von sich aus wählt die App die
 englische Ausgabe, aus der das Motiv stammt, und sagt, wie sicher das war.
 
+**Angebote aus Deutschland** — ein Knopf in den Kartendetails öffnet die Cardmarket-Seite genau
+der Version, nach der sich der Preis richtet, mit dem Filter „Verkäufer aus Deutschland" — als
+Browser-Tab über der App. Dort stehen alle Angebote live, mit Zustand und Sprache; ein Pfeil an
+jeder Version öffnet deren Seite zum Vergleichen.
+
 **Sammlung** — Ordner, Dubletten-Zähler (×3), Suche über Name/Nummer/Set, Sortierung nach zuletzt
 gescannt, Name, Set oder Preis. Karten lassen sich im Vollbild vergrößern. Bleibt dauerhaft
 gespeichert.
@@ -129,7 +134,7 @@ Asset in der App; nachgeladen werden nur die Kartenbilder (und die werden zwisch
 ```bash
 cd android_app
 flutter pub get
-flutter test                        # 345 Tests, laufen ohne Gerät
+flutter test                        # 359 Tests, laufen ohne Gerät
 (cd android && ./gradlew :app:testDebugUnitTest)  # 14 Kotlin-Tests des Preisalarms
 npm run test:data                   # 23 Tests der Datenaufbereitung (aus dem Hauptordner)
 flutter build apk --release --split-per-abi
@@ -180,10 +185,11 @@ oder onepiecetopdecks.com. One Piece und alle Kartenbilder gehören ihren jeweil
 - **Bis Version 0.12 waren die Preise von OP05 bis OP16 und EB01 bis EB03 japanisch bzw.
   asiatisch** (Cardmarket legt diese Ausgaben zuerst an). Seit 0.13.0 englisch; der Preisverlauf
   vor dem 24.11.2026 lässt sich nicht nachträglich korrigieren.
-- **Kein Länderfilter.** Die Export-Dateien enthalten europaweite Aggregate (Trend, Durchschnitt,
-  Tiefstpreis). Japanische und asiatische Auflagen führt Cardmarket als eigene Ausgaben — die sind
-  wählbar. Verkäuferland und Zustand gibt es nur auf Angebotsebene, und dorthin führt nur die API,
-  die für neue Anträge geschlossen ist.
+- **Preise in der App ohne Länderfilter.** Die Export-Dateien enthalten europaweite Aggregate
+  (Trend, Durchschnitt, Tiefstpreis). Japanische und asiatische Auflagen führt Cardmarket als
+  eigene Ausgaben — die sind wählbar. Verkäuferland und Zustand gibt es nur auf Angebotsebene, und
+  dorthin führt nur die API, die für neue Anträge geschlossen ist. Deshalb öffnet „Angebote aus
+  Deutschland" Cardmarkets eigene Seite, statt die Angebote in der App zu zeigen.
 - **Deckprüfung ohne Sperrliste.** Verbotene oder begrenzte Karten stehen nicht in den Daten;
   vor einem Turnier die offizielle Liste ansehen.
 - **Artwork-Erkennung an echten Fotos ungemessen** — geprüft an allen 3.293 Motiven mit

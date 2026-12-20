@@ -59,5 +59,10 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- Cardmarket-Angebote (LinkChannel.kt): Ab Android 11 sieht die App einen Browser
+             mit Custom Tabs nur mit diesem Eintrag - sonst kann sie ihn nicht gezielt waehlen. -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService"/>
+        </intent>
     </queries>
 </manifest>

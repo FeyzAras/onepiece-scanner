@@ -136,8 +136,10 @@ Kartengitter mit Bild, Name, Nummer und Preis.
 
 Auf eine Karte tippen öffnet die Details: Preis mit Stand, Effekttext, Anzahl — und, wenn es die
 Nummer mehrfach gibt, **alle Motive und alle Cardmarket-Versionen zum Auswählen** (siehe
-[Welche Version hast du?](#welche-version-hast-du-ab-version-0130)). Auf das Bild tippen zeigt es
-im **Vollbild**, dort lässt es sich mit zwei Fingern vergrößern.
+[Welche Version hast du?](#welche-version-hast-du-ab-version-0130)). **Angebote aus Deutschland**
+öffnet die Cardmarket-Seite deiner Version, nur mit Verkäufern aus Deutschland (siehe
+[Angebote aus Deutschland](#angebote-aus-deutschland-ansehen-ab-version-0160)). Auf das Bild
+tippen zeigt es im **Vollbild**, dort lässt es sich mit zwei Fingern vergrößern.
 
 ### Decks
 
@@ -293,7 +295,8 @@ zeigt, wie viele Filter aktiv sind; „Filter löschen" setzt alles zurück, Suc
 
 Rechts in jeder Zeile steht der Preis und, wenn du die Karte hast, **×2** für deine Anzahl. Eine
 Karte antippen zeigt die Details: Bild, Preis mit Verlauf, alle Motive dieser Nummer, alle
-Cardmarket-Versionen und den Effekttext. **Zur Sammlung** nimmt sie mit Anzahl und Ordner auf.
+Cardmarket-Versionen und den Effekttext. **Zur Sammlung** nimmt sie mit Anzahl und Ordner auf,
+**Angebote aus Deutschland** öffnet ihre Cardmarket-Seite (ab Version 0.16.0).
 
 ### Übersicht (ab Version 0.10.0)
 
@@ -465,6 +468,33 @@ steht also immer ein Preis da, höchstens ein älterer.
 Deine Auswahl bleibt dabei richtig: Gespeichert wird **welche Version** du gewählt hast (ihre
 Cardmarket-Nummer), nicht der Betrag und nicht ihr Platz in der Liste.
 
+### Angebote aus Deutschland ansehen (ab Version 0.16.0)
+
+Der Trendpreis ist ein Durchschnitt über ganz Europa. Was eine Karte gerade bei Verkäufern **aus
+Deutschland** kostet, zeigt Cardmarket selbst — und dorthin führt der Knopf **Angebote aus
+Deutschland** in den Kartendetails: in der Sammlung, im Reiter „Karten" und in den
+Preisänderungen.
+
+Er öffnet die Cardmarket-Seite **genau deiner Version** — der, nach der sich der Preis in der App
+richtet, also deiner Wahl, falls du eine getroffen hast — mit dem Filter **Verkäufer aus
+Deutschland**. Die Seite erscheint als Browser-Tab über der App; **Zurück** oder das **✕** oben
+links bringt dich zurück. Dort stehen alle Angebote mit Preis, Zustand und Sprache. Du kannst
+anders sortieren, weitere Filter setzen oder den Länderfilter wieder entfernen.
+
+| Wo | Was sich öffnet |
+| --- | --- |
+| Knopf **Angebote aus Deutschland** | die Version, die für die Karte gilt. Darunter steht, welche (z. B. „The World's Strongest Warriors") |
+| **Pfeil-Symbol** neben einer Version | genau diese Version — zum Vergleichen. Deine Wahl ändert sich dadurch nicht |
+| Knopf **Auf Cardmarket suchen** | erscheint, wenn zu einem Motiv keine Cardmarket-Version bekannt ist: die Suche nach der Kartennummer |
+
+> **Gut zu wissen:** Die Kennzahlen **oben** auf der Cardmarket-Seite (Preis-Trend,
+> Durchschnittspreise) gelten für ganz Europa — gefiltert ist nur die **Liste der Angebote**
+> darunter. Kaufen kannst du direkt dort, wenn du im Browser bei Cardmarket angemeldet bist. Beim
+> ersten Besuch fragt Cardmarket nach Cookies.
+
+Eine eigene Angebotsliste in der App gibt es nicht: Einzelne Angebote gibt Cardmarket nur auf
+seiner Website heraus. Die App bringt dich deshalb direkt zur richtigen Seite.
+
 ### Welche Karten teurer oder günstiger wurden (ab Version 0.15.0)
 
 In der Sammlung unter dem Kopf auf **Preisänderungen** tippen. Oben wählst du den Zeitraum —
@@ -542,6 +572,8 @@ nicht geht.
 | Kartenbilder bleiben leer | Internetverbindung — die Bilder werden von der offiziellen Bandai-Seite nachgeladen |
 | App ruckelt / Akku heiß | Über den runden Knopf pausieren, wenn du gerade nicht scannst |
 | Kein Preisalarm kommt | **Probemitteilung senden** (Preisänderungen → Preisalarm). Kommt keine, sind Mitteilungen blockiert — der Knopf **Erlauben** führt in die Einstellungen. Kommt sie, aber nie ein echter Alarm: Hat sich wirklich eine Karte um den Betrag bewegt? Die Liste der Preisänderungen zeigt es |
+| „Angebote aus Deutschland" zeigt auch andere Länder | Auf der Cardmarket-Seite unter **Filter** das Verkäuferland **Deutschland** wählen — und bitte Bescheid geben: Dann hat Cardmarket seine Adressen geändert |
+| „Kein Browser gefunden" | Auf dem Handy ist kein Browser eingerichtet. **Adresse kopieren** und in einem Browser deiner Wahl einfügen |
 
 ---
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'card_model.dart';
 import 'card_versions.dart';
+import 'cardmarket_link.dart';
 import 'karten_katalog.dart';
 import 'line_chart.dart';
 import 'price_history.dart';
@@ -28,6 +29,10 @@ class KartenUmgebung {
   /// Wie viele Exemplare genau dieses Motivs in der Sammlung liegen.
   final int Function(OpCard karte) besitzVon;
 
+  /// Eigene Versionswahl (Cardmarket-Produktnummer) aus der Sammlung, sonst null. Damit
+  /// oeffnet "Angebote aus Deutschland" dieselbe Version, deren Preis angezeigt wird.
+  final int? Function(OpCard karte)? wahlVon;
+
   final HistoryStore? historyStore;
   final Wunschliste? wunschliste;
   final Map<String, SetInfo> setInfos;
@@ -47,6 +52,7 @@ class KartenUmgebung {
     required this.preisVon,
     required this.versionenVon,
     required this.besitzVon,
+    this.wahlVon,
     this.historyStore,
     this.wunschliste,
     this.setInfos = const {},
@@ -165,6 +171,7 @@ class _KartenDetailsBlattState extends State<_KartenDetailsBlatt> {
                   ),
                 ],
               ),
+              CardmarketAngebote(karte: k, versionen: u.versionenVon(k), wahl: u.wahlVon?.call(k)),
               _motive(k),
               _versionen(k),
               if (u.historyStore != null) KartenPreisVerlauf(key: ValueKey(k.id), card: k, store: u.historyStore!),
@@ -313,14 +320,16 @@ class _KartenDetailsBlattState extends State<_KartenDetailsBlatt> {
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
                               color: v.istStandardFuer(k) ? kGold : Colors.white)),
+                      AngeboteSymbol(key: ValueKey('angebote-${v.idProduct}'), idProduct: v.idProduct),
                     ],
                   ),
                 ),
             ],
             const SizedBox(height: 6),
             const Text(
-              'Welche du hast, stellst du in der Sammlung in den Kartendetails ein.',
-              style: TextStyle(fontSize: 10.5, color: kDim),
+              'Welche du hast, stellst du in der Sammlung in den Kartendetails ein. '
+              'Das Pfeil-Symbol zeigt die Angebote einer Version aus Deutschland.',
+              style: TextStyle(fontSize: 10.5, color: kDim, height: 1.4),
             ),
           ],
         ),

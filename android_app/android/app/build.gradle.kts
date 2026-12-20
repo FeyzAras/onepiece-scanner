@@ -119,6 +119,10 @@ dependencies {
     // (PreisAlarm.kt). Bewusst ohne Flutter-Plugin - die Pruefung ist reines Kotlin.
     implementation("androidx.work:work-runtime:2.10.0")
 
+    // Cardmarket-Angebote als Browser-Tab ueber der App (LinkChannel.kt). Ebenfalls ohne
+    // Flutter-Plugin. Dieselbe Version nutzt url_launcher_android 6.3.33.
+    implementation("androidx.browser:browser:1.9.0")
+
     // Tests der Preisalarm-Rechnung auf dem Rechner (src/test, ./gradlew testDebugUnitTest).
     // org.json gehoert zu Android, fehlt aber ausserhalb eines Geraets.
     testImplementation("junit:junit:4.13.2")

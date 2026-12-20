@@ -287,6 +287,7 @@ class _HomePageState extends State<HomePage> {
         preisVon: _priceOf,
         versionenVon: _versionenVon,
         besitzVon: (k) => _besitzJeMotiv[k.id] ?? 0,
+        wahlVon: (k) => _versionWahl[k.id],
         historyStore: _historyStore,
         wunschliste: _wunschliste,
         setInfos: _setInfos,

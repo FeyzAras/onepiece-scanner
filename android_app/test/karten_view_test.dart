@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onepiece_scanner/card_model.dart';
 import 'package:onepiece_scanner/karten_details.dart';
@@ -6,7 +7,7 @@ import 'package:onepiece_scanner/karten_view.dart';
 
 /// Der Reiter "Karten" in Handygroesse: suchen, sortieren, filtern, Details oeffnen.
 void main() {
-  OpCard karte(String id, String name, {String rarity = 'C', List<String> produktSets = const []}) {
+  OpCard karte(String id, String name, {String rarity = 'C', List<String> produktSets = const [], int? idProduct}) {
     final baseId = id.replaceAll(RegExp(r'-ALT\d*$'), '');
     return OpCard(
       id: id,
@@ -18,12 +19,35 @@ void main() {
       colors: const ['Red'],
       produktSets: produktSets,
       effect: 'Wenn diese Karte gespielt wird, ziehe 1 Karte.',
+      price: idProduct == null
+          ? null
+          : CardPrice(
+              amount: 12.00,
+              currency: 'EUR',
+              basis: 'trend',
+              source: 'cardmarket',
+              asOf: '2026-12-19',
+              idProduct: idProduct,
+            ),
     );
   }
 
+  // Was "Angebote aus Deutschland" an den Browser-Kanal gibt
+  const linkKanal = MethodChannel('de.feyzaras.onepiece_scanner/links');
+  late List<String> geoeffnet;
+  setUp(() {
+    geoeffnet = [];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(linkKanal, (call) async {
+      geoeffnet.add('${(call.arguments as Map)['url']}');
+      return true;
+    });
+  });
+  tearDown(() =>
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(linkKanal, null));
+
   final katalog = [
     karte('OP01-001', 'Alte Karte'),
-    karte('OP18-001', 'Teure Karte', rarity: 'SR'),
+    karte('OP18-001', 'Teure Karte', rarity: 'SR', idProduct: 912345),
     karte('OP18-001-ALT', 'Teure Karte', rarity: 'SR'),
     karte('OP18-002', 'Billige Karte'),
     karte('OP18-003', 'Mittlere Karte', rarity: 'UC'),
@@ -135,5 +159,22 @@ void main() {
     await tester.tap(find.text('Zur Sammlung'));
     await tester.pumpAndSettle();
     expect(aufgenommen.single.id, 'OP18-001-ALT');
+  });
+
+  testWidgets('Details: Angebote aus Deutschland, ohne bekannte Version die Suche', (tester) async {
+    await aufbauen(tester);
+    await tester.tap(find.text('Teure Karte').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Cardmarket · Verkäufer aus Deutschland'), findsOneWidget);
+    await tester.tap(find.text('Angebote aus Deutschland'));
+    await tester.pumpAndSettle();
+    expect(geoeffnet, ['https://www.cardmarket.com/de/OnePiece/Products?idProduct=912345&sellerCountry=7']);
+
+    // Die Parallele hat hier keine Cardmarket-Version - dann wird nach der Nummer gesucht
+    await tester.tap(find.text('Parallele'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Auf Cardmarket suchen'));
+    await tester.pumpAndSettle();
+    expect(geoeffnet.last, 'https://www.cardmarket.com/de/OnePiece/Products/Search?searchString=OP18-001');
   });
 }
