@@ -1,20 +1,18 @@
 {
-    "version":  "0.15.0",
-    "versionCode":  3500,
-    "released":  "2026-12-19",
+    "version":  "0.16.0",
+    "versionCode":  3600,
+    "released":  "2026-12-20",
     "minSdk":  24,
     "abi":  "arm64-v8a",
     "apk":  {
-                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.15.0/onepiece-scanner-arm64.apk",
-                "bytes":  40665237,
-                "sha256":  "9cd519ae878ea7ff809af991f0eefb9f93182ae9d8373d57594334f6612b7bc3"
+                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.16.0/onepiece-scanner-arm64.apk",
+                "bytes":  40770896,
+                "sha256":  "8128f286c733fb75e2ea1279c08edebe4e6a029e6b970b92d6f65477837f1c36"
             },
     "notes":  [
-                  "Exportieren: Sammlung oder einzelnen Ordner als Cardmarket-Datei, Cardmarket-Wunschliste, Excel-Tabelle oder Sicherung – „Speichern“ legt sie direkt in den Ordner „Download“",
-                  "Neuer Reiter „Karten“: alle Karten des Spiels durchsuchen wie bei Cardmarket – „op18“ zeigt alle OP-18-Karten samt SP-Karten aus dem Display, nach Preis, Name, Nummer oder Seltenheit sortierbar",
-                  "Preisänderungen: welche Karten deiner Sammlung seit gestern, 7 oder 30 Tagen teurer oder günstiger wurden, mit eigener Spanne (z. B. „Bulk wird wertvoll“)",
-                  "Preisalarm: Mitteilung aufs Handy, sobald eine Karte um deinen Betrag teurer wird – auch wenn sie dafür mehrere Tage braucht",
-                  "Die Cardmarket-Datei der App lässt sich wieder einlesen, samt gewählter Version"
+                  "Angebote aus Deutschland: Ein Knopf in den Kartendetails öffnet die Cardmarket-Seite genau deiner Version – mit dem Filter „Verkäufer aus Deutschland“, als Browser-Tab über der App. Dort stehen alle Angebote live, mit Zustand und Sprache",
+                  "Ein Pfeil neben jeder Cardmarket-Version öffnet deren Seite zum Vergleichen, ohne deine Wahl zu ändern",
+                  "Ist zu einem Motiv keine Version bekannt, öffnet „Auf Cardmarket suchen“ die Suche nach der Kartennummer"
               ],
     "mandatory":  false
 }
