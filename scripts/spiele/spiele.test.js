@@ -406,6 +406,21 @@ test("Precons: Karten zusammenfassen, Doppelausgaben weglassen", () => {
   assert.deepEqual(l.map((x) => x.name), ["Fleet", "Andere"]);
 });
 
+test("Verlauf: Kein Dateiname ist unter Windows reserviert, Sets ohne Preis bleiben", () => {
+  const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "verlauf-"));
+  try {
+    const alt = path.join(wurzel, "alt"), neu = path.join(wurzel, "neu");
+    G.schreibeVerlauf(alt, path.join(wurzel, "keiner"), "2026-12-25", { "CON-1": 2, "S1-1": 1 }, 50);
+    assert.deepEqual(fs.readdirSync(alt).sort(), ["set-CON.json", "set-S1.json"]);
+    G.schreibeVerlauf(neu, alt, "2026-12-26", { "CON-1": 3 }, 50);
+    assert.deepEqual(G.leseJson(path.join(neu, "set-CON.json")), { dates: ["2026-12-25", "2026-12-26"], prices: { "CON-1": [200, 300] } });
+    assert.ok(fs.existsSync(path.join(neu, "set-S1.json")));
+  } finally {
+    fs.rmSync(wurzel, { recursive: true, force: true });
+  }
+  assert.equal(G.setDerDatei("fremd.json"), null);
+});
+
 test("Lauf: Was heute fehlt, kommt aus dem letzten Stand; das Verzeichnis nennt Pruefsummen", () => {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "spiele-"));
   try {
@@ -413,7 +428,7 @@ test("Lauf: Was heute fehlt, kommt aus dem letzten Stand; das Verzeichnis nennt 
     G.schreibeGz(path.join(alt, "katalog.json.gz"), { alt: true });
     G.schreibeGz(path.join(alt, "meta.json.gz"), { stand: "alt" });
     fs.mkdirSync(path.join(alt, "verlauf"), { recursive: true });
-    fs.writeFileSync(path.join(alt, "verlauf", "S1.json"), "{}");
+    fs.writeFileSync(path.join(alt, "verlauf", "set-S1.json"), "{}");
     G.schreibeGz(path.join(neu, "katalog.json.gz"), { neu: true });
     lauf.ergaenze(neu, alt);
     assert.deepEqual(G.leseGz(path.join(neu, "katalog.json.gz")), { neu: true });

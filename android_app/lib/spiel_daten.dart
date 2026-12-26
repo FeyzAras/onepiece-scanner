@@ -61,9 +61,10 @@ class SpielLager {
   Future<File> _datei(String name) async => File('${(await _ordner()).path}${Platform.pathSeparator}$name');
   Future<File> _gz(SpielDatei d) => _datei('${d.name}.json.gz');
 
-  /// Preisverlaeufe je Set, mit eigenem Ordner je Spiel.
+  /// Preisverlaeufe je Set, mit eigenem Ordner je Spiel. Die Vorsilbe "set-" steht im
+  /// Dateinamen, weil das Magic-Set CON sonst einen unter Windows verbotenen Namen ergaebe.
   late final HistoryStore historie = HistoryStore(
-    basis: '$basis/${spiel.id}/verlauf/',
+    basis: '$basis/${spiel.id}/verlauf/set-',
     ordner: () async => Directory('${(await _ordner()).path}${Platform.pathSeparator}verlauf'),
   );
 

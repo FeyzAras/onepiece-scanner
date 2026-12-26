@@ -7,7 +7,7 @@
 //   versionen.json.gz  nur Fusion World: alle Cardmarket-Versionen je Nummer
 //   meta.json.gz       Ranglisten und Decklisten
 //   precons.json.gz    nur Magic
-//   verlauf/<SET>.json Preisverlauf je Set
+//   verlauf/set-<SET>.json  Preisverlauf je Set
 
 const fs = require("fs");
 const path = require("path");
@@ -156,6 +156,13 @@ function verlaufFortschreiben(alt, tag, heute, abCent = 0) {
   return { dates, prices };
 }
 
+/**
+ * Dateiname eines Verlaufs. Die Vorsilbe muss sein: Das Magic-Set Conflux heisst CON, und
+ * "CON.json" ist unter Windows ein Geraetename - Git kann den Branch dort sonst nicht auschecken.
+ */
+const verlaufDatei = (set) => `set-${set}.json`;
+const setDerDatei = (name) => /^set-([A-Za-z0-9._]+)\.json$/.exec(name)?.[1] ?? null;
+
 /** Schreibt den Verlauf aller Sets. [vorher]: Ordner mit dem veroeffentlichten Stand. */
 function schreibeVerlauf(ordner, vorher, tag, preise, abCent) {
   const jeSet = new Map();
@@ -166,20 +173,18 @@ function schreibeVerlauf(ordner, vorher, tag, preise, abCent) {
   }
   // Sets, die heute keinen Preis haben, behalten ihren bisherigen Verlauf
   if (fs.existsSync(vorher)) {
-    for (const f of fs.readdirSync(vorher)) {
-      if (f.endsWith(".json") && !jeSet.has(f.slice(0, -5))) jeSet.set(f.slice(0, -5), {});
-    }
+    for (const s of fs.readdirSync(vorher).map(setDerDatei)) if (s && !jeSet.has(s)) jeSet.set(s, {});
   }
   fs.mkdirSync(ordner, { recursive: true });
   let bytes = 0;
   let reihen = 0;
   for (const [s, heute] of jeSet) {
     if (!/^[A-Za-z0-9._]+$/.test(s)) continue; // Set-Kuerzel sind Dateinamen
-    const neu = verlaufFortschreiben(leseJson(path.join(vorher, `${s}.json`)), tag, heute, abCent);
+    const neu = verlaufFortschreiben(leseJson(path.join(vorher, verlaufDatei(s))), tag, heute, abCent);
     const anzahl = Object.keys(neu.prices).length;
     if (!anzahl) continue;
     const text = JSON.stringify(neu);
-    fs.writeFileSync(path.join(ordner, `${s}.json`), text, "utf8");
+    fs.writeFileSync(path.join(ordner, verlaufDatei(s)), text, "utf8");
     bytes += text.length;
     reihen += anzahl;
   }
@@ -241,6 +246,8 @@ module.exports = {
   tageAusduennen,
   verlaufFortschreiben,
   schreibeVerlauf,
+  verlaufDatei,
+  setDerDatei,
   norm,
   nummernFolge,
   Tabelle,

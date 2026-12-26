@@ -163,7 +163,7 @@ function verzeichnis(ziel) {
     spiele[id] = {
       preiseVom: G.leseGz(path.join(ordner, "preise.json.gz"))?.asOf ?? null,
       dateien,
-      verlauf: fs.existsSync(verlauf) ? fs.readdirSync(verlauf).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort() : [],
+      verlauf: fs.existsSync(verlauf) ? fs.readdirSync(verlauf).map(G.setDerDatei).filter(Boolean).sort() : [],
     };
   }
   return { v: 1, stand: new Date().toISOString(), spiele };

@@ -28,6 +28,11 @@ void main() {
       final antwort = anfrage.response;
       if (pfad == '/index.json') {
         antwort.add(utf8.encode(jsonEncode(index)));
+      } else if (pfad == '/mtg/verlauf/set-CON.json') {
+        antwort.write(jsonEncode({
+          'dates': ['2026-12-25', '2026-12-26'],
+          'prices': {'CON-1': [200, 300]},
+        }));
       } else {
         final teile = pfad.split('/');
         final inhalt = dateien[teile[1]]?[teile[2].replaceAll('.json.gz', '')];
@@ -62,6 +67,14 @@ void main() {
     expect((await neu.meta())!.formate.map((f) => f.id), ['CMD', 'MO']);
     expect((await neu.precons())!.length, 2);
     expect(await neu.versionen(), isNull);
+  });
+
+  test('Preisverlauf: ein Set wird unter seinem Dateinamen geholt und gemerkt', () async {
+    expect(await lager().historie.laden('CON'), isNotNull);
+    expect(abrufe, ['/mtg/verlauf/set-CON.json']);
+    expect(await lager().historie.laden('CON'), isNotNull);
+    expect(abrufe, hasLength(1), reason: 'die gespeicherte Datei ist noch frisch');
+    expect(await lager().historie.laden('XYZ'), isNull);
   });
 
   test('danach nur, was sich geaendert hat', () async {
