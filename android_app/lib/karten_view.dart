@@ -116,7 +116,7 @@ class KartenViewState extends State<KartenView> {
               const Text('Karten', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
               const Spacer(),
               Text(
-                _filter.leer ? '${u.katalog.length} Karten' : '$anzahl von ${u.katalog.length}',
+                _filter.leer ? '${tausender(u.katalog.length)} Karten' : '${tausender(anzahl)} von ${tausender(u.katalog.length)}',
                 style: const TextStyle(fontSize: 12.5, color: kDim),
               ),
             ],

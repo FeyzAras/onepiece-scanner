@@ -78,7 +78,12 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
       builder: (_) => HomePage(key: offen.seite, spiel: spiel, update: _update, preiseZeigen: preise),
     ));
     if (_offen == offen) _offen = null;
-    if (mounted) await _zaehlen();
+    if (!mounted) return;
+    // Ein Hinweis mit "Rückgängig" gehoert zu dem Spiel, das gerade geschlossen wird
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..removeCurrentSnackBar();
+    await _zaehlen();
   }
 
   Future<void> _sicherungTeilen() async {

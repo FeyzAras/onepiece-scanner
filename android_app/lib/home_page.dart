@@ -749,8 +749,12 @@ class HomePageState extends State<HomePage> {
     );
     final z = _zuletzt;
     if (neu == null || neu.id == karte.id || z == null || !mounted) return;
+    // Hinweise zur falschen Ausgabe sind damit hinfaellig
+    ScaffoldMessenger.of(context).clearSnackBars();
     _switchArtwork(_zuletztExemplare.where((e) => !e.at.isBefore(z.seit)).toList(), neu);
     setState(() => _zuletzt = (card: neu, folderId: z.folderId, seit: z.seit));
+    // Beim Scan war die Ausgabe noch falsch - erst jetzt steht fest, ob sie gesucht wurde
+    if (_wunschliste.anzahl(neu.id) > 0) _vonWunschlisteStreichen(neu);
   }
 
   /// Suche oeffnen und Karten von Hand aufnehmen.

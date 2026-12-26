@@ -227,7 +227,6 @@ class _SpielMetaViewState extends State<SpielMetaView> {
 
   static const _gruppenNamen = {'AGGRO': 'Aggro', 'CONTROL': 'Control', 'COMBO': 'Combo'};
 
-  static String _tausend(int n) => n.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]}.');
 
   Widget _zeile(SpielMetaTafel tafel, SpielMetaZeile z) {
     final t = tafel.tabelle, m = z.meta;
@@ -235,12 +234,12 @@ class _SpielMetaViewState extends State<SpielMetaView> {
     final besitz = tafel.besitz(m, u.besitz);
     final (wert, wertWort) = switch (t.art) {
       MetaArt.anteil => (m.anteil == null ? '–' : prozent(m.anteil!), 'der Decks'),
-      _ => (m.quote == null ? '–' : prozent(m.quote!), '${_tausend(m.partien)} Partien'),
+      _ => (m.quote == null ? '–' : prozent(m.quote!), '${tausender(m.partien)} Partien'),
     };
     final unten = switch (t.art) {
       MetaArt.anteil => [?_gruppenNamen[m.gruppe]],
       MetaArt.commander => [
-          if (m.spieler != null) '${_tausend(m.spieler!)} Spieler',
+          if (m.spieler != null) '${tausender(m.spieler!)} Spieler',
           if (m.elo != null) 'Elo ${m.elo}',
         ],
       MetaArt.quote => [
@@ -347,8 +346,8 @@ class _SpielMetaViewState extends State<SpielMetaView> {
       MetaArt.anteil => '${m.anteil == null ? '' : '${prozent(m.anteil!)} der vorn platzierten Decks'}\n'
           '${[?_gruppenNamen[m.gruppe], t.zeitName].join(' · ')}',
       MetaArt.commander => '${m.quote == null ? 'keine Siegquote' : '${prozent(m.quote!)} Siegquote'} '
-          'aus ${_tausend(m.partien)} Partien\n'
-          '${[if (m.spieler != null) '${_tausend(m.spieler!)} Spieler mit diesem Commander', if (m.elo != null) 'Elo ${m.elo}'].join(' · ')}'
+          'aus ${tausender(m.partien)} Partien\n'
+          '${[if (m.spieler != null) '${tausender(m.spieler!)} Spieler mit diesem Commander', if (m.elo != null) 'Elo ${m.elo}'].join(' · ')}'
           '${t.mittel == null ? '' : '\nDurchschnitt aller Commander: ${prozent(t.mittel!)}'}',
       MetaArt.quote => '${m.quote == null ? 'keine Partien' : '${prozent(m.quote!)} Siegquote'} '
           '(${m.siege} Siege, ${m.niederlagen} Niederlagen)\n'
@@ -568,7 +567,7 @@ class _SpielMetaViewState extends State<SpielMetaView> {
                 FilterKnopf(Icons.date_range, t.zeitName,
                     aktiv: t.zeitId != zeiten.first.zeitId, onTap: () => _zeitWaehlen(t, zeiten), tooltip: 'Zeitraum wählen'),
               if (t.art == MetaArt.commander)
-                FilterKnopf(Icons.groups_outlined, 'ab ${_tausend(_filter.minPartien)} Partien',
+                FilterKnopf(Icons.groups_outlined, 'ab ${tausender(_filter.minPartien)} Partien',
                     aktiv: _filter.minPartien != SpielMetaFilter.standardPartien,
                     onTap: _partienWaehlen,
                     tooltip: 'Wie oft ein Commander gespielt sein muss'),
@@ -613,8 +612,8 @@ class _SpielMetaViewState extends State<SpielMetaView> {
   String _info(MetaTabelle t) => [
         if (t.zahl > 0)
           t.art == MetaArt.commander
-              ? '${_tausend(t.zahl)} Partien'
-              : '${_tausend(t.zahl)} Decks${t.turniere > 0 ? ' aus ${t.turniere} Turnieren' : ''}',
+              ? '${tausender(t.zahl)} Partien'
+              : '${tausender(t.zahl)} Decks${t.turniere > 0 ? ' aus ${t.turniere} Turnieren' : ''}',
         if (t.mittel != null) 'Durchschnitt ${prozent(t.mittel!)}',
         if (t.von.isNotEmpty && t.bis.isNotEmpty)
           '${tagAnzeige(t.von)} bis ${tagAnzeige(t.bis)}'
@@ -715,7 +714,7 @@ class _SpielMetaViewState extends State<SpielMetaView> {
         for (final z in zeiten)
           WahlZeile(
             titel: z.zeitName,
-            unten: z.zahl > 0 ? '${_tausend(z.zahl)} Decks' : null,
+            unten: z.zahl > 0 ? '${tausender(z.zahl)} Decks' : null,
             gewaehlt: z.zeitId == t.zeitId,
             onTap: () => Navigator.pop(ctx, z.zeitId),
           ),
@@ -731,7 +730,7 @@ class _SpielMetaViewState extends State<SpielMetaView> {
       (ctx) => [
         for (final n in SpielMetaFilter.partienStufen)
           WahlZeile(
-            titel: 'ab ${_tausend(n)} Partien',
+            titel: 'ab ${tausender(n)} Partien',
             unten: switch (n) {
               100 => 'Auch Exoten – die Siegquote schwankt dort stark',
               500 => 'Vorgabe',

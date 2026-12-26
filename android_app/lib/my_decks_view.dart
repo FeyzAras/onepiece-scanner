@@ -463,6 +463,7 @@ class DeckEditorSeite extends StatelessWidget {
               width: double.infinity,
               child: OutlinedButton.icon(
                 onPressed: () => umgebung.aufWunschliste(a.fehlend),
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
                 icon: const Icon(Icons.star_border, size: 18),
                 label: Text('$fehlt fehlende Karten auf die Wunschliste'),
               ),

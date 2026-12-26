@@ -522,6 +522,7 @@ class SpielDeckEditor extends StatelessWidget {
               width: double.infinity,
               child: OutlinedButton.icon(
                 onPressed: () => u.aufWunschliste(b.fehlend),
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
                 icon: const Icon(Icons.star_border, size: 18),
                 label: Text('$fehlend fehlende Karten auf die Wunschliste'),
               ),

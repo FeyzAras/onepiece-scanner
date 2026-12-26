@@ -114,6 +114,9 @@ class Chip2 extends StatelessWidget {
   }
 }
 
+/// 103854 -> "103.854".
+String tausender(int n) => n.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]}.');
+
 /// Euro im deutschen Format: "0,17 €", "1.234,56 €".
 ///
 /// Frueher "1234.56 €" mit Dezimalpunkt - in einer deutschen App falsch, und ab vierstelligen

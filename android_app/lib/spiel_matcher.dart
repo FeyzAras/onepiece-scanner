@@ -288,7 +288,7 @@ class SpielMatcher implements CardMatcher {
 
   // ------------------------------------------------------------------------ Pokémon
 
-  static final _bruchRe = RegExp(r'\b([A-Z]{0,4})\s?([\dOIl]{1,3}[a-z]?)\s?/\s?([A-Z]{0,4})\s?([\dOIl]{1,3})\b');
+  static final _bruchRe = RegExp(r'\b([A-Z]{0,4})(\s?)([\dOIl]{1,3}[a-z]?)\s?/\s?([A-Z]{0,4})\s?([\dOIl]{1,3})\b');
   static final _promoRe = RegExp(r'\b(SWSH|SM|XY|BW|HGSS|DP)\s?(\d{1,3}[a-z]?)\b');
 
   static String _ziffern(String s) => s.replaceAll('O', '0').replaceAll('I', '1').replaceAll('l', '1');
@@ -302,15 +302,14 @@ class SpielMatcher implements CardMatcher {
     }
 
     for (final m in _bruchRe.allMatches(g.roh)) {
-      final kopf = m.group(1)!, gesamt = int.tryParse(_ziffern(m.group(4)!)) ?? 0;
-      final nr = '$kopf${_ziffern(m.group(2)!)}';
+      final kopf = m.group(1)!, zahl = _ziffern(m.group(3)!), gesamt = int.tryParse(_ziffern(m.group(5)!)) ?? 0;
+      // Buchstaben mit Abstand davor gehoeren meist zu etwas anderem: "DE 063/198", "120 KP"
+      // am Ende der Zeile darueber
+      final ohneKopf = m.group(4)!.isEmpty && (kopf.isEmpty || m.group(2)!.isNotEmpty);
       for (final s in katalog.sets) {
-        if (kopf.isEmpty && m.group(3)!.isEmpty) {
-          if (gesamt > 0 && s.gesamt == gesamt) gib(s.aufgedruckt(nr), 3);
-        } else if (kopf.isNotEmpty) {
-          // "TG07/TG30": Die Karten stecken im Hauptset oder in einem eigenen
-          gib(s.aufgedruckt(nr), 3);
-        }
+        if (ohneKopf && gesamt > 0 && s.gesamt == gesamt) gib(s.aufgedruckt(zahl), 3);
+        // "TG07/TG30": Die Karten stecken im Hauptset oder in einem eigenen
+        if (kopf.isNotEmpty) gib(s.aufgedruckt('$kopf$zahl'), 3);
       }
     }
     for (final m in _promoRe.allMatches(g.roh)) {

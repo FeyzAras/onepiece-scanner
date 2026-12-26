@@ -162,7 +162,7 @@ class _OverviewViewState extends State<OverviewView> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Gezählt werden Grundkarten; ${widget.spiel.extraWort} stehen jeweils daneben.',
+            'Gezählt werden Grundkarten. ${widget.spiel.extraWort} stehen jeweils daneben.',
             style: const TextStyle(fontSize: 11, color: kDim),
           ),
           const SizedBox(height: 10),
