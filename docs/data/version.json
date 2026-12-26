@@ -1,19 +1,25 @@
 {
-    "version":  "0.16.1",
-    "versionCode":  3601,
-    "released":  "2026-12-20",
+    "version":  "0.17.0",
+    "versionCode":  3700,
+    "released":  "2026-12-26",
     "minSdk":  24,
     "abi":  "arm64-v8a",
     "apk":  {
-                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.16.1/onepiece-scanner-arm64.apk",
-                "bytes":  40837844,
-                "sha256":  "5420e21b19e19a2d2bcac5c863a583452e14fa5112d304e58b23f7203820c875"
+                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.17.0/onepiece-scanner-arm64.apk",
+                "bytes":  41084268,
+                "sha256":  "200f537a9a5d81d629b428044738ccb55117700e4ecfdeee09014d71e79ddd5e"
             },
     "notes":  [
-                  "Angebote aus Deutschland ohne Anmeldung: Der Knopf öffnet jetzt direkt die Produktseite deiner Version, zum Beispiel …/Singles/The-Dominance-of-God/Loki-OP17-119-V2?sellerCountry=7. In 0.16.0 verlangte Cardmarket dort eine Anmeldung",
-                  "Ist die Seite einer Version nicht sicher bekannt, heißt der Knopf „Alle Versionen auf Cardmarket“ und öffnet die Übersicht aller Versionen der Karte – die App rät keine Adresse",
-                  "Der Pfeil neben jeder Version folgt derselben Regel",
-                  "Welche Seiten sicher bekannt sind, lernt die App täglich dazu, ohne Update"
+                  "Gelöschte Karten: Alles, was du aus der Sammlung entfernst, steht jetzt in einem Verlauf und lässt sich zurückholen, samt Ordner",
+                  "Mehrere Karten auf einmal entfernen: Karte lange drücken oder „Auswählen\" antippen, markieren, entfernen",
+                  "Plus für gleiche Karten: direkt nach dem Scannen oder in den Kartendetails, ohne noch einmal zu scannen",
+                  "Meta mit wählbarer Quelle: Rangliste nach Siegquote (Limitless) oder nach Platzierungen (OnePieceTopDecks), mit Stufen S bis D",
+                  "EGMAN, OPlayTCG und TCG Matchmaking öffnen sich aus der Quellenwahl im Browser",
+                  "Die besten Decks stehen oben, auch wenn dir Karten fehlen. Auf Wunsch zuerst, was du mit deinen Karten bauen kannst",
+                  "Filter nach Set, Leader, Farbe und Besitz, dazu die Turniere des aktuellen Sets",
+                  "Neue Karten aus ST-37 und ST-38 werden erkannt",
+                  "Decks aus OP18 und EB05 standen ohne Set in der Liste",
+                  "Hinweise mit „Rückgängig\" blieben stehen, bis man sie wegwischte"
               ],
     "mandatory":  false
 }
