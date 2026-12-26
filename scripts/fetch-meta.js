@@ -158,7 +158,7 @@ async function main() {
   console.log(`\n${OUT} (${Math.round(fs.statSync(OUT).size / 1024)} KB), Archiv ${Math.round(fs.statSync(ARCHIV).size / 1024)} KB`);
 }
 
-module.exports = { leseLimit, auswahl };
+module.exports = { leseLimit, auswahl, hole };
 
 if (require.main === module) {
   main().catch((e) => {

@@ -14,7 +14,8 @@
     "data:history": "node scripts/build-price-history.js",
     "data:all": "npm run data:catalog && npm run data:prices && npm run data:hashes && npm run data:decks && npm run data:meta && npm run data:sync",
     "test": "node scripts/verify-match.mjs",
-    "test:data": "node --test \"scripts/*.test.js\"",
+    "data:spiele": "node --max-old-space-size=6000 scripts/spiele/lauf.js --ziel data/spiele",
+    "test:data": "node --test \"scripts/*.test.js\" \"scripts/spiele/*.test.js\"",
     "dev": "node scripts/dev-server.js"
   },
   "dependencies": {

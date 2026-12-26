@@ -1,0 +1,74 @@
+name: Daten der weiteren Spiele
+
+# Baut taeglich Karten, Preise, Preisverlauf und Ranglisten fuer Magic, Pokemon, Lorcana und
+# Dragon Ball Fusion World (scripts/spiele/lauf.js) und legt sie in den Branch "daten".
+#
+# Warum ein eigener Branch: Die Dateien sind gepackt und aendern sich taeglich komplett. Im
+# Hauptzweig wuechse das Repository um einige Megabyte am Tag. "daten" besteht deshalb immer nur
+# aus einem einzigen Commit und wird jedes Mal ersetzt - der Preisverlauf steckt in den Dateien.
+#
+# Faellt eine Quelle aus, bleibt ihr letzter Stand stehen; veroeffentlicht wird trotzdem, und
+# der Lauf endet rot, damit es auffaellt.
+
+on:
+  schedule:
+    - cron: "17 5 * * *" # taeglich 05:17 UTC, nach Cardmarkets eigener Aktualisierung
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daten
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Letzten Stand holen
+        env:
+          URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: |
+          mkdir -p ../vorher
+          if git ls-remote --exit-code --heads "$URL" daten > /dev/null; then
+            git clone --quiet --depth 1 --branch daten "$URL" ../vorher
+            rm -rf ../vorher/.git
+          else
+            echo "Noch kein Branch daten - erster Lauf."
+          fi
+
+      - name: Daten bauen
+        id: bauen
+        run: |
+          code=0
+          node --max-old-space-size=6000 scripts/spiele/lauf.js --ziel ../ziel --vorher ../vorher || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          # 2 = einzelne Quelle ausgefallen, der Rest ist brauchbar
+          if [ "$code" != 0 ] && [ "$code" != 2 ]; then exit "$code"; fi
+
+      - name: Veroeffentlichen
+        env:
+          URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: |
+          cp scripts/spiele/DATEN.md ../ziel/README.md
+          cd ../ziel
+          git init --quiet --initial-branch daten
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit --quiet -m "Daten vom $(date -u +%Y-%m-%d)"
+          git push --quiet --force "$URL" daten
+
+      - name: Ausfall melden
+        if: steps.bauen.outputs.code == '2'
+        run: |
+          echo "::error::Mindestens eine Quelle ist ausgefallen, siehe Schritt 'Daten bauen'."
+          exit 1

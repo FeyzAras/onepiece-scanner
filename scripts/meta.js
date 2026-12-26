@@ -88,13 +88,15 @@ function teileSets(decks, { alt, neu }) {
  * verschiedenen Leadern: Das Spiegelduell steht immer 1:1 und zoege jede Quote zur Mitte,
  * am staerksten beim meistgespielten Deck. Namen von Spielern werden nicht gespeichert.
  */
-function verdichteTurnier(turnier, ergebnis, partien) {
+// [deckRe]: wie eine Deck-ID aussieht - bei One Piece die Nummer des Leaders, bei anderen
+// Spielen (scripts/spiele/meta-limitless.js) der Decktyp.
+function verdichteTurnier(turnier, ergebnis, partien, deckRe = LEADER_RE) {
   const leaderVon = new Map();
   const leader = {};
   let ohneLeader = 0;
   for (const s of ergebnis) {
     const id = s.deck?.id;
-    if (!LEADER_RE.test(id ?? "")) {
+    if (!deckRe.test(id ?? "")) {
       ohneLeader++;
       continue;
     }
@@ -296,6 +298,7 @@ function ranglisteNachPlatzierung(decks) {
 }
 
 module.exports = {
+  stufeFuer,
   LEADER_RE,
   GLAETTUNG,
   MIN_PARTIEN,

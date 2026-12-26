@@ -100,14 +100,15 @@ function gemeinsamerAnfang(namen, anteil) {
 }
 
 /// Kennzahlen je Ausgabe aus der Einzelkarten-Liste: Anzahl, erstes Datum, Set-Mischung.
-function ausgabenKennzahlen(singles) {
+/// [nummerRe]: Muster der Kartennummer im Produktnamen - andere Spiele haben ein anderes.
+function ausgabenKennzahlen(singles, nummerRe = NUMMER_RE) {
   const k = new Map();
   for (const p of singles) {
     if (!k.has(p.idExpansion)) k.set(p.idExpansion, { anzahl: 0, mitNummer: 0, erst: p.dateAdded || "", sets: new Map() });
     const e = k.get(p.idExpansion);
     e.anzahl++;
     if (p.dateAdded && p.dateAdded < e.erst) e.erst = p.dateAdded;
-    const m = NUMMER_RE.exec(p.name || "");
+    const m = nummerRe.exec(p.name || "");
     if (m) {
       e.mitNummer++;
       e.sets.set(m[1], (e.sets.get(m[1]) || 0) + 1);
@@ -127,8 +128,8 @@ function ausgabenKennzahlen(singles) {
 /// Gemischt heisst: kein Set stellt die Haelfte der Karten, oder es sind Promos (P-...).
 /// Dort sagt der Name eines einzelnen versiegelten Produkts wenig - die Ausgabe 5511 etwa
 /// fuehrt 181 Promokarten und genau ein versiegeltes Produkt, ein "Theme Pack".
-function ausgabenBenennen(singles, nonsingles) {
-  const kennzahlen = ausgabenKennzahlen(singles);
+function ausgabenBenennen(singles, nonsingles, nummerRe = NUMMER_RE) {
+  const kennzahlen = ausgabenKennzahlen(singles, nummerRe);
   const namen = new Map();
   for (const p of nonsingles) {
     if (!namen.has(p.idExpansion)) namen.set(p.idExpansion, []);
@@ -221,8 +222,8 @@ function ausgabenBenennen(singles, nonsingles) {
 ///    auf 89 % und fiel heraus. Starterdecks enthalten oft nur gut die Haelfte eigene Karten.
 /// Unter mehreren Kandidaten gewinnt die groesste - so schlaegt der Booster mit 150 Karten
 /// das am selben Tag angelegte Turnier-Pack mit 75.
-function hauptAusgaben(singles, ausgaben) {
-  const k = ausgabenKennzahlen(singles);
+function hauptAusgaben(singles, ausgaben, nummerRe = NUMMER_RE) {
+  const k = ausgabenKennzahlen(singles, nummerRe);
   const haupt = new Map();
   for (const [id, e] of k) {
     if (!e.topSet || e.topAnteil < 0.5) continue;
