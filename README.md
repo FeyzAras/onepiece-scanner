@@ -11,7 +11,7 @@ Gathering**, **Pokémon**, **Disney Lorcana** und **Dragon Ball Super Fusion Wor
 ### ⬇️ [**onepiece-scanner-arm64.apk herunterladen**](https://github.com/FeyzAras/onepiece-scanner/releases/latest/download/onepiece-scanner-arm64.apk)
 
 Diesen Link am **Handy** antippen — er zeigt immer auf die neueste Fassung, ohne Umweg über
-die Release-Seite. (Die Datei heißt aus alter Gewohnheit nach One Piece; sie enthält alle Spiele.) Eine Datei für aktuelle Android-Geräte (arm64, auch Samsung S24), rund 37 MB.
+die Release-Seite. (Die Datei heißt aus alter Gewohnheit nach One Piece; sie enthält alle Spiele.) Eine Datei für aktuelle Android-Geräte (arm64, auch Samsung S24), rund 40 MB.
 
 Beim allerersten Mal fragt Android nach der Erlaubnis, Apps aus dieser Quelle zu installieren
 → erlauben, zurück, installieren. Play Protect meldet „unbekannter Entwickler"

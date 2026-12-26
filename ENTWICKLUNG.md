@@ -1138,6 +1138,11 @@ umgangen: Das Skript läuft in der GitHub Action. Lokal neue Decks holen heißt
 Gerätename. Node legte die Datei an, Git konnte sie weder aufnehmen noch auschecken. Die Verläufe der
 neuen Spiele heißen deshalb `set-CON.json`.
 
+**Zwei `flutter test` gleichzeitig hängen manchmal.** Beide legen das übersetzte Programm unter
+`build/test_cache` ab. Wer zu spät kommt, bekommt `PathExistsException` und wartet danach ewig. Beim
+Aufteilen mit `--total-shards` den zweiten Teil erst starten, wenn der erste Tests ausführt (rund
+20 Sekunden später).
+
 **Die Ersatzschrift in Widget-Tests ist etwa doppelt so breit wie Roboto.** „Läuft bei 360 dp über"
 sagt damit nichts aus. `test/hilfe/schrift.dart` lädt Roboto aus dem Flutter-SDK; die Tests der neuen
 Spiele laufen damit bei 130 % Schriftgröße.
