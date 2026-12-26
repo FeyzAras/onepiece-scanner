@@ -1,4 +1,4 @@
-# Anleitung — One Piece Scanner
+# Anleitung — TCG Scanner
 
 ## 1. App installieren (Android)
 
@@ -47,14 +47,29 @@ installierte Version.
 Wer ein Update nicht will, tippt **„Diese Version überspringen"** — dann fragt die App erst bei der
 nächsten Version wieder.
 
-**Es gibt keine Internetpflicht:** Erkennung und Kartendaten liegen komplett in der App. Internet
-wird nur benutzt, um die Kartenbilder in der Liste nachzuladen.
+**Es gibt keine Internetpflicht:** Die Erkennung läuft auf dem Handy. Die Karten von One Piece liegen in
+der App, die der anderen Spiele lädt sie beim ersten Öffnen einmal herunter. Danach braucht es
+Internet nur noch für Kartenbilder, neue Preise und Ranglisten.
+
+### Das Spiel wählen (ab Version 0.18.0)
+
+Beim Start fragt die App, welches Spiel du öffnen willst: **One Piece**, **Magic**, **Pokémon**,
+**Lorcana** oder **Dragon Ball** (Fusion World). Darunter steht, wie viele Karten du davon hast. Die App
+heißt auf dem Handy seitdem **TCG Scanner**.
+
+- Jedes Spiel hat seine **eigene Sammlung** mit eigenen Ordnern, Wunschliste, Decks und Preisalarm.
+  **Deine One-Piece-Sammlung ist unverändert da.**
+- **Beim ersten Öffnen** lädt die App die Karten des Spiels: Magic 4,7 MB, die anderen unter 0,5 MB.
+- **Zurück zur Auswahl:** die oberste Zeile mit dem Namen des Spiels antippen (**Spiel wechseln**).
+
+Innerhalb eines Spiels ist alles wie gewohnt: Scannen, Sammlung, Karten, Übersicht, Decks. Was bei den
+neuen Spielen anders ist, steht unter [Magic, Pokémon, Lorcana und Dragon Ball](#4-magic-pokémon-lorcana-und-dragon-ball-ab-version-0180).
 
 ---
 
 ## 2. Scannen
 
-So läuft es ab:
+So läuft es ab (am Beispiel One Piece):
 
 1. App öffnen — die Kamera startet und **scannt sofort von allein**. Kein Knopfdruck nötig.
 2. Karte so halten, dass sie **im goldenen Rahmen** liegt. **Wichtig: Die Kartennummer unten
@@ -459,7 +474,78 @@ Deine Decks stecken in der **Sicherung** mit drin und kommen beim Wiederherstell
 
 ---
 
-## 4. Zu den Preisen
+## 4. Magic, Pokémon, Lorcana und Dragon Ball (ab Version 0.18.0)
+
+### Was beim Scannen scharf sein muss
+
+| Spiel | Worauf es ankommt |
+| --- | --- |
+| **Magic** | der **Name oben** und die **kleine Zeile unten links** (etwa `R 0266 · NEO • EN`). Der Name sagt, welche Karte es ist, die Zeile, welche Ausgabe |
+| **Pokémon** | die **Nummer unten** (`080/198`), dazu der Name oben |
+| **Lorcana** | die Zeile **unten links** (`102/204 • EN • 7`) |
+| **Dragon Ball** | die Kartennummer **unten rechts** (`FB01-001`) |
+
+Die Stellen sind im Rahmen markiert. Deutsche Karten erkennt die App auch.
+
+**Falsche Ausgabe?** Dieselbe Magic-Karte gibt es oft in Dutzenden Ausgaben. Ist die kleine Zeile nicht
+lesbar, nimmt die App eine wahrscheinliche und sagt das dazu. Unten in der Leiste **zuletzt gescannt**
+auf **Andere Ausgabe wählen** tippen und die richtige antippen — oder später in den Kartendetails.
+
+**Foil und Reverse Holo** kann die Kamera nicht erkennen. Bevor du solche Karten scannst, oben den
+Schalter **Foil** (bei Pokémon **Reverse Holo**) einschalten — und danach wieder aus. Beide Fassungen
+haben ihren eigenen Preis.
+
+### Ranglisten
+
+Im Reiter **Decks** unter **Meta**. Oben steht die Quelle, darunter wählst du das Format:
+
+| Spiel | Formate | Was der Rang bedeutet |
+| --- | --- | --- |
+| **Magic: Commander** | private Runden, 1,3 Mio. Partien | **Siegquote** jedes Commanders. Der Durchschnitt liegt bei rund 33 %, nicht bei 50 %, weil drei oder vier Spieler am Tisch sitzen |
+| **Magic: cEDH, Standard, Pioneer, Modern, Legacy, Vintage, Pauper, Premodern, Duel Commander** | Turniere | **Anteil** an den vorn platzierten Decks. Eine Siegquote gibt es dort nicht. Zeitraum wählbar: 2 Monate, 2 Wochen, große Turniere |
+| **Pokémon: Standard, Expanded** | Online-Turniere | **Siegquote**, mit der Bilanz gegen die häufigsten Gegner |
+| **Lorcana** | Online-Turniere bis **November 2025** | Siegquote. Neuere freie Daten gibt es nicht; aktuelle Tierlists öffnen sich über **Quelle** im Browser |
+| **Dragon Ball** | – | Keine Seite gibt ihre Rangliste an Apps weiter. Fünf Seiten stehen als Links bereit |
+
+Sortieren und Filtern geht wie bei One Piece: Voreingestellt stehen die besten oben, auf Wunsch zuerst,
+was du schon hast. Bei Commander blendet **ab 500 Partien** selten gespielte aus — der Knopf ändert die
+Grenze. Einen Decktyp antippen zeigt seine Decklisten mit dem Abgleich zu deiner Sammlung.
+
+### Precons (Magic)
+
+Unter **Decks → Precons** stehen 752 fertige Decks, zuerst die **Commander-Decks**. Über den zweiten Knopf
+kommst du zu den anderen Arten. Zu jedem Deck siehst du:
+
+- den **Commander**, das Set und das Erscheinungsjahr
+- was die Karten heute **einzeln wert** sind
+- **wie viele davon du schon hast**
+- wie gut sein **Commander** abschneidet. Das gilt für alle Decks mit ihm, nicht für das Precon selbst;
+  eine freie Precon-Rangliste gibt es nicht (die von Playgroup.gg ist verlinkt)
+
+Antippen zeigt die ganze Liste. **Als eigenes Deck übernehmen** legt eine Kopie zum Umbauen an.
+
+### Eigene Decks
+
+Wie bei One Piece, mit den Regeln des Spiels. Das Format stellst du im Deck oben rechts um.
+
+| Spiel | Die App prüft |
+| --- | --- |
+| **Magic** | Commander: 100 Karten, jede einmal, Farbidentität, Bannliste. Andere Formate: ab 60 Karten, höchstens 4 gleiche, Bannliste. Das Sideboard verwaltet die App nicht |
+| **Pokémon** | genau 60 Karten, höchstens 4 gleichen Namens, mindestens ein Basis-Pokémon, im Format erlaubt |
+| **Lorcana** | ab 60 Karten, höchstens 4 gleiche, höchstens zwei Tinten |
+| **Dragon Ball** | 1 Leader und 50 Karten, höchstens 4 je Nummer, Farben des Leaders. Keine Sperrliste |
+
+**Jede Ausgabe zählt:** Braucht ein Deck einen Sol Ring, genügt der aus jedem Set.
+
+### Listen einlesen
+
+Neben Nummern gehen auch Namen: `4 Lightning Bolt`, `1 Sol Ring (CMM) 396`, `4 Charizard ex OBF 125`,
+`4 Elsa - Snow Queen`. Fehlt die Ausgabe, nimmt die App die neueste und sagt es in der Vorschau. Eine
+Sicherung lässt sich nur in das Spiel einlesen, aus dem sie stammt.
+
+---
+
+## 5. Zu den Preisen
 
 Die Preise sind **echte Cardmarket-Preise**. Angezeigt wird Cardmarkets **Trendpreis**, der Stand
 steht unter dem Betrag. Fehlt der Trend, nimmt die App einen Durchschnittspreis — genauso macht es
@@ -612,10 +698,10 @@ mit nach unten: Erholt sie sich danach um den Betrag, kommt eine Meldung.
 
 ---
 
-## 5. Wenn etwas nicht klappt
+## 6. Wenn etwas nicht klappt
 
-**Eingebaute Diagnose:** Halte den **Kopfbereich oben** (dort, wo „One Piece Scanner" steht) kurz
-gedrückt. Dann erscheint eine Anzeige mit: wie viele Kamerabilder ankommen, wie viele davon
+**Eingebaute Diagnose:** Halte im Reiter **Scannen** den **Kopfbereich oben** (dort, wo der Ordner
+steht) kurz gedrückt. Dann erscheint eine Anzeige mit: wie viele Kamerabilder ankommen, wie viele davon
 ausgewertet wurden, welches Bildformat die Kamera liefert, welchen Text die Erkennung zuletzt
 gelesen hat und ob ein Fehler auftrat. Nochmal lange drücken blendet sie wieder aus.
 
@@ -624,10 +710,12 @@ nicht geht.
 
 | Problem | Was tun |
 | --- | --- |
-| Kamera bleibt schwarz | Berechtigung prüfen: Einstellungen → Apps → One Piece Scanner → Berechtigungen → Kamera |
+| Kamera bleibt schwarz | Berechtigung prüfen: Einstellungen → Apps → TCG Scanner → Berechtigungen → Kamera |
 | Es wird gar nichts erkannt | Diagnose einblenden (siehe oben). Steht bei „Bilder von der Kamera" eine Zahl, die steigt, kommt das Bild an. Steht bei „Gelesener Text" nichts, liegt es an Licht/Abstand/Drehung — Screenshot schicken |
 | Falsche Variante erkannt | Prüfe das Etikett: steht „über Name" dran, war die Kartennummer nicht lesbar. Karte leicht kippen, damit die Nummer unten besser ins Bild kommt |
 | Kartenbilder bleiben leer | Internetverbindung — die Bilder werden von der offiziellen Bandai-Seite nachgeladen |
+| Beim Öffnen eines Spiels steht „Das hat nicht geklappt" | Beim ersten Öffnen braucht es Internet. Verbindung prüfen, dann **Erneut versuchen**. Danach geht es auch ohne |
+| Magic: richtige Karte, falsche Ausgabe | Die kleine Zeile unten links war nicht lesbar. **Andere Ausgabe wählen** in der Leiste unten oder in den Kartendetails |
 | App ruckelt / Akku heiß | Über den runden Knopf pausieren, wenn du gerade nicht scannst |
 | Kein Preisalarm kommt | **Probemitteilung senden** (Preisänderungen → Preisalarm). Kommt keine, sind Mitteilungen blockiert — der Knopf **Erlauben** führt in die Einstellungen. Kommt sie, aber nie ein echter Alarm: Hat sich wirklich eine Karte um den Betrag bewegt? Die Liste der Preisänderungen zeigt es |
 | „Angebote aus Deutschland" verlangt eine Anmeldung bei Cardmarket | So war es in Version 0.16.0. Die App auf 0.16.1 oder neuer aktualisieren ([Aktualisieren](#aktualisieren--ab-version-090-aus-der-app-heraus)) — dann öffnet der Knopf die Produktseite direkt |
@@ -639,7 +727,7 @@ nicht geht.
 
 ---
 
-## 6. Web-Variante
+## 7. Web-Variante
 
 Es gibt dieselbe Funktion zusätzlich als Web-App unter
 https://feyzaras.github.io/onepiece-scanner/ (im Browser öffnen, über das Menü

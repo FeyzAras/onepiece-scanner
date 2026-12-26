@@ -1,7 +1,8 @@
-# One Piece TCG Scanner
+# TCG Scanner
 
-Kamera auf eine One-Piece-Karte halten — sie wird **automatisch erkannt** und landet mit echtem
-Cardmarket-Preis in deiner Sammlung. Kein Knopfdruck pro Karte.
+Kamera auf eine Sammelkarte halten — sie wird **automatisch erkannt** und landet mit echtem
+Cardmarket-Preis in deiner Sammlung. Kein Knopfdruck pro Karte. Für **One Piece**, **Magic: The
+Gathering**, **Pokémon**, **Disney Lorcana** und **Dragon Ball Super Fusion World**.
 
 ---
 
@@ -10,7 +11,7 @@ Cardmarket-Preis in deiner Sammlung. Kein Knopfdruck pro Karte.
 ### ⬇️ [**onepiece-scanner-arm64.apk herunterladen**](https://github.com/FeyzAras/onepiece-scanner/releases/latest/download/onepiece-scanner-arm64.apk)
 
 Diesen Link am **Handy** antippen — er zeigt immer auf die neueste Fassung, ohne Umweg über
-die Release-Seite. Eine Datei für aktuelle Android-Geräte (arm64, auch Samsung S24), rund 37 MB.
+die Release-Seite. (Die Datei heißt aus alter Gewohnheit nach One Piece; sie enthält alle Spiele.) Eine Datei für aktuelle Android-Geräte (arm64, auch Samsung S24), rund 37 MB.
 
 Beim allerersten Mal fragt Android nach der Erlaubnis, Apps aus dieser Quelle zu installieren
 → erlauben, zurück, installieren. Play Protect meldet „unbekannter Entwickler"
@@ -28,11 +29,35 @@ Für Entwickler: [ENTWICKLUNG.md](ENTWICKLUNG.md)
 
 Es gibt die App auch als **Web-Version** zum Ausprobieren ohne Installation:
 **[feyzaras.github.io/onepiece-scanner](https://feyzaras.github.io/onepiece-scanner/)** —
-funktioniert in jedem Browser, hat aber eine langsamere Texterkennung und nicht alle Funktionen.
+funktioniert in jedem Browser, hat aber eine langsamere Texterkennung, nicht alle Funktionen und kennt
+nur One Piece.
+
+---
+
+## Fünf Spiele, eine App
+
+Beim Start wählst du das Spiel. Jedes hat seine **eigene Sammlung**, eigene Ordner, Wunschliste, Decks
+und eigenen Preisalarm.
+
+| | One Piece | Magic | Pokémon | Lorcana | Dragon Ball |
+| --- | --- | --- | --- | --- | --- |
+| Karten im Katalog (Drucke) | 5.247 | 103.854 | 21.439 | 3.556 | 4.615 |
+| Scannen, Sammlung, Preise, Preisverlauf, Alarm | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Eigene Decks mit Regelprüfung | ✓ | 9 Formate, mit Bannliste | Standard, Expanded | Core, Infinity | ✓ |
+| Ranglisten in der App | Siegquote, Platzierungen | Commander, cEDH und 8 weitere Formate | Standard, Expanded | nur ältere Turniere | – (Links) |
+| Foil / Reverse Holo mit eigenem Preis | – | ✓ | ✓ | ✓ | – |
+
+**Magic** hat dazu alle **Precon-Decks** (752, davon 186 Commander-Decks) mit Inhalt, heutigem Wert und
+dem, was du davon schon besitzt. Die **Commander-Rangliste** beruht auf 1,3 Millionen Partien.
+
+Die Karten der vier neuen Spiele lädt die App beim ersten Öffnen (Magic 4,7 MB, die anderen unter
+0,5 MB). Danach funktionieren Scannen und Suchen auch ohne Netz.
 
 ---
 
 ## Was die App kann
+
+Am Beispiel One Piece — die anderen Spiele funktionieren genauso, soweit nichts anderes dabeisteht.
 
 **Scannen ohne Knopfdruck** — Kamera läuft, solange der Scan-Reiter offen ist; Karte in den
 Rahmen halten genügt.
@@ -128,15 +153,17 @@ Katalog und entsprechend gekennzeichnet.
 | --- | --- |
 | `android_app/` | Die Android-App (Flutter). Hauptvariante. |
 | `docs/` | Die Web-Version (PWA), wird von GitHub Pages ausgeliefert |
-| `scripts/` | Datenpflege: Kartenkatalog, Preise, Bild-Fingerabdrücke, Decklisten |
+| `scripts/` | Datenpflege: Kartenkatalog, Preise, Bild-Fingerabdrücke, Decklisten; `scripts/spiele/` für Magic, Pokémon, Lorcana und Fusion World |
 | `data/` | Zwischenstände der Datenpipeline (nicht versioniert) |
-| `.github/workflows/` | Tägliche Aktualisierung von Preisen und Decklisten |
+| `.github/workflows/` | Tägliche Aktualisierung von Preisen, Decklisten und den Daten der weiteren Spiele |
+| Branch `daten` | Karten, Preise und Ranglisten der vier weiteren Spiele, wird täglich ersetzt |
 
 ### Technik
 
 Flutter + `camera` (Live-Bildstrom) + **Google ML Kit Text Recognition** — Texterkennung läuft
-direkt auf dem Gerät, ohne Cloud und ohne Internetverbindung. Kartenkatalog und Preise liegen als
-Asset in der App; nachgeladen werden nur die Kartenbilder (und die werden zwischengespeichert).
+direkt auf dem Gerät, ohne Cloud und ohne Internetverbindung. Kartenkatalog und Preise von
+One Piece liegen als Asset in der App, die der anderen Spiele lädt sie beim ersten Öffnen und hebt sie
+auf dem Gerät auf. Kartenbilder werden nachgeladen und zwischengespeichert.
 
 ---
 
@@ -145,9 +172,9 @@ Asset in der App; nachgeladen werden nur die Kartenbilder (und die werden zwisch
 ```bash
 cd android_app
 flutter pub get
-flutter test                        # 431 Tests, laufen ohne Gerät
-(cd android && ./gradlew :app:testDebugUnitTest)  # 15 Kotlin-Tests des Preisalarms
-npm run test:data                   # 55 Tests der Datenaufbereitung (aus dem Hauptordner)
+flutter test                        # 502 Tests, laufen ohne Gerät
+(cd android && ./gradlew :app:testDebugUnitTest)  # 20 Kotlin-Tests des Preisalarms
+npm run test:data                   # 85 Tests der Datenaufbereitung (aus dem Hauptordner)
 flutter build apk --release --split-per-abi
 # Ergebnis: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```
@@ -159,7 +186,8 @@ den Play Store bräuchte es einen eigenen Signaturschlüssel.
 
 ```bash
 npm install
-npm run data:all     # Katalog, Preise, Bild-Fingerabdrücke, Decks, verteilen
+npm run data:all     # One Piece: Katalog, Preise, Bild-Fingerabdrücke, Decks, verteilen
+npm run data:spiele  # Magic, Pokémon, Lorcana, Fusion World
 npm test             # Erkennungslogik und Preise prüfen
 ```
 
@@ -171,6 +199,8 @@ verwerfen.
 
 ## Datenquellen
 
+**One Piece**
+
 | Was | Quelle |
 | --- | --- |
 | Kartenkatalog | [`one-piece-card-game-json`](https://www.npmjs.com/package/one-piece-card-game-json) (npm) |
@@ -179,12 +209,37 @@ verwerfen.
 | Turnierdecks | [onepiecetopdecks.com](https://onepiecetopdecks.com) — automatisierte Zugriffe laut `robots.txt` erlaubt. Die Seitenliste kommt aus der Sitemap, gelesen wird einmal täglich mit Pause zwischen den Seiten |
 | Siegquoten, Online-Turniere | [Limitless](https://play.limitlesstcg.com) — über die [öffentliche Schnittstelle](https://docs.limitlesstcg.com/developer.html), jedes Turnier wird nur einmal geholt |
 
-Dieses Projekt ist ein privates Hilfsmittel und steht in keiner Verbindung zu Bandai, Cardmarket,
-Limitless oder onepiecetopdecks.com. One Piece und alle Kartenbilder gehören ihren jeweiligen Rechteinhabern.
+**Die weiteren Spiele** — Preise stammen überall aus Cardmarkets täglichen Export-Dateien
+
+| Was | Quelle |
+| --- | --- |
+| Magic: Karten und Bilder | [Scryfall](https://scryfall.com) |
+| Magic: deutsche Namen, Precons | [MTGJSON](https://mtgjson.com) (MIT) |
+| Magic: Siegquoten der Commander | [Playgroup.gg](https://playgroup.gg) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), geglättet und in Stufen eingeteilt |
+| Magic: Turnieranteile und Decklisten | [MTGTop8](https://mtgtop8.com) |
+| Pokémon: Karten und Bilder | [TCGdex](https://tcgdex.dev) (MIT) |
+| Lorcana: Karten | [LorcanaJSON](https://lorcanajson.org) (MIT) |
+| Pokémon, Lorcana: Turniere | [Limitless](https://play.limitlesstcg.com) |
+| Fusion World: Karten und Bilder | [TCGCSV](https://tcgcsv.com) |
+
+Dieses Projekt ist ein privates Hilfsmittel und steht in keiner Verbindung zu den genannten Seiten oder
+den Herstellern der Spiele. Spiele, Namen und Kartenbilder gehören ihren jeweiligen Rechteinhabern.
 
 ---
 
 ## Bekannte Grenzen
+
+- **Foil und Reverse Holo erkennt die Kamera nicht.** Dafür gibt es im Scanner einen Schalter.
+- **Magic: Die Ausgabe steht nur winzig auf der Karte.** Ist die Zeile unten links nicht lesbar, stimmt
+  die Karte, die Ausgabe ist aber ein Vorschlag — ein Tipp auf „Andere Ausgabe wählen" berichtigt sie.
+- **Lorcana hat keine aktuellen freien Turnierdaten** (die neuesten sind vom November 2025), **Dragon
+  Ball gar keine freie Rangliste.** Dort führen Links zu den Tierlists im Browser.
+- **Dragon Ball heißt hier Fusion World.** Das ältere Spiel „Masters" fehlt.
+- **Precons haben keine eigene Rangliste.** Angezeigt wird, wie gut ihr Commander in allen Decks
+  abschneidet.
+- **Magic-Karten unter 50 Cent und Pokémon-Karten unter 20 Cent haben keine Preiskurve.**
+
+Die folgenden Punkte betreffen vor allem One Piece:
 
 - **Preise sind tagesaktuell, aber nicht in Echtzeit.** Eine GitHub Action holt sie einmal täglich,
   die App lädt sie beim Start. Innerhalb eines Tages ändern sie sich nicht — Cardmarkets

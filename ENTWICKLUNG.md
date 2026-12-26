@@ -13,13 +13,14 @@ in [README.md](README.md).
 # Android-App bauen
 cd android_app
 flutter pub get
-flutter test                                  # 431 Tests, laufen ohne Gerät
-(cd android && ./gradlew :app:testDebugUnitTest)  # 15 Kotlin-Tests: Rechnung des Preisalarms
+flutter test                                  # 502 Tests, laufen ohne Gerät (12 weitere mit SPIEL_DATEN)
+(cd android && ./gradlew :app:testDebugUnitTest)  # 20 Kotlin-Tests: Rechnung des Preisalarms
 flutter build apk --release --split-per-abi   # -> build/app/outputs/flutter-apk/
 
 # Daten aktualisieren
 npm install
-npm run data:all     # Katalog, Preise, Bild-Fingerabdrücke, Decks, verteilen
+npm run data:all     # One Piece: Katalog, Preise, Bild-Fingerabdrücke, Decks, verteilen
+npm run data:spiele  # Magic, Pokémon, Lorcana, Fusion World -> data/spiele
 npm test             # prüft Erkennungslogik und Preise
 ```
 
@@ -52,7 +53,25 @@ Nichts davon liegt in der Systemumgebung — ohne dieses Skript findet die Shell
 ```
 android_app/          Die Android-App (Flutter) — das eigentliche Produkt
   lib/
-    main.dart           Navigation, Zustand, Zusammenspiel der Teile
+    main.dart           Start und Farbschema
+    spiel_auswahl.dart  Startseite: Welches Spiel?
+    home_page.dart      Ein geöffnetes Spiel: Navigation, Zustand, Zusammenspiel der Teile
+    spiel.dart          Die fünf Spiele und alles, worin sie sich unterscheiden
+    spiel_daten.dart    SpielLager: Karten, Preise, Ranglisten laden und aufheben (Branch „daten")
+    druck_karte.dart    Katalog der vier neuen Spiele: Set, Spielkarte, Druck, Suche
+    spiel_matcher.dart  Erkennung für die vier neuen Spiele
+    spiel_decks.dart    Formate, Deckregeln, Decklisten lesen und schreiben — ohne UI
+    spiel_decks_view.dart, spiel_deck_editor.dart, spiel_deck_teile.dart
+                        Reiter „Decks" der neuen Spiele, Editor, gemeinsame Bausteine
+    spiel_meta.dart, spiel_meta_ordnung.dart, spiel_meta_view.dart
+                        Ranglisten je Format: Modell, Ordnen, Ansicht
+    spiel_precon_view.dart Magic-Precons mit Wert und Besitz
+    spiel_import.dart   Listen der neuen Spiele einlesen
+    spiel_einrichtung.dart Anzeige beim ersten Laden eines Spiels
+    ausgaben_wahl.dart  „Welche Ausgabe hast du?" mit Foil-Umschalter
+    auswahl_teile.dart  Filterknöpfe, Auswahl-Blätter, Suchfeld
+    quellen_view.dart   Seite „Quellen und Hinweise"
+    app_update.dart     Version und Update-Hinweis, gemeinsam für alle Spiele
     scanner_view.dart   Kamera, Texterkennung, Mehrfachbestätigung
     card_matcher.dart   Erkennung: Kartennummer -> Karte, Artwork-Auswahl
     image_hash.dart     Bild-Fingerabdruck (dHash) aus dem Kamerabild
@@ -97,28 +116,33 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     price_store.dart    Tagesaktuelle Preise nachladen
     widgets.dart        Gemeinsame Bausteine und Farben (inkl. geprüfter Diagrammfarben)
   assets/             cards.json, decks.json, meta.json, sets.json, versions.json (in die App eingebacken)
-  test/               431 Tests, laufen ohne Gerät (davon 51 Oberflächentests). app_test.dart
-                      startet die ganze App mit echtem Katalog
+  test/               502 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
+                      echten One-Piece-Katalog, spiel_app_test.dart die vier anderen Spiele bei 360 dp
   android/app/src/main/kotlin/…/InstallChannel.kt, InstallStatusReceiver.kt
                       PackageInstaller-Sitzung für die Aktualisierung aus der App
   android/app/src/main/kotlin/…/DateiChannel.kt
                       Datei über MediaStore in „Download" legen und öffnen
   android/app/src/main/kotlin/…/LinkChannel.kt
                       Cardmarket-Seite als Browser-Tab (Custom Tab) über der App
-  android/app/src/main/kotlin/…/PreisAlarm.kt, PreisAlarmLogik.kt
-                      Hintergrundprüfung (WorkManager), Mitteilung; die Rechnung ohne Android-Klassen
-  android/app/src/test/kotlin/…/PreisAlarmLogikTest.kt
+  android/app/src/main/kotlin/…/PreisAlarm.kt, PreisAlarmLogik.kt, PreisAlarmSpiele.kt
+                      Hintergrundprüfung (WorkManager), Mitteilung; die Rechnung ohne Android-Klassen;
+                      Adressen und Mitteilungsnummern je Spiel
+  android/app/src/test/kotlin/…/PreisAlarmLogikTest.kt, PreisAlarmSpieleTest.kt
                       JVM-Tests der Alarm-Rechnung (gradlew :app:testDebugUnitTest)
 
 scripts/              Datenpflege (Node, läuft nur beim Entwickeln/in CI)
+  spiele/             Datenlauf für Magic, Pokémon, Lorcana und Fusion World
 docs/                 Web-Version (PWA) + die Datendateien, die die App nachlädt
 data/                 Zwischenstände (nicht versioniert)
-.github/workflows/    Tägliche Aktualisierung von Preisen und Decks
+.github/workflows/    Tägliche Aktualisierung von Preisen, Decks und den Daten der weiteren Spiele
 ```
 
 ---
 
 ## 3. Die Datenpipeline
+
+Dieser Teil gilt für One Piece. Die anderen vier Spiele haben eine eigene Kette, siehe
+„Mehrere Kartenspiele" weiter unten.
 
 Vier Schritte, **die Reihenfolge ist wichtig**:
 
@@ -337,6 +361,157 @@ nachweislich als Nicht-Leader führt.
 **Zwei Sets auf einer Seite.** onepiecetopdecks fasst EB05 und OP18 auf einer Seite zusammen
 („eb05op18"). Bis v0.16 fand das Skript dort kein Set, und die neuesten Decks standen unter „?".
 `teileSets` trennt jetzt am ersten Tag, an dem Karten des neuen Sets gespielt wurden.
+
+### Mehrere Kartenspiele (seit v0.18.0)
+
+Beim Start wählt man das Spiel: One Piece, Magic, Pokémon, Lorcana oder Dragon Ball (Fusion World).
+Dahinter liegt fünfmal dieselbe App, jede mit eigener Sammlung, eigenen Ordnern, Decks, Wünschen und
+eigenem Preisalarm. Alles, worin sich die Spiele unterscheiden, steht in `spiel.dart` (`Spiel`).
+
+| Entscheidung | Begründung |
+| --- | --- |
+| Das Spiel wird **durchgereicht**, nie global gemerkt | sonst könnte ein noch laufender Speichervorgang von Magic in der Pokémon-Sammlung landen |
+| Speicherschlüssel `collection_v2` + `_mtg`, `_pkm`, `_lor`, `_fw`; One Piece **ohne** Anhang | die bestehende Sammlung bleibt liegen, wo sie seit der ersten Version liegt. Kein Umzug, also auch kein Umzugsfehler |
+| Sicherungen nennen ihr Spiel (`"spiel": "mtg"`); ohne Angabe gilt One Piece | `importRaw` lehnt die Sicherung eines fremden Spiels ab |
+| Kennungen `op`, `mtg`, `pkm`, `lor`, `fw` **nie ändern** | sie stecken in Schlüsseln, Ordnern, Adressen und in der Kotlin-Prüfung |
+| Name auf dem Handy „TCG Scanner"; Paket-ID, APK-Name und Repository bleiben | mit einer anderen Paket-ID wäre es für Android eine neue App: kein Update, leere Sammlung |
+| Mitteilungen: Nummern 4201 (One Piece) und 4211 bis 4214 | sonst überschriebe der Alarm des einen Spiels den des anderen |
+
+**Zwei Arten von Spielen (`vieleAusgaben`).** Bei One Piece und Fusion World steht auf jedem Nachdruck
+dieselbe Nummer. Bei Magic, Pokémon und Lorcana hat jeder Druck eine eigene. Dort gibt es deshalb zwei
+Ebenen: die **Spielkarte** (`SpielKarte`: Name, Regeln, Formate) und ihre **Drucke** (`DruckKarte`: Set,
+Nummer, Bild, Preis). Die Sammlung speichert Drucke. Decks, Besitz und Regeln zählen Spielkarten — ein
+Sol Ring aus jeder Ausgabe erfüllt den Platz im Deck. Foil und Reverse Holo sind ein eigener Druck mit
+der Endung `-FOIL`; Drucke, die es nur als Foil gibt, tragen keine Endung.
+
+#### Datenlauf und Branch `daten`
+
+`scripts/spiele/lauf.js` baut alles, der Workflow `update-spiele.yml` startet ihn täglich um 05:17 UTC
+und legt das Ergebnis in den Branch **`daten`**. Der besteht immer aus **einem einzigen Commit** und wird
+jedes Mal ersetzt: Die gepackten Dateien ändern sich täglich komplett, im Hauptzweig wüchse das
+Repository um einige Megabyte am Tag. Der Preisverlauf steckt in den Dateien selbst, nicht in der
+Git-Historie — anders als bei One Piece.
+
+| Datei je Spiel | Inhalt |
+| --- | --- |
+| `katalog.json.gz` | Sets, Spielkarten (`gruppen`) und Drucke (`karten`) |
+| `preise.json.gz` | `{asOf, prices: {ID: Euro}}` — die einzige Datei, die sich an einem gewöhnlichen Tag ändert |
+| `versionen.json.gz` | nur Fusion World, Format wie `versions.json` |
+| `meta.json.gz` | Ranglisten je Format und Decklisten |
+| `precons.json.gz` | nur Magic |
+| `verlauf/set-<SET>.json` | Preisverlauf je Set in Cent. Magic erst ab 50, Pokémon ab 20 Cent |
+| `archiv.json.gz`, `precons-archiv.json.gz` | nur für den nächsten Lauf; die App lädt sie nicht |
+
+`index.json` nennt je Datei Größe und Prüfsumme. Die App (`SpielLager`) lädt beim ersten Öffnen eines
+Spiels alles (Magic 4,7 MB, die anderen unter 0,5 MB), danach nur, was sich geändert hat. Ohne Netz
+gilt der letzte Stand.
+
+> **Das Format unter diesen Adressen bleibt für immer Version 1.** Installierte Apps lesen es. Felder
+> dürfen dazukommen; wer etwas umbaut, braucht einen neuen Pfad.
+
+Aufbau des Katalogs — Listen statt Objekte, das halbiert die Größe:
+
+| Liste | Felder der Reihe nach |
+| --- | --- |
+| `sets[i]` | Code, Name, Datum, aufgedruckte Zahl, aufgedrucktes Kürzel, Cardmarket-Ausgabe |
+| `gruppen[i]` | Name, deutscher Name (0 = gleich), Typ, Farben, Farbidentität, Kosten (Pokémon: KP), Format-Bits, Merkmale, Höchstzahl, bei Fusion World noch Nummer und Kampfkraft |
+| `karten[SET][j]` | Nummer, Spielkarte, Seltenheit, Bild, Fassungen (1 normal, 2 Foil), Produktnummer, Produktnummer Foil, Cardmarket-Pfad, kleines Bild, Motivname |
+
+Fällt eine Quelle aus, bleibt ihr alter Stand stehen, der Rest wird veröffentlicht und der Lauf endet
+rot. Zu wenige Karten (`MINDESTENS`) gelten als Ausfall.
+
+```bash
+npm run data:spiele                                              # alles, nach data/spiele
+node scripts/spiele/lauf.js --ziel <ordner> --vorher <alter Stand> --spiele pkm --ohne-meta
+gh workflow run update-spiele.yml                                # auf GitHub
+```
+
+MTGTop8 bittet um 5 Sekunden Abstand. Mit höchstens 260 Abrufen je Lauf sind das bis zu 25 Minuten;
+Decklisten ändern sich nicht und werden nur einmal geholt, spätere Läufe sind deshalb kürzer.
+
+#### Woher die Daten stammen
+
+| Spiel | Karten | Preise | Ranglisten in der App | Nur als Link |
+| --- | --- | --- | --- | --- |
+| Magic | Scryfall (Massendatei), deutsche Namen von MTGJSON | Cardmarket | Commander: Playgroup.gg. Alle anderen Formate: MTGTop8 | EDHREC, MTGGoldfish, EDHTop16, Precon-Rangliste von Playgroup |
+| Pokémon | TCGdex | Cardmarket | Limitless | Limitless (offizielle Turniere), pokemon.com |
+| Lorcana | LorcanaJSON | Cardmarket | Limitless, **Stand November 2025** | inkDecks, Lorcana.gg, Geeky Domain, Spellmana |
+| Fusion World | TCGCSV | Cardmarket | keine freie Quelle | Geeky Domain, Spellmana, dragonball.gg, Limitless, Bandai |
+
+Bei Magic, Pokémon und Lorcana nennt die Kartenquelle Cardmarkets Produktnummer selbst — das Raten
+aus Abschnitt 5 entfällt. Bei **Fusion World** nicht: Gepaart wird nur, wo es aufgeht (gleiche Ausgabe,
+gleich viele Fassungen, dann nach Preisrang). Sonst bekommt nur die Grundfassung einen Preis, und der
+Nutzer wählt seine Version wie bei One Piece.
+
+#### Ranglisten
+
+Drei Arten, weil die Quellen Verschiedenes hergeben. Die App sagt jeweils dazu, welche sie zeigt:
+
+| Art | Grundlage | Rang nach |
+| --- | --- | --- |
+| `commander` | private Runden auf Playgroup.gg, 1,3 Mio. Partien | geglätteter Siegquote (100 gedachte durchschnittliche Partien zählen mit). Stufen ab 42 / 37 / 32,5 / 28 % |
+| `anteil` | vorn platzierte Decks bei MTGTop8 | Anteil am Format, Stufen ab 10 / 5 / 2,5 / 1 %. **Keine Siegquote:** Verlierer stehen dort nicht |
+| `quote` | alle Partien der Limitless-Turniere | geglätteter Siegquote, Rechnung wie bei One Piece (`meta.js`) |
+
+- **Commander-Durchschnitt 33,5 % statt 25 %:** Viele Runden haben nur drei Spieler. Deshalb eigene Stufen.
+- **Voreinstellung „ab 500 Partien"**, sonst stünden oben Commander, die kaum jemand spielt.
+- **cEDH und Commander sind zwei Listen.** Commander sind private Runden, cEDH sind Turniere.
+- **MTGTop8 zeigt für Duel Commander unter „2 Months" die cEDH-Zahlen.** `istKopie`
+  erkennt das (gesehen am 26.12.2026); die App zeigt dort nur zwei Wochen und große Turniere.
+- **Precons:** Eine freie Rangliste gibt es nicht. Neben dem Precon steht die Siegquote seines
+  **Commanders** aus allen Decks mit ihm, mit genau diesem Hinweis.
+
+#### Erkennung
+
+`SpielMatcher` implementiert dieselbe Schnittstelle wie `CardMatcher`. Was auf der Karte steht, ist je
+Spiel verschieden:
+
+| Spiel | Aufdruck | Eindeutig? |
+| --- | --- | --- |
+| Magic | Name oben; seit 2014 unten links „R 0266 / NEO • EN" | Name immer, Ausgabe nur mit der kleinen Zeile. Vorher helfen „123/249" und das Copyright-Jahr |
+| Pokémon | „080/198", seit Karmesin & Purpur mit Setkürzel | mit dem Namen zusammen; von 21.439 Karten bleiben 98 mehrdeutig |
+| Lorcana | „102/204 • EN • 7" | ja |
+| Fusion World | „FB01-001" | ja, das Motiv nicht |
+
+Treffer tragen **Punkte** und das Merkmal `sicher`. Sichere brauchen zwei übereinstimmende Bilder,
+unsichere vier (`kConfirmationsUnsicher`). Über alle Bilder hinweg gewinnt der Treffer mit den meisten
+Punkten — liest die Kamera die kleine Zeile nur einmal scharf, zählt dieses Bild. War die Ausgabe
+unsicher, sagt die Leiste „zuletzt gescannt" das und führt zu **Andere Ausgabe wählen**.
+
+**Foil und Reverse Holo erkennt die Kamera nicht**, dafür ist der Schalter im Scanner da.
+
+**Gemessen** an nachgebildeten Texten aus dem echten Katalog (`spiel_echt_test.dart`), nicht an Fotos:
+Pokémon mit Nummer und Name 99,9 %, deutsche Namen, Lorcana und Fusion World 100 %. Wie gut die Kamera
+die winzige Magic-Zeile liest, zeigt erst das Gerät.
+
+#### Regeln beim Deckbau
+
+`DeckFormat` und `SpielPruefung` in `spiel_decks.dart`. Die Bannlisten stecken als Format-Bits im Katalog
+und kommen damit täglich neu — anders als bei One Piece.
+
+| Spiel | Geprüft |
+| --- | --- |
+| Magic | Commander: 100 Karten, jede einmal, Farbidentität, Partner und Hintergrund, Bannliste. Sonst ab 60 Karten, höchstens 4, Bannliste, in Vintage auch die beschränkten Karten. Kein Sideboard |
+| Pokémon | genau 60, höchstens 4 gleichen Namens, mindestens ein Basis-Pokémon, eine ASS-KLASSE, ein Strahlendes |
+| Lorcana | ab 60, höchstens 4, höchstens zwei Tinten |
+| Fusion World | 1 Leader, genau 50, höchstens 4 je Nummer, Farben des Leaders. Keine Sperrliste |
+
+**Gegenprobe an echten Decks** (26.12.2026): 183 von 186 Commander-Precons gelten als spielbar. Zwei
+enthalten eine heute gebannte Karte, in einem steht eine Karte doppelt. Bei Pokémon
+sind es 172 von 175 Turnierdecks.
+
+#### Tests mit echten Daten
+
+`spiel_echt_test.dart` läuft nur, wenn `SPIEL_DATEN` auf einen Ordner mit `<spiel>/*.json.gz` zeigt:
+
+```powershell
+git clone --depth 1 --branch daten https://github.com/FeyzAras/onepiece-scanner.git <ordner>
+$env:SPIEL_DATEN = '<ordner>'; flutter test test/spiel_echt_test.dart
+```
+
+**Ein weiteres Spiel aufnehmen:** `Spiel` in `spiel.dart`, Regeln in `spiel_decks.dart`, ein Zweig in
+`SpielMatcher.match`, Datenmodul in `scripts/spiele/`, Eintrag in `PreisAlarmSpiele.kt`. Der Test
+`spiel_katalog_test.dart` vergleicht Dart und Kotlin.
 
 ### Reiter „Karten" (seit v0.15.0)
 
@@ -838,6 +1013,17 @@ eingebettete Schlüssel). Das ist bewusst nicht geschehen: Die Betreiber sagen d
 eigenen Ansichten dieser Daten führt über ihre **Erlaubnis** — eine Anfrage, am ehesten bei EGMAN.
 Bis dahin öffnet die App die Seiten im Browser; EGMAN bekommt das gewählte Set mit (`?format=OP18`).
 
+### Weitere Ranglisten-Seiten für die neuen Spiele (geprüft am 2026-12-26)
+
+| Seite | Warum die App sie nur verlinkt |
+| --- | --- |
+| EDHREC, MTGGoldfish, EDHTop16, ScrollVault | automatisches Auslesen untersagt oder abgewiesen |
+| Playgroup.gg, Webseiten samt Precon-Rangliste | Auslesen untersagt. Erlaubt ist nur die öffentliche Schnittstelle, und die kennt keine Precons |
+| inkDecks, lorcana.gg, dragonball.gg (dotgg) | weisen automatische Abrufe ab oder untersagen sie |
+| db-fusionworld.com, deckplanet.net | ebenso; für Fusion World blieb keine freie Quelle mit Ranglisten |
+
+Auch hier gilt: nicht umgehen. Der Weg führt über eine Anfrage bei den Betreibern.
+
 ### Englischen vom japanischen Druck unterscheiden
 
 Nicht zuverlässig möglich. Beide tragen dieselbe Kartennummer in lateinischer Schrift. Das Artwork
@@ -947,6 +1133,14 @@ umgangen: Das Skript läuft in der GitHub Action. Lokal neue Decks holen heißt
 `persist = action != null`: Ein Hinweis mit „Rückgängig" verschwindet dann nicht mehr nach
 `duration`, sondern erst durch Wegwischen. Alle Hinweise mit `action` setzen deshalb
 `persist: false`.
+
+**`CON.json` ist unter Windows verboten.** Das Magic-Set Conflux heißt CON, und CON ist ein
+Gerätename. Node legte die Datei an, Git konnte sie weder aufnehmen noch auschecken. Die Verläufe der
+neuen Spiele heißen deshalb `set-CON.json`.
+
+**Die Ersatzschrift in Widget-Tests ist etwa doppelt so breit wie Roboto.** „Läuft bei 360 dp über"
+sagt damit nichts aus. `test/hilfe/schrift.dart` lädt Roboto aus dem Flutter-SDK; die Tests der neuen
+Spiele laufen damit bei 130 % Schriftgröße.
 
 ### Drei stille Datenverluste (gefunden und behoben am 2026-11-13)
 
@@ -1089,12 +1283,15 @@ Was noch aussteht, ist nur am Gerät prüfbar: der erste echte Update-Vorgang vo
 | `update-prices.yml` | täglich 04:41 UTC | Cardmarket-Preise -> `docs/data/prices.json` |
 | `update-decks.yml` | täglich 04:17 UTC | Turnierdecks -> `docs/data/decks.json`, Limitless -> `docs/data/meta.json` und `limitless-archiv.json`. Fällt eine Quelle aus, wird die andere trotzdem aktualisiert; der Lauf endet dann rot |
 
-Beide committen nur bei echten Änderungen. Beide brauchen den `workflow`-Zugriff am GitHub-Token —
+| `update-spiele.yml` | täglich 05:17 UTC | Magic, Pokémon, Lorcana, Fusion World -> Branch `daten` (ein Commit, wird ersetzt). Endet rot, wenn eine Quelle ausfiel; veröffentlicht wird trotzdem |
+
+Die ersten beiden committen nur bei echten Änderungen. Alle brauchen den `workflow`-Zugriff am GitHub-Token —
 ohne den lassen sich die Dateien unter `.github/workflows/` nicht hochladen
 (`gh auth refresh -h github.com -s workflow`).
 
 Die App lädt die Dateien direkt von `raw.githubusercontent.com`. Ändert sich der Repository-Pfad,
-müssen die Adressen in `price_store.dart`, `deck_model.dart` und `meta_model.dart` angepasst werden.
+müssen die Adressen in `price_store.dart`, `deck_model.dart`, `meta_model.dart`, `spiel_daten.dart` und
+`PreisAlarmSpiele.kt` angepasst werden.
 
 ---
 
@@ -1111,6 +1308,20 @@ müssen die Adressen in `price_store.dart`, `deck_model.dart` und `meta_model.da
 - v0.17.0: Verdeckt die Leiste „zuletzt gescannt" beim Scannen etwas? Ist die Auswahl per langem
   Druck flüssig, auch bei mehreren Hundert Karten? Öffnen sich EGMAN, OPlayTCG und TCG Matchmaking
   im Browser-Tab?
+
+- v0.18.0: Wie zuverlässig liest die Kamera bei **Magic** die kleine Zeile unten links und bei **Pokémon**
+  die Nummer, auch auf glänzenden Karten? Liegen die markierten Felder im Rahmen an der richtigen
+  Stelle? Wie lange dauert das erste Laden von Magic im Mobilfunk, und wie flüssig ist die Suche in
+  103.854 Drucken? Ist die One-Piece-Sammlung nach dem Update vollständig da?
+
+**Offen seit v0.18.0:**
+- **Lorcana** hat keine aktuellen freien Turnierdaten, **Fusion World** gar keine Rangliste. Mit
+  Erlaubnis eines Betreibers kämen sie als weitere Quelle in `lauf.js`.
+- **Dragon Ball Super Masters** (das ältere Spiel) fehlt. Cardmarket führt beide zusammen, die Karten
+  müssten aus einer eigenen Quelle kommen.
+- Bild-Fingerabdrücke wie bei One Piece gibt es für die neuen Spiele nicht. Bei Fusion World würden sie
+  die Parallelen unterscheiden, bei alten Magic-Karten die Ausgabe.
+- Japanische Pokémon-Karten und Sideboards (Magic) fehlen.
 
 **Offen seit v0.17.0:**
 - Erlaubnis der drei Meta-Seiten anfragen (Abschnitt 6). Mit einer Zusage kämen ihre Ranglisten als
@@ -1140,7 +1351,7 @@ Wunschliste (v0.11.0), eigene Decks mit Regelprüfung (v0.12.0).
 (v0.14.0), Reiter „Karten", Export für Cardmarket, Preisänderungen und Preisalarm (v0.15.0),
 Angebote aus Deutschland je Karte (v0.16.0, Produktseite statt Anmeldung seit v0.16.1), Verlauf
 gelöschter Karten, Mehrfachauswahl, Plus für weitere Exemplare und Meta mit wählbarer Quelle
-(v0.17.0).
+(v0.17.0), Magic, Pokémon, Lorcana und Dragon Ball mit Spielauswahl beim Start (v0.18.0).
 
 **Offen seit v0.15.0:**
 - Preisverlauf je Cardmarket-Version archivieren. Dann könnten Preisänderungen und Wertverlauf
