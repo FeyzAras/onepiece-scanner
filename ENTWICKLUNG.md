@@ -13,7 +13,7 @@ in [README.md](README.md).
 # Android-App bauen
 cd android_app
 flutter pub get
-flutter test                                  # 539 Tests, laufen ohne Gerät (14 weitere mit SPIEL_DATEN)
+flutter test                                  # 544 Tests, laufen ohne Gerät (14 weitere mit SPIEL_DATEN)
 (cd android && ./gradlew :app:testDebugUnitTest)  # 20 Kotlin-Tests: Rechnung des Preisalarms
 flutter build apk --release --split-per-abi   # -> build/app/outputs/flutter-apk/
 
@@ -120,7 +120,7 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     netz_datei.dart     Eine Datendatei von One Piece laden, aufheben und neben der Oberfläche lesen
     widgets.dart        Gemeinsame Bausteine und Farben (inkl. geprüfter Diagrammfarben)
   assets/             cards.json, decks.json, meta.json, sets.json, versions.json (in die App eingebacken), logos/
-  test/               539 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
+  test/               544 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
                       echten One-Piece-Katalog, spiel_app_test.dart die anderen Spiele bei 360 dp
   android/app/src/main/kotlin/…/InstallChannel.kt, InstallStatusReceiver.kt
                       PackageInstaller-Sitzung für die Aktualisierung aus der App
@@ -801,9 +801,10 @@ Ein einzelner Fehlgriff landete sonst sofort in der Sammlung. Die Regeln stehen 
 | --- | --- |
 | 2 Lesungen; 4, wenn nur die Karte feststeht, nicht die Ausgabe; 3, wenn der Bildvergleich verschiedene Motive nannte | je unsicherer, desto länger hinsehen |
 | Eine falsche Lesung dazwischen setzt nicht zurück; gezählt wird je Karte, die häufigste gewinnt | vorher kam eine Karte nie an, wenn jedes zweite Bild danebenlag |
-| Eine Lesung gilt 4 s, bei Spielen mit vielen Ausgaben 8 s, gemessen an der einzelnen Lesung | auf langsamen Handys passten vier Lesungen nie in ein festes Fenster |
+| Eine Lesung gilt 4 s, bei Spielen mit vielen Ausgaben 8 s, mindestens aber drei weitere Bilder lang | auf langsamen Geräten passten vier Lesungen nie in ein festes Fenster: v0.18.0 blieb im Emulator endlos bei „suche die Ausgabe …" stehen |
 | Nach der ersten Lesung folgt das nächste Bild schon nach 120 statt 350 ms | das ist die Zeit, die man mit der Karte in der Hand wartet |
-| Bleibt die Karte liegen, wird sie nicht noch einmal aufgenommen. Erst nach 2,5 s außerhalb des Bildes und frühestens 5 s nach der Aufnahme zählt sie als weiteres Exemplar | vorher kam eine liegen gelassene Karte alle paar Sekunden dazu |
+| Bleibt die Karte liegen, wird sie nicht noch einmal aufgenommen. Erst nach 2,5 s und mindestens zwei Bildern ohne sie, frühestens 5 s nach der Aufnahme, zählt sie als weiteres Exemplar | vorher kam eine liegen gelassene Karte alle paar Sekunden dazu |
+| Nur am Namen erkannte Lesungen gelten für jede Karte dieses Namens; war die Nummer einmal lesbar, gewinnt sie gegen das Raten | im Emulator kam „Cloud“ 1-182 dreimal in die Sammlung, obwohl sie still lag: Ohne lesbare Nummer riet der Abgleich eine andere Cloud, und die erste galt als weggenommen |
 
 ### Warum der Scanner hing (untersucht für v0.19.0)
 

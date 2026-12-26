@@ -172,7 +172,7 @@ auf dem Gerät auf. Kartenbilder werden nachgeladen und zwischengespeichert.
 ```bash
 cd android_app
 flutter pub get
-flutter test                        # 539 Tests, laufen ohne Gerät
+flutter test                        # 544 Tests, laufen ohne Gerät
 (cd android && ./gradlew :app:testDebugUnitTest)  # 20 Kotlin-Tests des Preisalarms
 npm run test:data                   # 93 Tests der Datenaufbereitung (aus dem Hauptordner)
 flutter build apk --release --split-per-abi

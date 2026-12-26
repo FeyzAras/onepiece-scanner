@@ -281,7 +281,10 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
       final text = recognized.text;
       _lastOcr = text.replaceAll('\n', ' ⏎ ');
       _lastError = null;
-      if (text.trim().isEmpty) return;
+      if (text.trim().isEmpty) {
+        _ablauf.nichtsGelesen();
+        return;
+      }
 
       // Fingerabdruecke der Bilder gibt es nur im Katalog von One Piece
       final cameraHash = widget.spiel.istOnePiece ? _hashOf(image) : null;
@@ -290,6 +293,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
         _handleCandidate(outcome.match!);
       } else {
         final name = outcome.nameOnlyHint;
+        _ablauf.nichtsGelesen(name: name, jetzt: DateTime.now());
         _handleNoNumber(outcome.hinweis ?? (name == null ? null : '„$name" erkannt – ${widget.spiel.scanHinweis}'));
       }
     } on TimeoutException {
@@ -755,7 +759,10 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 10),
             GestureDetector(
-              onTap: () => setState(() => _scanning = !_scanning),
+              onTap: () => setState(() {
+                _scanning = !_scanning;
+                _ablauf.verwerfen();
+              }),
               child: Container(
                 width: 56,
                 height: 56,

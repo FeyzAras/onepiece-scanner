@@ -15,6 +15,13 @@ void main() {
     return MatchResult(k, true, k.karte.drucke, artwork, sicher: sicher, punkte: punkte);
   }
 
+  /// [n] Bilder, auf denen keine Karte zu lesen war.
+  void leer(ScanAblauf a, int n) {
+    for (var i = 0; i < n; i++) {
+      a.nichtsGelesen();
+    }
+  }
+
   test('Zwei Lesungen genuegen, eine nicht', () {
     final a = ScanAblauf(vieleAusgaben: false);
     expect(a.gelesen(lesung('FB01-010'), t(0)).stand, ScanStand.pruefe);
@@ -47,6 +54,7 @@ void main() {
     }
     expect(a.liegtNoch(t(120000)), isTrue);
     // Weggenommen und wieder hingelegt: ein zweites Exemplar
+    leer(a, 7);
     expect(a.liegtNoch(t(123000)), isFalse);
     expect(a.gelesen(lesung('FB01-010'), t(123000)).stand, ScanStand.pruefe);
     expect(a.gelesen(lesung('FB01-010'), t(123200)).stand, ScanStand.fertig);
@@ -84,7 +92,76 @@ void main() {
   test('Alte Lesungen verfallen', () {
     final a = ScanAblauf(vieleAusgaben: false);
     a.gelesen(lesung('FB01-010'), t(0));
+    leer(a, 10);
+    expect(a.pruefling(t(4400)), isNull);
     expect(a.gelesen(lesung('FB01-010'), t(4500)).stand, ScanStand.pruefe);
+  });
+
+  test('Sehr langsames Handy: elf Sekunden je Bild, die Karte kommt trotzdem an - und nur einmal', () {
+    final a = ScanAblauf(vieleAusgaben: true);
+    final staende = [
+      for (var i = 0; i < 12; i++) a.gelesen(lesung('16-099', sicher: false), t(i * 11000)).stand,
+    ];
+    expect(staende.take(4), [ScanStand.pruefe, ScanStand.pruefe, ScanStand.pruefe, ScanStand.fertig]);
+    expect(staende.skip(4).toSet(), {ScanStand.schonDa});
+    expect(a.liegtNoch(t(11 * 11000 + 10000)), isTrue, reason: 'das naechste Bild ist noch nicht fertig');
+    // Weggenommen: zwei Bilder ohne sie, dann ein zweites Exemplar
+    leer(a, 2);
+    expect(a.liegtNoch(t(14 * 11000)), isFalse);
+    expect(a.gelesen(lesung('16-099', sicher: false), t(14 * 11000)).stand, ScanStand.pruefe);
+  });
+
+  group('Gleichnamige Karten (zwei verschiedene Cloud)', () {
+    test('Liegt sie still und ist mal nur der Name lesbar, kommt sie nicht noch einmal dazu', () {
+      for (final abstand in [400, 3000, 11000]) {
+        final a = ScanAblauf(vieleAusgaben: true);
+        var aufgenommen = 0;
+        for (var i = 0; i < 60; i++) {
+          // Zwei von drei Bildern ohne Nummer: Der Abgleich raet dann die andere Karte
+          final r = i % 3 == 0 ? lesung('1-182', punkte: 8) : lesung('22-120', sicher: false);
+          if (a.gelesen(r, t(i * abstand)).stand == ScanStand.fertig) aufgenommen++;
+        }
+        expect(aufgenommen, 1, reason: 'alle $abstand ms ein Bild');
+      }
+    });
+
+    test('Eine Lesung mit Nummer gewinnt gegen das Raten am Namen, egal wann sie kommt', () {
+      for (final stelle in [0, 1, 2, 3]) {
+        final a = ScanAblauf(vieleAusgaben: true);
+        late ({ScanStand stand, MatchResult treffer}) r;
+        for (var i = 0; i < 4; i++) {
+          r = a.gelesen(i == stelle ? lesung('1-182', punkte: 8) : lesung('22-120', sicher: false, punkte: 9), t(i * 400));
+          expect(r.stand, i < 3 ? ScanStand.pruefe : ScanStand.fertig, reason: 'Nummer an Stelle $stelle, Bild $i');
+        }
+        expect(r.treffer.card.id, '1-182', reason: 'Nummer an Stelle $stelle');
+      }
+    });
+
+    test('Beide mit Nummer gelesen: zwei Karten, die zweite geht sofort', () {
+      final a = ScanAblauf(vieleAusgaben: true);
+      a.gelesen(lesung('1-182', punkte: 8), t(0));
+      expect(a.gelesen(lesung('1-182', punkte: 8), t(400)).stand, ScanStand.fertig);
+      expect(a.gelesen(lesung('22-120', punkte: 8), t(1200)).stand, ScanStand.pruefe);
+      final r = a.gelesen(lesung('22-120', punkte: 8), t(1600));
+      expect((r.stand, r.treffer.card.id), (ScanStand.fertig, '22-120'));
+    });
+
+    test('Ohne Treffer, aber mit dem Namen der Karte: liegt noch da', () {
+      final a = ScanAblauf(vieleAusgaben: true);
+      a.gelesen(lesung('1-182', punkte: 8), t(0));
+      a.gelesen(lesung('1-182', punkte: 8), t(400));
+      for (var i = 1; i < 20; i++) {
+        a.nichtsGelesen(name: 'Cloud', jetzt: t(400 + i * 500));
+      }
+      expect(a.liegtNoch(t(10000)), isTrue);
+      for (var i = 0; i < 10; i++) {
+        a.nichtsGelesen(name: 'Tifa', jetzt: t(10000 + i * 500));
+      }
+      expect(a.liegtNoch(t(15000)), isFalse);
+      // Einmal weg, bringt der Name allein sie nicht zurueck
+      a.nichtsGelesen(name: 'Cloud', jetzt: t(15100));
+      expect(a.liegtNoch(t(15100)), isFalse);
+    });
   });
 
   test('Nach einer Pause zaehlt nichts mehr zusammen', () {
@@ -93,6 +170,10 @@ void main() {
     a.verwerfen();
     expect(a.pruefling(t(10)), isNull);
     expect(a.gelesen(lesung('FB01-010'), t(100)).stand, ScanStand.pruefe);
+    // Aufgenommen, eine Minute Pause, dieselbe Karte noch einmal: ein zweites Exemplar
+    expect(a.gelesen(lesung('FB01-010'), t(200)).stand, ScanStand.fertig);
+    a.verwerfen();
+    expect(a.gelesen(lesung('FB01-010'), t(60000)).stand, ScanStand.pruefe);
   });
 
   test('Bildvergleich uneins: eine Lesung mehr, die Mehrheit gewinnt', () {
