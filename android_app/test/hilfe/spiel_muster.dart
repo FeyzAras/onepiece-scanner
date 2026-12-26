@@ -170,6 +170,56 @@ final Map<String, Map<String, Object>> musterKataloge = {
       ],
     },
   },
+  'ff': {
+    'v': 1,
+    'spiel': 'ff',
+    'bild': 'https://tcgplayer-cdn.tcgplayer.com/product/{x}_in_1000x1000.jpg',
+    'klein': 'https://tcgplayer-cdn.tcgplayer.com/product/{x}_200w.jpg',
+    'sets': [
+      ['30', 'Memories of Life', '2026-11-13', 0],
+      ['RE', 'Legacy Collection', '2025-02-28', 0],
+      ['22', 'Hidden Hope', '2024-03-22', 0],
+      ['16', 'Emissaries of Light', '2022-03-25', 0],
+      ['1', 'Opus I', '2016-10-28', 0],
+      ['C', 'Kristall-Marker', '2016-10-24', 0],
+    ],
+    'typen': [
+      ['Forward · SOLDIER · VII', 'FORWARD'],
+      ['Backup · Guardian · X', 'BACKUP'],
+      ['Summon', 'SUMMON'],
+      ['Marker', 'MARKER'],
+    ],
+    'gruppen': [
+      ['Auron', 0, 1, 'F', 0, 4, 0, 0, 0, '30-001', 0],
+      ['Tifa', 0, 0, 'E', 0, 3, 0, 0, 0, '16-099', 7000],
+      ['Cloud', 0, 0, 'F', 0, 6, 0, 0, 0, '1-182', 9000],
+      ['Cloud', 0, 0, 'L', 0, 2, 0, 2, 0, '22-120', 5000],
+      ['Ifrit (XVI)', 0, 2, 'F', 0, 5, 0, 1, 0, '30-010', 0],
+      ['Crystal Token (Fire)', 0, 3, 'F', 0, 0, 0, 0, 0, 'C-001', 0],
+    ],
+    'karten': {
+      '30': [
+        ['001', 0, 'Hero', '950001', 3, 923051],
+        ['001-ALT', 0, 'Hero', '950002', 3, 923052, 0, 0, 0, 'Full Art'],
+        ['010', 4, 'Rare', '950003', 3, 923060],
+      ],
+      'RE': [
+        ['137', 1, 'Common', '950010', 3, 816500],
+      ],
+      '22': [
+        ['120', 3, 'Hero', '950020', 2, 761800],
+      ],
+      '16': [
+        ['099', 1, 'Common', '950030', 3, 651500],
+      ],
+      '1': [
+        ['182', 2, 'Legend', '950040', 3, 302400],
+      ],
+      'C': [
+        ['001', 5, 'Common', '950050', 3],
+      ],
+    },
+  },
 };
 
 final Map<String, Map<String, double>> musterPreise = {
@@ -181,6 +231,7 @@ final Map<String, Map<String, double>> musterPreise = {
   'pkm': {'SV01-063': 0.1, 'SV01-063-FOIL': 0.5, 'BASE1-4': 350.0, 'SV01-191': 0.2},
   'lor': {'S1-42': 0.5, 'S1-42-FOIL': 3.0, 'S1-128': 4.0, 'S1-207': 800.0},
   'fw': {'FB01-001': 1.0, 'FB01-001-ALT': 45.0, 'FB01-010': 12.0},
+  'ff': {'30-001': 0.6, '30-001-FOIL': 1.7, '30-001-ALT': 20.0, '30-001-ALT-FOIL': 33.0, 'RE-137': 0.2, '1-182': 14.0},
 };
 
 Map<String, Object> musterMeta(String spiel) => switch (spiel) {

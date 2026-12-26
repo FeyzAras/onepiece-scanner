@@ -1,5 +1,5 @@
 // Bausteine fuer die Datenlaeufe der weiteren Kartenspiele (Magic, Pokemon, Lorcana,
-// Dragon Ball Fusion World). One Piece hat seine eigene, aeltere Kette in scripts/.
+// Dragon Ball Fusion World, Final Fantasy). One Piece hat seine eigene, aeltere Kette in scripts/.
 //
 // Ausgabe je Spiel in <ziel>/<spiel>/ (Format: ENTWICKLUNG.md, "Mehrere Kartenspiele"):
 //   katalog.json.gz    Karten und Sets, aendert sich selten
@@ -86,6 +86,63 @@ function preisAus(eintrag, zusatz = "") {
     if (typeof wert === "number" && wert > 0) return Math.round(wert * 100) / 100;
   }
   return null;
+}
+
+// ------------------------------------------------------------------------------ TCGplayer
+
+/**
+ * Alle Gruppen eines Spiels mit Produkten und Preisen aus TCGCSV, dem taeglichen, frei
+ * angebotenen Abzug des TCGplayer-Katalogs. [basis]: "https://tcgcsv.com/tcgplayer/<Spiel>".
+ */
+async function ladeTcgcsv(basis) {
+  const gruppen = [];
+  // Nacheinander mit kurzer Pause: Der Dienst ist kostenlos und bittet um Zurueckhaltung
+  for (const gruppe of (await holeJson(`${basis}/groups`)).results) {
+    const produkte = (await holeJson(`${basis}/${gruppe.groupId}/products`)).results;
+    await sleep(100);
+    const preise = (await holeJson(`${basis}/${gruppe.groupId}/prices`)).results;
+    await sleep(100);
+    gruppen.push({ gruppe, produkte, preise });
+  }
+  return gruppen;
+}
+
+// ------------------------------------------------------------------------------ Motive
+
+/** Platz eines Motivs: "001" -> 0, "001-ALT" -> 1, "001-ALT4" -> 4 */
+function altNr(nr) {
+  const m = /-ALT(\d*)$/.exec(nr);
+  return m ? Number(m[1] || 1) : 0;
+}
+
+/** Umkehrung von [altNr]: 0 -> "", 1 -> "-ALT", 4 -> "-ALT4" */
+const altEndung = (platz) => (platz === 0 ? "" : platz === 1 ? "-ALT" : `-ALT${platz}`);
+
+/** Karten eines Sets in Album-Folge: Nummer, darin die Motive. */
+const motivFolge = (a, b) => nummernFolge(a[0].split("-")[0], b[0].split("-")[0]) || altNr(a[0]) - altNr(b[0]);
+
+/** Plaetze aus dem letzten Katalog: "Nummer|Produkt" -> Platz, fuer [aufPlaetze]. */
+function festePlaetze(katalog) {
+  const fest = new Map();
+  for (const [set, karten] of Object.entries(katalog?.karten || {})) {
+    for (const [nr, , , produkt] of karten) fest.set(`${set}-${nr.split("-")[0]}|${produkt}`, altNr(nr));
+  }
+  return fest;
+}
+
+/**
+ * Ordnet die Fassungen einer Nummer auf ihre festen Plaetze.
+ *
+ * Der Platz ist Teil der Karten-ID ("-ALT2") und steht so in den Sammlungen - einmal vergeben,
+ * bleibt er. Neue Fassungen kommen hinten dazu, verschwundene hinterlassen eine Luecke.
+ */
+function aufPlaetze(liste, platz) {
+  const bekannte = liste.filter((f) => platz(f) !== undefined);
+  if (!bekannte.length) return liste;
+  const folge = [];
+  for (const f of bekannte) folge[platz(f)] = f;
+  for (const f of liste) if (platz(f) === undefined) folge.push(f);
+  return folge;
 }
 
 // ------------------------------------------------------------------------------ Dateien
@@ -250,6 +307,12 @@ module.exports = {
   holeJson,
   ladeCardmarket,
   preisAus,
+  ladeTcgcsv,
+  altNr,
+  altEndung,
+  motivFolge,
+  festePlaetze,
+  aufPlaetze,
   schreibeGz,
   leseGz,
   leseJson,

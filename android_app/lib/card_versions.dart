@@ -1,10 +1,7 @@
 import 'dart:convert';
-import 'dart:io';
-
-import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'card_model.dart';
+import 'netz_datei.dart';
 
 /// Eine Cardmarket-Version einer Kartennummer: ein Produkt in einer Ausgabe.
 ///
@@ -236,67 +233,10 @@ int? produktZumAltenBetrag(List<KartenVersion> versionen, double betrag) {
   return beste.idProduct;
 }
 
-/// Laedt die Versionen: mitgeliefert, zuletzt geladen, oder frisch aus dem Repository.
-///
-/// Zwischenspeicher als Datei, nicht in SharedPreferences - die Liste ist rund 600 KB
-/// gross, und die Einstellungsdatei liegt bei Android vollstaendig im Arbeitsspeicher.
-class VersionStore {
+/// Laedt die Versionen: mitgeliefert, zuletzt geladen oder frisch aus dem Repository.
+class VersionStore extends NetzDatei<VersionsDaten> {
   static const remoteUrl = 'https://raw.githubusercontent.com/FeyzAras/onepiece-scanner/master/docs/data/versions.json';
 
-  final String url;
-  final Future<Directory> Function() _ordner;
-
-  VersionStore({this.url = remoteUrl, Future<Directory> Function()? ordner}) : _ordner = ordner ?? _standardOrdner;
-
-  static Future<Directory> _standardOrdner() => getApplicationSupportDirectory();
-
-  Future<File> _datei() async => File('${(await _ordner()).path}${Platform.pathSeparator}versions.json');
-
-  /// Der in die App eingebackene Stand - funktioniert immer, auch ohne Netz.
-  static Future<VersionsDaten?> gebuendelt() async {
-    try {
-      return VersionsDaten.parse(await rootBundle.loadString('assets/versions.json'));
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// Der zuletzt heruntergeladene Stand.
-  Future<VersionsDaten?> gespeichert() async {
-    try {
-      final datei = await _datei();
-      if (!await datei.exists()) return null;
-      return VersionsDaten.parse(await datei.readAsString());
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// Holt den aktuellen Stand und legt ihn ab. Null, wenn das nicht klappt.
-  Future<VersionsDaten?> abrufen() async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    try {
-      final request = await client.getUrl(Uri.parse(url));
-      final response = await request.close().timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) return null;
-      final roh = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 30));
-      final daten = VersionsDaten.parse(roh);
-      if (daten == null) return null;
-      try {
-        final datei = await _datei();
-        await datei.parent.create(recursive: true);
-        // Erst vollstaendig schreiben, dann umbenennen - ein Abbruch hinterlaesst die alte Datei
-        final zwischen = File('${datei.path}.tmp');
-        await zwischen.writeAsString(roh, flush: true);
-        await zwischen.rename(datei.path);
-      } catch (_) {
-        // Ohne Zwischenspeicher geht es trotzdem weiter
-      }
-      return daten;
-    } catch (_) {
-      return null;
-    } finally {
-      client.close(force: true);
-    }
-  }
+  VersionStore({super.url = remoteUrl, super.ordner})
+      : super(name: 'versions.json', asset: 'assets/versions.json', parse: VersionsDaten.parse);
 }

@@ -34,7 +34,7 @@ class Datenquelle {
 /// globale Variable, sonst koennte ein noch laufender Speichervorgang von Magic in der
 /// Pokémon-Sammlung landen.
 class Spiel {
-  /// Kennung in Dateinamen und Speicherschluesseln: op, mtg, pkm, lor, fw. Nie aendern.
+  /// Kennung in Dateinamen und Speicherschluesseln: op, mtg, pkm, lor, fw, ff. Nie aendern.
   final String id;
 
   final String name;
@@ -43,7 +43,12 @@ class Spiel {
   /// Eine Zeile fuer die Auswahl beim Start.
   final String untertitel;
   final Color farbe;
+
+  /// Ersatz fuer das Logo, falls es fehlt.
   final IconData zeichen;
+
+  /// Helles Logo, das einen dunklen Grund braucht.
+  final bool logoAufDunkel;
 
   /// Name des Spiels in Cardmarkets Adressen, z.B. "OnePiece".
   final String cardmarket;
@@ -77,7 +82,8 @@ class Spiel {
   final String? foilName;
 
   /// Unterscheidet das Spiel eine Karte von ihren Ausgaben? Bei One Piece und Fusion World
-  /// steht auf jedem Nachdruck dieselbe Nummer, bei Magic, Pokémon und Lorcana nicht.
+  /// steht auf jedem Nachdruck nur dieselbe Nummer. Magic, Pokémon und Lorcana nummerieren je
+  /// Set, Final Fantasy druckt bei Nachdrucken beide Nummern auf.
   final bool vieleAusgaben;
 
   /// Beispiele fuer Suchfelder und Hilfetexte.
@@ -109,6 +115,7 @@ class Spiel {
     required this.untertitel,
     required this.farbe,
     required this.zeichen,
+    this.logoAufDunkel = false,
     required this.cardmarket,
     required this.farbNamen,
     required this.farbWerte,
@@ -133,6 +140,9 @@ class Spiel {
   });
 
   bool get istOnePiece => id == 'op';
+
+  /// Logo des Spiels, freigestellt.
+  String get logo => 'assets/logos/$id.png';
 
   /// Anhang an Speicherschluessel und Ordnernamen. Leer bei One Piece: Dessen Sammlung liegt
   /// seit der ersten Version unter dem Schluessel ohne Anhang und bleibt dort.
@@ -452,6 +462,7 @@ class Spiel {
     untertitel: 'Fusion World: alle Sets, Leader und Parallelen',
     farbe: Color(0xFFF97316),
     zeichen: Icons.local_fire_department,
+    logoAufDunkel: true,
     cardmarket: 'DragonBallSuper',
     farbNamen: {'R': 'Rot', 'U': 'Blau', 'G': 'Grün', 'Y': 'Gelb', 'B': 'Schwarz'},
     farbWerte: {
@@ -487,8 +498,70 @@ class Spiel {
     ],
   );
 
+  static const finalFantasy = Spiel._(
+    id: 'ff',
+    name: 'Final Fantasy Trading Card Game',
+    kurz: 'Final Fantasy',
+    untertitel: 'Alle Opus-Sets, Full Arts, Promos',
+    farbe: Color(0xFF5B8DEF),
+    zeichen: Icons.diamond_outlined,
+    cardmarket: 'FinalFantasy',
+    farbWort: 'Element',
+    farbNamen: {
+      'F': 'Feuer',
+      'I': 'Eis',
+      'W': 'Wind',
+      'E': 'Erde',
+      'L': 'Blitz',
+      'A': 'Wasser',
+      'H': 'Licht',
+      'D': 'Dunkelheit',
+    },
+    farbWerte: {
+      'F': Color(0xFFE0383D),
+      'I': Color(0xFF8FD6F2),
+      'W': Color(0xFF2FA36B),
+      'E': Color(0xFFD9A441),
+      'L': Color(0xFF9B5DE5),
+      'A': Color(0xFF3B82F6),
+      'H': Color(0xFFEFE3B8),
+      'D': Color(0xFF6B7280),
+    },
+    extraWort: 'Full Arts',
+    typNamen: {
+      'FORWARD': 'Stürmer',
+      'BACKUP': 'Unterstützer',
+      'SUMMON': 'Beschwörung',
+      'MONSTER': 'Monster',
+      'MARKER': 'Marker',
+    },
+    seltenheiten: {'Starter': 'S', 'Common': 'C', 'Rare': 'R', 'Hero': 'H', 'Legend': 'L', 'Promo': 'PR', 'None': '–'},
+    seltenheitNamen: {'None': 'ohne Seltenheit'},
+    seltenheitenHinten: {'Promo', 'None'},
+    foilName: 'Foil',
+    vieleAusgaben: true,
+    sucheKurz: 'Name, Nummer oder Set – z. B. „cloud 1-182"',
+    sucheHilfe: 'Suche nach Name („Cloud"), Nummer („1-182") oder Set („Opus I"). '
+        'Mehrere Wörter grenzen ein: „cloud legend", „auron full art". '
+        'Danach wählst du die Ausgabe, die du in der Hand hast.',
+    importBeispiel: '3 Cloud (1-182L)\n2 Auron (30-001)\n16-099C\n…',
+    dateiName: 'finalfantasy',
+    scanHinweis: 'Die kleine Nummer unten in der Mitte scharf ins Bild halten, z. B. 30-076L',
+    scanFelder: [Rect.fromLTWH(0.18, 0.035, 0.75, 0.07), Rect.fromLTWH(0.38, 0.94, 0.26, 0.035)],
+    metaLinks: [
+      MetaLink('FFDecks', 'https://ffdecks.com', 'Decks der Community'),
+      MetaLink('Materia Hunter', 'https://materiahunter.com', 'Turnierdecks und Kartensuche'),
+      MetaLink('Square Enix', 'https://fftcg.square-enix-games.com/en', 'Offizielle Seite mit Regeln und Turnieren'),
+      MetaLink('Sperrliste', 'https://fftcg.square-enix-games.com/en/play-article/ban-list-errata', 'Gesperrte Karten je Format'),
+    ],
+    quellen: [
+      Datenquelle('TCGCSV', 'https://tcgcsv.com', 'Karten und Bilder (TCGplayer)'),
+      Datenquelle('Cardmarket', 'https://www.cardmarket.com/de/FinalFantasy', 'Preise'),
+    ],
+  );
+
   /// Reihenfolge wie in der Auswahl beim Start.
-  static const alle = [onePiece, magic, pokemon, lorcana, fusionWorld];
+  static const alle = [onePiece, magic, pokemon, lorcana, fusionWorld, finalFantasy];
 
   /// Das Spiel zu einer Kennung, oder null.
   static Spiel? finde(String? id) {

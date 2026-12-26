@@ -1,4 +1,4 @@
-// Datenlauf fuer Magic, Pokemon, Lorcana und Dragon Ball Fusion World.
+// Datenlauf fuer Magic, Pokemon, Lorcana, Dragon Ball Fusion World und Final Fantasy.
 //
 //   node scripts/spiele/lauf.js --ziel <ordner> [--vorher <ordner>] [--spiele mtg,pkm] [--ohne-meta]
 //
@@ -14,10 +14,16 @@ const fs = require("fs");
 const path = require("path");
 const G = require("./gemeinsam");
 
-const SPIELE = { mtg: require("./magic"), pkm: require("./pokemon"), lor: require("./lorcana"), fw: require("./fusionworld") };
+const SPIELE = {
+  mtg: require("./magic"),
+  pkm: require("./pokemon"),
+  lor: require("./lorcana"),
+  fw: require("./fusionworld"),
+  ff: require("./finalfantasy"),
+};
 
 /** Mindestzahl an Karten. Darunter ist eine Quelle kaputt, und der alte Katalog bleibt. */
-const MINDESTENS = { mtg: 90_000, pkm: 18_000, lor: 3_000, fw: 3_500 };
+const MINDESTENS = { mtg: 90_000, pkm: 18_000, lor: 3_000, fw: 3_500, ff: 5_000 };
 
 const QUELLEN = {
   playgroup: { id: "playgroup", name: "Playgroup.gg", url: "https://playgroup.gg/commanders", lizenz: "CC BY 4.0" },
@@ -81,7 +87,7 @@ async function karten(id, spiel, ordner, alt) {
       ({ katalog, preise, versionen } = await spiel.lade(cm, vorher));
       pruefe(katalog);
     } else {
-      katalog = mitAltenNamen(pruefe(await spiel.lade()), vorher);
+      katalog = mitAltenNamen(pruefe(await spiel.lade(cm, vorher)), vorher);
     }
     mitAusgaben(katalog, cm);
   } catch (e) {

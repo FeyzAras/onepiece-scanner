@@ -4,6 +4,8 @@ import 'package:onepiece_scanner/card_model.dart';
 import 'package:onepiece_scanner/card_versions.dart';
 import 'package:onepiece_scanner/cardmarket_link.dart';
 
+import 'hilfe/spiel_muster.dart';
+
 /// Links auf Cardmarket: Adresse, Filter, und welche Version sie oeffnen.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -51,6 +53,14 @@ void main() {
     test('Versions-Uebersicht: Kartenteil ohne V-Zusatz', () {
       expect(CardmarketLink.versionen('Kinemon-OP02-025'),
           'https://www.cardmarket.com/de/OnePiece/Cards/Kinemon-OP02-025/Versions');
+    });
+
+    test('Final Fantasy: gesucht wird mit der Nummer der Karte, nicht mit der des Nachdrucks', () {
+      // Der Nachdruck RE-137 heisst auf Cardmarket "Tifa (16-099)"
+      final tifa = musterKatalog('ff').karte('RE-137')!;
+      final ziel = zielFuerDruck(tifa);
+      expect(ziel.url, contains('/de/FinalFantasy/Products/'));
+      expect(ziel.url, contains('searchString=16-099'));
     });
 
     test('Suche: die Kartennummer als Suchbegriff, sauber kodiert', () {

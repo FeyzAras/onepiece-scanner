@@ -1,8 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
+import 'netz_datei.dart';
 
 /// Quellen, aus denen die App selbst eine Rangliste zeigt.
 ///
@@ -272,67 +270,19 @@ class MetaDaten {
   }
 }
 
-/// Laedt die Limitless-Auswertung: mitgeliefert, zuletzt geladen oder frisch - wie VersionStore.
-class MetaStore {
+/// Laedt die Limitless-Auswertung: mitgeliefert, zuletzt geladen oder frisch.
+class MetaStore extends NetzDatei<MetaDaten> {
   static const remoteUrl = 'https://raw.githubusercontent.com/FeyzAras/onepiece-scanner/master/docs/data/meta.json';
 
-  final String url;
-  final Future<Directory> Function() _ordner;
-
-  MetaStore({this.url = remoteUrl, Future<Directory> Function()? ordner})
-      : _ordner = ordner ?? getApplicationSupportDirectory;
-
-  Future<File> _datei() async => File('${(await _ordner()).path}${Platform.pathSeparator}meta.json');
-
-  static Future<MetaDaten?> gebuendelt() async {
-    try {
-      return MetaDaten.parse(await rootBundle.loadString('assets/meta.json'));
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<MetaDaten?> gespeichert() async {
-    try {
-      final datei = await _datei();
-      return await datei.exists() ? MetaDaten.parse(await datei.readAsString()) : null;
-    } catch (_) {
-      return null;
-    }
-  }
+  MetaStore({super.url = remoteUrl, super.ordner})
+      : super(name: 'meta.json', asset: 'assets/meta.json', parse: MetaDaten.parse);
 
   /// Der juengere von zuletzt geladenem und mitgeliefertem Stand: Direkt nach einem App-Update
   /// ist der mitgelieferte oft neuer.
+  @override
   Future<MetaDaten?> vorhanden() async {
-    final alt = await gespeichert(), mit = await gebuendelt();
+    final (alt, mit) = await (gespeichert(), gebuendelt()).wait;
     if (alt == null || mit == null) return alt ?? mit;
     return mit.stand.compareTo(alt.stand) > 0 ? mit : alt;
-  }
-
-  /// Holt den aktuellen Stand und legt ihn ab. Null, wenn das nicht klappt.
-  Future<MetaDaten?> abrufen() async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    try {
-      final request = await client.getUrl(Uri.parse(url));
-      final response = await request.close().timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) return null;
-      final roh = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 30));
-      final daten = MetaDaten.parse(roh);
-      if (daten == null) return null;
-      try {
-        final datei = await _datei();
-        await datei.parent.create(recursive: true);
-        final zwischen = File('${datei.path}.tmp');
-        await zwischen.writeAsString(roh, flush: true);
-        await zwischen.rename(datei.path);
-      } catch (_) {
-        // Ohne Zwischenspeicher geht es trotzdem weiter
-      }
-      return daten;
-    } catch (_) {
-      return null;
-    } finally {
-      client.close(force: true);
-    }
   }
 }

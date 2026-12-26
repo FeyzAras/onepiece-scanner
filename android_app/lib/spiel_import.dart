@@ -6,9 +6,10 @@ import 'card_versions.dart';
 import 'collection_import.dart';
 import 'csv_reader.dart';
 import 'druck_karte.dart';
+import 'final_fantasy.dart';
 import 'spiel_decks.dart';
 
-/// Listen fuer Magic, Pokémon, Lorcana und Fusion World einlesen.
+/// Listen fuer Magic, Pokémon, Lorcana, Fusion World und Final Fantasy einlesen.
 ///
 /// Anders als bei One Piece steht dort selten eine eindeutige Nummer in der Liste, sondern
 /// "4 Lightning Bolt" oder eine Tabelle mit Name, Set und Sammlernummer. Fehlt die Ausgabe,
@@ -119,7 +120,7 @@ class SpielImport {
       if (name.isEmpty && nummer.isEmpty && produkt == null) continue;
 
       var anzahl = _anzahl(CsvReader.field(z, spAnzahl));
-      if (_ja(CsvReader.field(z, spPlayset))) anzahl *= 4;
+      if (_ja(CsvReader.field(z, spPlayset))) anzahl *= katalog.spiel.id == 'ff' ? 3 : 4;
       final foil = _istFoil(CsvReader.field(z, spFoil));
 
       DruckKarte? karte;
@@ -179,6 +180,10 @@ class SpielImport {
   }
 
   static (DruckKarte?, String?) _suche(SpielKatalog katalog, {required String name, SpielSet? set, required String nummer}) {
+    if (katalog.spiel.id == 'ff') {
+      final k = FfNummern.finde('$nummer $name', katalog);
+      if (k != null) return (k, null);
+    }
     if (set != null && nummer.isNotEmpty) {
       // "080/198" -> "080"
       final treffer = set.aufgedruckt(nummer.split('/').first.trim());

@@ -47,9 +47,8 @@ function gruppenZusatz(g) {
 /**
  * Alle Fassungen je Nummer, die Grundfassung zuerst.
  *
- * [fest]: Map "Nummer|Produkt" -> Platz aus dem letzten Stand. Der Platz ist Teil der
- * Karten-ID ("-ALT2") und steht so in den Sammlungen - einmal vergeben, bleibt er. Neue
- * Fassungen kommen hinten dazu. Der Preis darf die Folge deshalb nie bestimmen.
+ * [fest]: Plaetze aus dem letzten Stand (G.festePlaetze). Der Platz bleibt, der Preis darf die
+ * Folge deshalb nie bestimmen.
  */
 function fassungenJeNummer(gruppen, fest = new Map()) {
   const je = new Map();
@@ -75,13 +74,7 @@ function fassungenJeNummer(gruppen, fest = new Map()) {
       (a, b) => rang(a) - rang(b) || (a.gruppe.publishedOn || "").localeCompare(b.gruppe.publishedOn || "") ||
         a.p.productId - b.p.productId,
     );
-    const platz = (f) => fest.get(`${nummer}|${f.p.productId}`);
-    const bekannte = liste.filter((f) => platz(f) !== undefined);
-    if (!bekannte.length) continue;
-    const folge = [];
-    for (const f of bekannte) folge[platz(f)] = f;
-    for (const f of liste) if (platz(f) === undefined) folge.push(f);
-    je.set(nummer, folge); // darf Luecken haben: verschwundene Fassungen geben ihren Platz nicht frei
+    je.set(nummer, G.aufPlaetze(liste, (f) => fest.get(`${nummer}|${f.p.productId}`)));
   }
   return je;
 }
@@ -128,15 +121,6 @@ function ordneZu(fassungen, produkte, haupt, ausgaben, stamm) {
   return zu;
 }
 
-/** Plaetze aus dem letzten Katalog, fuer [fassungenJeNummer]. */
-function festePlaetze(katalog) {
-  const fest = new Map();
-  for (const [stamm, karten] of Object.entries(katalog?.karten || {})) {
-    for (const [nr, , , produkt] of karten) fest.set(`${stamm}-${nr.split("-")[0]}|${produkt}`, altNr(nr));
-  }
-  return fest;
-}
-
 /**
  * [gruppen]: [{gruppe, produkte, preise}] von TCGCSV. [cm]: Cardmarket inkl. nonsingles.
  * [vorher]: der zuletzt veroeffentlichte Katalog oder null.
@@ -169,7 +153,7 @@ function baue(gruppen, cm, vorher = null) {
     gruppen.filter(({ gruppe }) => /^[A-Z]{2}\d{2}$/.test(gruppe.abbreviation || "")).map(({ gruppe }) => [gruppe.abbreviation, gruppe]),
   );
 
-  for (const [nummer, liste] of fassungenJeNummer(gruppen, festePlaetze(vorher))) {
+  for (const [nummer, liste] of fassungenJeNummer(gruppen, G.festePlaetze(vorher))) {
     const [stamm] = nummer.split("-");
     const vorhanden = liste.filter(Boolean);
     const daten = vorhanden.find((f) => wert(f.p, "CardType")) || vorhanden[0];
@@ -192,7 +176,7 @@ function baue(gruppen, cm, vorher = null) {
     }
     const gesehen = new Map();
     liste.forEach((f, i) => {
-      const id = `${nummer}${i === 0 ? "" : i === 1 ? "-ALT" : `-ALT${i}`}`;
+      const id = `${nummer}${G.altEndung(i)}`;
       const p = zu.get(i);
       if (p) preise[id] = p.amount;
       let name = i === 0 ? "" : f.zusatz || gruppenZusatz(f.gruppe);
@@ -219,7 +203,6 @@ function baue(gruppen, cm, vorher = null) {
   }
 
   const reihenfolge = [...jeSet].sort((a, b) => b[1].datum.localeCompare(a[1].datum) || a[0].localeCompare(b[0]));
-  const folge = (a, b) => G.nummernFolge(a[0].split("-")[0], b[0].split("-")[0]) || altNr(a[0]) - altNr(b[0]);
   const katalog = {
     v: 1,
     spiel: "fw",
@@ -228,33 +211,18 @@ function baue(gruppen, cm, vorher = null) {
     sets: reihenfolge.map(([code, s]) => [code, s.name, s.datum, 0]),
     typen: typen.liste,
     gruppen: spielkarten,
-    karten: Object.fromEntries(reihenfolge.map(([code, s]) => [code, s.karten.sort(folge)])),
+    karten: Object.fromEntries(reihenfolge.map(([code, s]) => [code, s.karten.sort(G.motivFolge)])),
   };
   const namen = Object.fromEntries([...benutzt].sort((a, b) => a - b).map((id) => [id, (ausgaben.get(id)?.label || `Ausgabe ${id}`).replace("Sonderausgabe FP", "Promos")]));
   return { katalog, preise, versionen: { asOf: cm.asOf, ausgaben: namen, ausgabePfade: {}, versionen } };
 }
 
-/** "001" -> 0, "001-ALT" -> 1, "001-ALT4" -> 4 */
-function altNr(nr) {
-  const m = /-ALT(\d*)$/.exec(nr);
-  return m ? Number(m[1] || 1) : 0;
-}
-
 async function lade(cm, vorher) {
-  const [uebersicht, versiegelt] = await Promise.all([
-    G.holeJson(`${TCGCSV}/groups`),
+  const [gruppen, versiegelt] = await Promise.all([
+    G.ladeTcgcsv(TCGCSV),
     G.holeJson("https://downloads.s3.cardmarket.com/productCatalog/productList/products_nonsingles_13.json"),
   ]);
-  const gruppen = [];
-  // Nacheinander mit kurzer Pause: Der Dienst ist kostenlos und bittet um Zurueckhaltung
-  for (const gruppe of uebersicht.results) {
-    const produkte = (await G.holeJson(`${TCGCSV}/${gruppe.groupId}/products`)).results;
-    await G.sleep(100);
-    const preise = (await G.holeJson(`${TCGCSV}/${gruppe.groupId}/prices`)).results;
-    await G.sleep(100);
-    gruppen.push({ gruppe, produkte, preise });
-  }
   return baue(gruppen, { ...cm, nonsingles: versiegelt.products }, vorher);
 }
 
-module.exports = { id: "fw", idCardmarket: 13, verlaufAbCent: 0, FORMATE, FLAG, NUMMER_RE, zerlegeName, fassungenJeNummer, festePlaetze, ordneZu, baue, lade };
+module.exports = { id: "fw", idCardmarket: 13, verlaufAbCent: 0, FORMATE, FLAG, NUMMER_RE, zerlegeName, fassungenJeNummer, ordneZu, baue, lade };

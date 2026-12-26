@@ -21,7 +21,7 @@ class PreisAlarmSpieleTest {
     @Test
     fun `jedes Spiel hat eigenen Ordner, eigenes Ziel und eigene Nummer`() {
         val alle = PreisAlarmSpiele.alle
-        assertEquals(listOf("op", "mtg", "pkm", "lor", "fw"), alle.map { it.id })
+        assertEquals(listOf("op", "mtg", "pkm", "lor", "fw", "ff"), alle.map { it.id })
         assertEquals(alle.size, alle.map { it.ordner }.toSet().size)
         assertEquals(alle.size, alle.map { it.ziel }.toSet().size)
         assertEquals(alle.size, alle.map { it.mitteilung }.toSet().size)

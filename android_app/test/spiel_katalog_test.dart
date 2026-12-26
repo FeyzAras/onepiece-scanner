@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onepiece_scanner/card_matcher.dart';
@@ -13,11 +14,12 @@ import 'hilfe/spiel_muster.dart';
 void main() {
   test('Spiele: feste Kennungen, One Piece ohne Anhang', () {
     // Diese Kennungen stecken in Speicherschluesseln auf den Geraeten
-    expect(Spiel.alle.map((s) => s.id), ['op', 'mtg', 'pkm', 'lor', 'fw']);
+    expect(Spiel.alle.map((s) => s.id), ['op', 'mtg', 'pkm', 'lor', 'fw', 'ff']);
     expect(Spiel.onePiece.bereich, '');
     expect(Spiel.magic.bereich, '_mtg');
     expect(Spiel.finde('xyz'), isNull);
     for (final s in Spiel.alle) {
+      expect(File(s.logo).existsSync(), isTrue, reason: 'Logo fehlt: ${s.logo}');
       expect(s.farbWerte.keys, containsAll(s.farbNamen.keys), reason: '${s.id}: jede Farbe hat einen Farbton');
       for (final l in s.metaLinks) {
         expect(l.url, startsWith('https://'));
@@ -148,7 +150,29 @@ void main() {
       expect(lies('fw', 'Vegeta\nBT12-034 SR').hinweis, contains('Masters'));
     });
 
+    test('Final Fantasy: Nummer unten, Nachdruck mit zwei Nummern, Lesefehler', () {
+      final r = lies('ff', 'AURON\nBackup  Guardian  X\nSQUARE ENIX CO., LTD.\n3O-OO1H').match!;
+      expect((r.card.id, r.nameConfirmed, r.sicher, r.artwork), ('30-001', true, true, ArtworkPick.fallback));
+      expect(r.variants.map((v) => v.id), ['30-001', '30-001-ALT']);
+      final re = lies('ff', 'Tifa\nRe-137C/16-099C').match!;
+      expect((re.card.id, re.sicher, re.artwork), ('RE-137', true, ArtworkPick.byImage));
+      // Vorn unlesbar: Es ist trotzdem der Nachdruck, nur nicht mehr sicher
+      final halb = lies('ff', 'Tifa\nR-I37C/16-099C').match!;
+      expect((halb.card.id, halb.sicher), ('RE-137', false));
+      expect(lies('ff', 'Ifrit\nSummon\n30-O10R').match!.card.id, '30-010', reason: 'der Zusatz (XVI) steht nicht auf der Karte');
+    });
+
+    test('Final Fantasy: ohne Name zaehlt der Buchstabe, ein fremder Name widerspricht', () {
+      final r = lies('ff', 'unlesbar\n1-182L').match!;
+      expect((r.card.id, r.sicher), ('1-182', false));
+      expect(lies('ff', 'unlesbar\n1-182').match, isNull);
+      expect(lies('ff', 'Tifa\n1-182L').match, isNull);
+      expect(lies('ff', 'Auron\nBackup').nameOnlyHint, 'Auron');
+      expect(lies('ff', 'Auron\n99-001H').match, isNull);
+    });
+
     test('ID in beliebigem Text', () {
+      expect(SpielMatcher(musterKatalog('ff')).findNumber('Tifa 16-099C NM'), '16-099');
       expect(SpielMatcher(musterKatalog('mtg')).findNumber('Boseiju NEO 266 NM'), 'NEO-266');
       expect(SpielMatcher(musterKatalog('fw')).findNumber('4x FB01-010'), 'FB01-010');
       expect(SpielMatcher(musterKatalog('fw')).findNumber('nichts'), isNull);
@@ -160,6 +184,14 @@ void main() {
       expect(m.variantsOf(m.byId('NEO-302')!).map((k) => k.id), ['NEO-302']);
       expect(m.ausgabenVon(m.byId('CMM-396')!).map((k) => k.id), ['CMM-396', 'LEA-270']);
     });
+
+    test('Fassungen: Full Art mit eigener Foil bleibt bei sich', () {
+      final m = SpielMatcher(musterKatalog('ff'));
+      final foil = m.byId('30-001-ALT-FOIL')!;
+      expect((foil.baseId, foil.motivName), ('30-001', 'Full Art · Foil'));
+      expect(m.variantsOf(foil).map((k) => k.id), ['30-001-ALT', '30-001-ALT-FOIL']);
+      expect(m.variantsOf(m.byId('30-001-FOIL')!).map((k) => k.id), ['30-001', '30-001-FOIL']);
+    });
   });
 
   test('abstandHoechstens', () {
@@ -168,5 +200,30 @@ void main() {
     expect(abstandHoechstens('lightning', 'lghtnlng', 2), isTrue);
     expect(abstandHoechstens('abc', 'abcd', 1), isTrue);
     expect(abstandHoechstens('abc', 'xyz', 2), isFalse);
+  });
+
+  test('Vorauswahl nach Buchstaben verliert keinen aehnlichen Namen', () {
+    final zufall = Random(11);
+    const zeichen = 'abcdefghijklmnopqrstuvwxyz0123456789 ';
+    String z() => zeichen[zufall.nextInt(zeichen.length)];
+    for (var i = 0; i < 20000; i++) {
+      final a = [for (var n = 0; n < 6 + zufall.nextInt(20); n++) z()];
+      final b = [...a];
+      final fehler = 1 + zufall.nextInt(2);
+      for (var f = 0; f < fehler; f++) {
+        final wo = zufall.nextInt(b.length);
+        switch (zufall.nextInt(3)) {
+          case 0:
+            b[wo] = z();
+          case 1:
+            b.removeAt(wo);
+          default:
+            b.insert(wo, z());
+        }
+      }
+      final x = a.join(), y = b.join();
+      expect(abstandHoechstens(x, y, fehler), isTrue, reason: '$x / $y');
+      expect(maskenAbstandHoechstens(buchstabenMaske(x), buchstabenMaske(y), 2 * fehler), isTrue, reason: '$x / $y');
+    }
   });
 }

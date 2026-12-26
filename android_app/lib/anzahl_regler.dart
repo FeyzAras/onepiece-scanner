@@ -119,7 +119,7 @@ class ZuletztGescannt extends StatelessWidget {
                           children: [
                             Flexible(
                               child: Text(
-                                [karte.baseId, if (karte.foil) karte.motivName, karte.produkt ?? ''].join(' · '),
+                                [karte.baseId, if (karte.alt) karte.motivName, karte.produkt ?? ''].join(' · '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 11, color: kGold),

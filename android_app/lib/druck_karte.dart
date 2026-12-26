@@ -59,6 +59,12 @@ final Map<int, String> _ohneAkzent = () {
   return karte;
 }();
 
+/// "Ifrit (XVI)" -> "Ifrit". Bei Final Fantasy steht in Klammern, aus welchem Spiel eine Figur
+/// stammt oder welche der gleichnamigen Karten gemeint ist - auf der Karte steht das nicht.
+String ohneKlammern(String name) => name.replaceAll(_klammerRe, '').trim();
+
+final _klammerRe = RegExp(r'\s*\([^()]*\)');
+
 /// Kartennummer zum Vergleichen: gross, ohne fuehrende Nullen ("080" -> "80", "TG07" -> "TG7").
 String nummerKurz(String nr) {
   final m = _nummerRe.firstMatch(nr);
@@ -151,7 +157,7 @@ class SpielKarte {
   /// Erlaubte Exemplare im Deck: 0 = wie im Spiel ueblich, 99 = beliebig viele.
   final int hoechstens;
 
-  /// Kartennummer, wenn sie auf jeder Ausgabe gleich ist (Fusion World). Sonst leer.
+  /// Kartennummer, wenn sie auf jeder Ausgabe steht (Fusion World, Final Fantasy). Sonst leer.
   final String nummer;
   final int kampfkraft;
 
@@ -254,6 +260,7 @@ class DruckKarte implements OpCard {
           fassungen: fassungen,
           idProduct: idFoil != 0 ? idFoil : idProduct,
           cardmarketPfad: cardmarketPfad,
+          motiv: motiv,
           ordnung: ordnung,
           foil: true,
         );
@@ -343,8 +350,9 @@ class DruckKarte implements OpCard {
 
   @override
   String get motivName {
-    if (foil) return spiel.foilName ?? 'Foil';
-    if (nr.contains('-ALT')) return motiv ?? 'Parallele';
+    final motivText = nr.contains('-ALT') ? motiv ?? 'Parallele' : null;
+    if (foil) return [?motivText, spiel.foilName ?? 'Foil'].join(' · ');
+    if (motivText != null) return motivText;
     return fassungen == 2 ? 'nur ${spiel.foilName ?? 'Foil'}' : 'Normal';
   }
 
@@ -458,6 +466,7 @@ class SpielKatalog {
           merke(n, platz);
           final trenner = n.indexOf(' // ');
           if (trenner > 0) merke(n.substring(0, trenner), platz);
+          if (spielId == 'ff') merke(ohneKlammern(n), platz);
         }
       }
 

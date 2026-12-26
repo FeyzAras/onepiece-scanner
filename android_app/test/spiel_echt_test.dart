@@ -1,5 +1,5 @@
 // Abgleich mit den echten Katalogen eines Datenlaufs. Laeuft nur, wenn SPIEL_DATEN auf dessen
-// Ordner zeigt (darin mtg/, pkm/, lor/, fw/):
+// Ordner zeigt (darin mtg/, pkm/, lor/, fw/, ff/):
 //
 //   $env:SPIEL_DATEN = 'C:\...\daten'; flutter test test/spiel_echt_test.dart
 //
@@ -249,8 +249,38 @@ void main() {
     });
   });
 
+  group('Final Fantasy', skip: ohne, () {
+    late SpielKatalog k;
+    late SpielMatcher m;
+    setUpAll(() {
+      k = katalog('ff');
+      m = SpielMatcher(k);
+    });
+    bool grund(DruckKarte d) => !d.alt && RegExp(r'^\d+$').hasMatch(d.nr) && RegExp(r'^(\d+|RE|PR)$').hasMatch(d.set.code);
+    // Aufgedruckt ist "Re-137C/16-099C", bei der ersten Ausgabe nur "16-099C"
+    String nummer(DruckKarte d) {
+      final vorn = '${{'RE': 'Re'}[d.set.code] ?? d.set.code}-${d.nr}${d.rarity.isEmpty ? '' : d.rarity[0]}';
+      return d.id == d.karte.nummer || d.karte.nummer.isEmpty ? vorn : '$vorn/${d.karte.nummer}${d.rarity.isEmpty ? '' : d.rarity[0]}';
+    }
+
+    test('Name und Kartennummer', () {
+      pruefe(
+        'Name und Nummer',
+        probe(k, 2000, grund),
+        m,
+        (d) => '${ohneKlammern(d.name)}\nForward SOLDIER VII\nWhen ${ohneKlammern(d.name)} enters the field, draw 1 card.\n${nummer(d)}\n7000\n© SQUARE ENIX',
+        karteMin: 0.98,
+        druckMin: 0.97,
+      );
+    });
+
+    test('Nummer allein', () {
+      pruefe('nur Nummer', probe(k, 1000, grund), m, (d) => 'Forward SOLDIER VII\n${nummer(d)}\n7000', karteMin: 0.97, druckMin: 0.96);
+    });
+  });
+
   test('CardMatcher-Schnittstelle: jede Karte ist ueber ihre ID wiederzufinden', skip: ohne, () {
-    for (final id in ['mtg', 'pkm', 'lor', 'fw']) {
+    for (final id in ['mtg', 'pkm', 'lor', 'fw', 'ff']) {
       final CardMatcher m = SpielMatcher(katalog(id));
       for (final d in probe(katalog(id), 3000, (_) => true)) {
         expect(m.byId(d.id), same(d));

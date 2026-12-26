@@ -30,9 +30,10 @@ class QuellenSeite extends StatelessWidget {
     'mtg': 'Magic: The Gathering, Karten und Bilder © Wizards of the Coast. Inoffizieller Fan-Inhalt nach der '
         'Fan Content Policy, von Wizards weder genehmigt noch unterstützt.',
     'pkm': 'Pokémon, Karten und Bilder © Nintendo, Creatures, GAME FREAK und The Pokémon Company.',
-    'lor': 'Disney Lorcana © Disney, Kartenspiel von Ravensburger. Diese App nutzt Marken und Bilder von Disney und '
-        'Ravensburger nach der Community Code Policy, kostenlos und ohne Billigung durch Disney oder Ravensburger.',
+    'lor': 'Disney Lorcana, Karten und Bilder © Disney, Kartenspiel von Ravensburger. Inoffizielle App, von Disney und '
+        'Ravensburger weder genehmigt noch unterstützt.',
     'fw': 'Dragon Ball Super © Bird Studio/Shueisha, Toei Animation. Kartenspiel © Bandai.',
+    'ff': 'Final Fantasy, Karten und Bilder © Square Enix. Kartenspiel entwickelt mit Hobby Japan.',
   };
 
   @override
@@ -56,6 +57,7 @@ class QuellenSeite extends StatelessWidget {
             child: Text(
               'Die Stufen S bis D in den Ranglisten berechnet diese App aus den genannten Daten.\n\n'
               '${_rechte[spiel.id] ?? ''}\n\n'
+              'Die Logos der Spiele sind Marken ihrer Hersteller und dienen hier nur zur Kennzeichnung.\n\n'
               'Private App ohne Werbung. Keine Verbindung zu Herstellern oder Cardmarket.',
               style: const TextStyle(fontSize: 12, color: kDim, height: 1.5),
             ),

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,6 +25,7 @@ import 'karten_view.dart';
 import 'meta_model.dart';
 import 'my_decks.dart';
 import 'my_decks_view.dart';
+import 'netz_datei.dart';
 import 'overview_view.dart';
 import 'preis_aenderungen_view.dart';
 import 'preis_alarm.dart';
@@ -100,6 +100,7 @@ class HomePageState extends State<HomePage> {
   /// Alle Cardmarket-Versionen je Kartennummer, mit Ausgabe und Preis.
   VersionsDaten? _versionen;
   final VersionStore _versionStore = VersionStore();
+  final PriceStore _preisStore = PriceStore();
 
   /// Gespeicherte Scans, zu denen der mitgelieferte Katalog keine Karte kennt.
   ///
@@ -125,6 +126,7 @@ class HomePageState extends State<HomePage> {
   /// Ranglisten nach Siegquote (Limitless).
   MetaDaten? _meta;
   final MetaStore _metaStore = MetaStore();
+  final DeckStore _deckStore = DeckStore();
 
   /// Verlauf der entfernten Karten. Gespeichert wird er mit der Sammlung.
   final GeloeschteKarten _geloescht = GeloeschteKarten();
@@ -365,9 +367,10 @@ class HomePageState extends State<HomePage> {
   }
 
   Future<void> _load() async {
-    final raw = await rootBundle.loadString('assets/cards.json');
-    final cards = (jsonDecode(raw) as List).cast<Map<String, dynamic>>().map(OpCard.fromJson).toList();
-    final matcher = CardMatcher(cards);
+    // Der Katalog aendert sich im Betrieb nicht - nach dem Wiederherstellen einer Sicherung
+    // muss nur die Sammlung neu gelesen werden
+    final matcher = _matcher ?? await NetzDatei.ausAsset('assets/cards.json', CardMatcher.ausJson);
+    if (matcher == null) throw StateError('assets/cards.json ist unlesbar');
     try {
       _setInfos = SetInfo.parseAll(await rootBundle.loadString('assets/sets.json'));
     } catch (_) {
@@ -380,6 +383,7 @@ class HomePageState extends State<HomePage> {
     // Neben den Preisen, nicht danach: Bei schlechtem Empfang warten die bis zu einer Minute auf
     // ihren Abruf - so lange stuende im Deck-Reiter ein Ladekreis, obwohl alles schon da ist
     final decks = _loadDecks();
+    unawaited(PriceStore.altenZwischenspeicherLeeren());
     await _loadPrices();
     await _loadVersionen();
     _alteWahlUebersetzen(state.legacyPriceAmounts, matcher);
@@ -538,7 +542,7 @@ class HomePageState extends State<HomePage> {
   /// Versionen: zuerst der vorhandene Stand (zuletzt geladen oder mitgeliefert), dann im
   /// Hintergrund der frische. Ohne Netz bleibt die App sofort benutzbar.
   Future<void> _loadVersionen() async {
-    final vorhanden = await _versionStore.gespeichert() ?? await VersionStore.gebuendelt();
+    final vorhanden = await _versionStore.vorhanden();
     if (mounted && vorhanden != null) setState(() => _versionen = vorhanden);
     unawaited(_versionStore.abrufen().then((frisch) {
       if (mounted && frisch != null) setState(() => _versionen = frisch);
@@ -546,9 +550,9 @@ class HomePageState extends State<HomePage> {
   }
 
   Future<void> _loadPrices() async {
-    final cached = await PriceStore.loadCached();
+    final cached = await _preisStore.vorhanden();
     if (mounted && cached != null) setState(() => _livePrices = cached);
-    final remote = await PriceStore.fetchRemote();
+    final remote = await _preisStore.abrufen();
     if (mounted && remote != null) setState(() => _livePrices = remote);
   }
 
@@ -585,10 +589,10 @@ class HomePageState extends State<HomePage> {
       if (mounted && meta != null) setState(() => _meta = meta);
     }
     if (_decks == null) {
-      final decks = await DeckStore.vorhanden();
+      final decks = await _deckStore.vorhanden();
       if (mounted && decks != null) setState(() => _decks = decks);
     }
-    final (meta, decks) = await (_metaStore.abrufen(), DeckStore.fetchRemote()).wait;
+    final (meta, decks) = await (_metaStore.abrufen(), _deckStore.abrufen()).wait;
     if (!mounted) return;
     setState(() {
       if (meta != null) _meta = meta;
@@ -810,7 +814,7 @@ class HomePageState extends State<HomePage> {
 
   /// "Parallele" bei One Piece, "NEO-266 Foil" bei Magic.
   String _ausgabeText(OpCard card) =>
-      spiel.vieleAusgaben ? '${card.baseId}${card.foil ? ' ${card.motivName}' : ''}' : card.motivName;
+      spiel.vieleAusgaben ? '${card.baseId}${card.alt ? ' ${card.motivName}' : ''}' : card.motivName;
 
   /// Mehrere Karten auf einmal vormerken, mit Rueckmeldung.
   void _aufWunschliste(Map<String, int> karten) {

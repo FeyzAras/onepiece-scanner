@@ -1,7 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'netz_datei.dart';
 
 /// Tagesaktuelle Preise, die die App beim Start aus dem Projekt-Repository nachlaedt.
 ///
@@ -53,38 +54,17 @@ class LivePrices {
   }
 }
 
-class PriceStore {
-  static const _cacheKey = 'prices_cache_v1';
-  static const _remoteUrl =
-      'https://raw.githubusercontent.com/FeyzAras/onepiece-scanner/master/docs/data/prices.json';
+class PriceStore extends NetzDatei<LivePrices> {
+  static const remoteUrl = 'https://raw.githubusercontent.com/FeyzAras/onepiece-scanner/master/docs/data/prices.json';
 
-  static Future<LivePrices?> loadCached() async {
+  PriceStore({super.url = remoteUrl, super.ordner}) : super(name: 'prices.json', parse: LivePrices.parse);
+
+  /// Bis v0.18 lagen Preise und Decklisten in den Einstellungen - ueber 2 MB, die bei jedem
+  /// Start gelesen und bei jedem Speichern der Sammlung neu geschrieben wurden.
+  static Future<void> altenZwischenspeicherLeeren() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_cacheKey);
-    return raw == null ? null : LivePrices.parse(raw);
-  }
-
-  /// Holt den aktuellen Stand. Gibt null zurueck, wenn das nicht klappt - dann bleibt
-  /// der vorhandene Stand bestehen.
-  ///
-  /// Mit Zeitlimits: Ohne sie haelt eine haengende Verbindung (WLAN mit Anmeldeseite) die
-  /// ganze Startkette auf - Decklisten und Update-Pruefung warten dahinter.
-  static Future<LivePrices?> fetchRemote() async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    try {
-      final request = await client.getUrl(Uri.parse(_remoteUrl));
-      final response = await request.close().timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) return null;
-      final raw = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 30));
-      final parsed = LivePrices.parse(raw);
-      if (parsed == null) return null;
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_cacheKey, raw);
-      return parsed;
-    } catch (_) {
-      return null;
-    } finally {
-      client.close(force: true);
+    for (final k in const ['prices_cache_v1', 'decks_cache_v1']) {
+      if (prefs.containsKey(k)) await prefs.remove(k);
     }
   }
 }

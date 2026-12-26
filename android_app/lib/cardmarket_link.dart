@@ -122,13 +122,15 @@ CardmarketZiel zielFuer(String nummer, KartenVersion? version, {Spiel spiel = Sp
   return (url: CardmarketLink.suche(nummer, spiel: spiel), seite: CardmarketSeite.suche);
 }
 
-/// Wohin der Link bei Magic, Pokémon und Lorcana fuehrt. Dort ist jeder Druck ein eigenes
+/// Wohin der Link bei Magic, Pokémon, Lorcana und Final Fantasy fuehrt. Dort ist jeder Druck ein eigenes
 /// Produkt, eine Versionswahl gibt es nicht:
 ///
 /// * Lorcana: LorcanaJSON nennt die genaue Adresse der Produktseite.
 /// * Magic: die Kurzadresse mit der Produktnummer; Cardmarket leitet sie auf die Seite um.
 /// * Pokémon: Ob die Kurzadresse dort geht, ist nicht belegt. Deshalb die Trefferliste in der
 ///   richtigen Ausgabe.
+/// * Final Fantasy: Cardmarket nennt die Nummer im Namen ("Auron (30-001)"). Die Suche danach
+///   zeigt normale Karte, Full Art und Nachdrucke nebeneinander.
 CardmarketZiel zielFuerDruck(DruckKarte k) {
   final spiel = k.spiel;
   final pfad = k.cardmarketPfad?.split('/');
@@ -141,8 +143,14 @@ CardmarketZiel zielFuerDruck(DruckKarte k) {
   if (spiel.id == Spiel.pokemon.id && k.set.idExpansion != 0) {
     return (url: CardmarketLink.inAusgabe(k.set.idExpansion, k.name, spiel: spiel), seite: CardmarketSeite.inAusgabe);
   }
-  return (url: CardmarketLink.suche(k.name, spiel: spiel), seite: CardmarketSeite.suche);
+  return (url: CardmarketLink.suche(_suchwort(k), spiel: spiel), seite: CardmarketSeite.suche);
 }
+
+/// Wonach auf Cardmarket gesucht wird: die Nummer, wenn sie auf jeder Ausgabe steht, sonst der Name.
+String _suchwort(OpCard k) => switch (k) {
+      DruckKarte(:final karte) when k.spiel.vieleAusgaben => karte.nummer.isEmpty ? k.name : karte.nummer,
+      _ => k.baseId,
+    };
 
 /// Oeffnet eine Cardmarket-Adresse. Klappt das nicht, bietet ein Dialog die Adresse zum
 /// Kopieren an - ein Dialog statt einer SnackBar, weil die unter dem Kartenblatt laege.
@@ -211,8 +219,10 @@ class CardmarketAngebote extends StatelessWidget {
       CardmarketSeite.suche => (
           Icons.search,
           'Auf Cardmarket suchen',
-          'Keine Cardmarket-Version bekannt – öffnet die Suche nach '
-              '${karte.spiel.vieleAusgaben ? '„${karte.name}"' : karte.baseId}',
+          k is DruckKarte && k.spiel.vieleAusgaben && k.karte.nummer.isNotEmpty
+              ? 'Öffnet die Suche nach ${_suchwort(k)} – dort die Karte antippen'
+              : 'Keine Cardmarket-Version bekannt – öffnet die Suche nach '
+                  '${k.spiel.vieleAusgaben ? '„${k.name}"' : k.baseId}',
         ),
     };
     return Padding(

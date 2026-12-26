@@ -724,7 +724,9 @@ class _CollectionViewState extends State<CollectionView> {
               maxLines: 1, overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
           Text(
-            stack.card.foil ? '${stack.card.baseId} · ${stack.card.motivName}' : stack.card.id,
+            stack.card.foil || (stack.card.alt && widget.spiel.vieleAusgaben)
+                ? '${stack.card.baseId} · ${stack.card.motivName}'
+                : stack.card.id,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 10, color: kDim),
@@ -882,7 +884,7 @@ class _CollectionViewState extends State<CollectionView> {
   Future<void> _motivWaehlen(BuildContext ctx, StackedCard stack, OpCard ziel, {bool wahlZuruecksetzen = false}) async {
     var eintraege = [stack.entries.first];
     final wechsel = ziel is DruckKarte && widget.spiel.vieleAusgaben
-        ? 'Sollen alle auf „${ziel.set.name}${ziel.foil ? ' (${ziel.motivName})' : ''}" wechseln oder nur eins?'
+        ? 'Sollen alle auf „${ziel.set.name}${ziel.alt ? ' (${ziel.motivName})' : ''}" wechseln oder nur eins?'
         : 'Sollen alle das Motiv „${ziel.motivName}" bekommen oder nur eins?';
     if (stack.count > 1) {
       final alle = await showDialog<bool>(

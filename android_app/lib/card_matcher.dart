@@ -1,5 +1,6 @@
+import 'dart:convert';
+
 import 'card_model.dart';
-import 'druck_karte.dart';
 import 'image_hash.dart';
 
 /// Ergebnis eines Erkennungsversuchs.
@@ -44,9 +45,9 @@ class MatchResult {
           : 'number';
   bool get hasVariants => variants.length > 1;
 
-  /// Was der Scanner mehrmals lesen muss: die Karte - oder die Spielkarte, solange ihre
-  /// Ausgabe von Bild zu Bild wechseln kann.
-  String get schluessel => card is DruckKarte ? card.gruppe : card.id;
+  /// Was der Scanner mehrmals lesen muss: die Karte, nicht das Motiv oder die Ausgabe - die
+  /// koennen von Bild zu Bild wechseln, ohne dass die Karte eine andere waere.
+  String get schluessel => card.gruppe;
 }
 
 enum ArtworkPick {
@@ -124,6 +125,12 @@ class CardMatcher {
       : _byId = {for (final c in cards) c.id.toUpperCase(): c},
         _byBaseId = _groupByBase(cards),
         _byProductId = _groupByProduct(cards);
+
+  /// Der mitgelieferte Katalog (assets/cards.json). Zum Lesen neben der Oberflaeche, deshalb
+  /// wird hier auch gleich aufbereitet, was sonst beim ersten Scan anfiele.
+  static CardMatcher ausJson(String roh) =>
+      CardMatcher([for (final j in jsonDecode(roh) as List) OpCard.fromJson(j as Map<String, dynamic>)])
+        .._bestNameGuess(' ');
 
   /// Cardmarkets Produktnummer -> Karte. Nur eindeutige Zuordnungen.
   ///
@@ -263,13 +270,21 @@ class CardMatcher {
     return null;
   }
 
+  /// Jeder Name einmal, so normalisiert wie der gelesene Text. Ohne diesen Merker wurden bei
+  /// jedem Bild ohne Nummer alle Namen neu zerlegt.
+  late final Map<String, String> _namen = () {
+    final m = <String, String>{};
+    for (final name in {for (final c in cards) c.name}) {
+      final n = normalizeTokens(name).join(' ');
+      if (n.length > 4) m.putIfAbsent(n, () => name);
+    }
+    return m;
+  }();
+
   String? _bestNameGuess(String joined) {
     if (joined.isEmpty) return null;
-    for (final card in cards) {
-      final nameTokens = normalizeTokens(card.name);
-      if (nameTokens.isEmpty) continue;
-      final nameJoined = nameTokens.join(' ');
-      if (nameJoined.length > 4 && joined.contains(nameJoined)) return card.name;
+    for (final e in _namen.entries) {
+      if (joined.contains(e.key)) return e.value;
     }
     return null;
   }

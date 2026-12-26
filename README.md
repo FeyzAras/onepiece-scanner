@@ -2,7 +2,7 @@
 
 Kamera auf eine Sammelkarte halten — sie wird **automatisch erkannt** und landet mit echtem
 Cardmarket-Preis in deiner Sammlung. Kein Knopfdruck pro Karte. Für **One Piece**, **Magic: The
-Gathering**, **Pokémon**, **Disney Lorcana** und **Dragon Ball Super Fusion World**.
+Gathering**, **Pokémon**, **Disney Lorcana**, **Dragon Ball Super Fusion World** und **Final Fantasy**.
 
 ---
 
@@ -34,23 +34,23 @@ nur One Piece.
 
 ---
 
-## Fünf Spiele, eine App
+## Sechs Spiele, eine App
 
 Beim Start wählst du das Spiel. Jedes hat seine **eigene Sammlung**, eigene Ordner, Wunschliste, Decks
 und eigenen Preisalarm.
 
-| | One Piece | Magic | Pokémon | Lorcana | Dragon Ball |
-| --- | --- | --- | --- | --- | --- |
-| Karten im Katalog (Drucke) | 5.247 | 103.854 | 21.439 | 3.556 | 4.615 |
-| Scannen, Sammlung, Preise, Preisverlauf, Alarm | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Eigene Decks mit Regelprüfung | ✓ | 9 Formate, mit Bannliste | Standard, Expanded | Core, Infinity | ✓ |
-| Ranglisten in der App | Siegquote, Platzierungen | Commander, cEDH und 8 weitere Formate | Standard, Expanded | nur ältere Turniere | – (Links) |
-| Foil / Reverse Holo mit eigenem Preis | – | ✓ | ✓ | ✓ | – |
+| | One Piece | Magic | Pokémon | Lorcana | Dragon Ball | Final Fantasy |
+| --- | --- | --- | --- | --- | --- | --- |
+| Karten im Katalog (Drucke) | 5.247 | 103.854 | 21.439 | 3.556 | 4.615 | 5.692 |
+| Scannen, Sammlung, Preise, Preisverlauf, Alarm | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Eigene Decks mit Regelprüfung | ✓ | 9 Formate, mit Bannliste | Standard, Expanded | Core, Infinity | ✓ | ✓ |
+| Ranglisten in der App | Siegquote, Platzierungen | Commander, cEDH und 8 weitere Formate | Standard, Expanded | nur ältere Turniere | – (Links) | – (Links) |
+| Foil / Reverse Holo mit eigenem Preis | – | ✓ | ✓ | ✓ | – | ✓ |
 
 **Magic** hat dazu alle **Precon-Decks** (752, davon 186 Commander-Decks) mit Inhalt, heutigem Wert und
 dem, was du davon schon besitzt. Die **Commander-Rangliste** beruht auf 1,3 Millionen Partien.
 
-Die Karten der vier neuen Spiele lädt die App beim ersten Öffnen (Magic 4,7 MB, die anderen unter
+Die Karten der anderen fünf Spiele lädt die App beim ersten Öffnen (Magic 4,7 MB, die anderen unter
 0,5 MB). Danach funktionieren Scannen und Suchen auch ohne Netz.
 
 ---
@@ -60,7 +60,7 @@ Die Karten der vier neuen Spiele lädt die App beim ersten Öffnen (Magic 4,7 MB
 Am Beispiel One Piece — die anderen Spiele funktionieren genauso, soweit nichts anderes dabeisteht.
 
 **Scannen ohne Knopfdruck** — Kamera läuft, solange der Scan-Reiter offen ist; Karte in den
-Rahmen halten genügt.
+Rahmen halten genügt. Ist es zu dunkel, schaltet ein Knopf die Lampe des Handys ein.
 
 **Erkennung über die Kartennummer** statt über den Namen. Der Name reicht nicht: Viele Karten
 heißen gleich, und Namen anderer Karten stehen im Effekttext — beim Scannen von „Snake Dance"
@@ -153,10 +153,10 @@ Katalog und entsprechend gekennzeichnet.
 | --- | --- |
 | `android_app/` | Die Android-App (Flutter). Hauptvariante. |
 | `docs/` | Die Web-Version (PWA), wird von GitHub Pages ausgeliefert |
-| `scripts/` | Datenpflege: Kartenkatalog, Preise, Bild-Fingerabdrücke, Decklisten; `scripts/spiele/` für Magic, Pokémon, Lorcana und Fusion World |
+| `scripts/` | Datenpflege: Kartenkatalog, Preise, Bild-Fingerabdrücke, Decklisten; `scripts/spiele/` für die anderen fünf Spiele |
 | `data/` | Zwischenstände der Datenpipeline (nicht versioniert) |
 | `.github/workflows/` | Tägliche Aktualisierung von Preisen, Decklisten und den Daten der weiteren Spiele |
-| Branch `daten` | Karten, Preise und Ranglisten der vier weiteren Spiele, wird täglich ersetzt |
+| Branch `daten` | Karten, Preise und Ranglisten der fünf weiteren Spiele, wird täglich ersetzt |
 
 ### Technik
 
@@ -172,9 +172,9 @@ auf dem Gerät auf. Kartenbilder werden nachgeladen und zwischengespeichert.
 ```bash
 cd android_app
 flutter pub get
-flutter test                        # 502 Tests, laufen ohne Gerät
+flutter test                        # 539 Tests, laufen ohne Gerät
 (cd android && ./gradlew :app:testDebugUnitTest)  # 20 Kotlin-Tests des Preisalarms
-npm run test:data                   # 88 Tests der Datenaufbereitung (aus dem Hauptordner)
+npm run test:data                   # 93 Tests der Datenaufbereitung (aus dem Hauptordner)
 flutter build apk --release --split-per-abi
 # Ergebnis: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```
@@ -187,7 +187,7 @@ den Play Store bräuchte es einen eigenen Signaturschlüssel.
 ```bash
 npm install
 npm run data:all     # One Piece: Katalog, Preise, Bild-Fingerabdrücke, Decks, verteilen
-npm run data:spiele  # Magic, Pokémon, Lorcana, Fusion World
+npm run data:spiele  # die anderen fünf Spiele
 npm test             # Erkennungslogik und Preise prüfen
 ```
 
@@ -220,10 +220,10 @@ verwerfen.
 | Pokémon: Karten und Bilder | [TCGdex](https://tcgdex.dev) (MIT) |
 | Lorcana: Karten | [LorcanaJSON](https://lorcanajson.org) (MIT) |
 | Pokémon, Lorcana: Turniere | [Limitless](https://play.limitlesstcg.com) |
-| Fusion World: Karten und Bilder | [TCGCSV](https://tcgcsv.com) |
+| Fusion World, Final Fantasy: Karten und Bilder | [TCGCSV](https://tcgcsv.com) |
 
 Dieses Projekt ist ein privates Hilfsmittel und steht in keiner Verbindung zu den genannten Seiten oder
-den Herstellern der Spiele. Spiele, Namen und Kartenbilder gehören ihren jeweiligen Rechteinhabern.
+den Herstellern der Spiele. Spiele, Namen, Logos und Kartenbilder gehören ihren jeweiligen Rechteinhabern.
 
 ---
 
@@ -233,8 +233,10 @@ den Herstellern der Spiele. Spiele, Namen und Kartenbilder gehören ihren jeweil
 - **Magic: Die Ausgabe steht nur winzig auf der Karte.** Ist die Zeile unten links nicht lesbar, stimmt
   die Karte, die Ausgabe ist aber ein Vorschlag — ein Tipp auf „Andere Ausgabe wählen" berichtigt sie.
 - **Lorcana hat keine aktuellen freien Turnierdaten** (die neuesten sind vom November 2025), **Dragon
-  Ball gar keine freie Rangliste.** Dort führen Links zu den Tierlists im Browser.
+  Ball und Final Fantasy gar keine freie Rangliste.** Dort führen Links zu den Tierlists im Browser.
 - **Dragon Ball heißt hier Fusion World.** Das ältere Spiel „Masters" fehlt.
+- **Final Fantasy: Full-Art-Karten tragen dieselbe Nummer wie die normalen.** Die App trägt die normale ein,
+  umgestellt wird in den Kartendetails. Die Sperrliste prüft sie nicht.
 - **Precons haben keine eigene Rangliste.** Angezeigt wird, wie gut ihr Commander in allen Decks
   abschneidet.
 - **Magic-Karten unter 50 Cent und Pokémon-Karten unter 20 Cent haben keine Preiskurve.**

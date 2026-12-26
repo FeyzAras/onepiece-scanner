@@ -15,6 +15,7 @@ import 'hilfe/spiel_muster.dart';
 
 void main() {
   final mtg = musterKatalog('mtg'), pkm = musterKatalog('pkm'), lor = musterKatalog('lor'), fw = musterKatalog('fw');
+  final ff = musterKatalog('ff');
 
   MeinDeck deck(Map<String, int> karten, String format, {String? a, String? b}) =>
       probeDeck((leaderId: a, partnerId: b, karten: karten), format);
@@ -81,6 +82,22 @@ void main() {
     expect(SpielRegeln.pruefen(deck({'S1-1': 4}, 'core'), lor).jeKarte['S1-1'], contains('nicht erlaubt'));
   });
 
+  test('Final Fantasy: 50 Karten, drei je Nummer, Limit Break zaehlt extra', () {
+    final r = SpielRegeln.pruefen(deck({'30-001': 2, '30-001-ALT': 1, '30-010': 3, '22-120': 3}, 'standard'), ff);
+    expect(r.anzahl, 6);
+    expect(r.jeKarte, isEmpty);
+    expect(r.meldungen, ['Noch 44 Karten bis 50.']);
+    expect(r.hinweise.single, contains('3 von 8 Limit-Break'));
+    // Nachdruck und erste Ausgabe tragen hinten dieselbe Nummer
+    final zuViel = SpielRegeln.pruefen(deck({'RE-137': 2, '16-099': 2}, 'standard'), ff);
+    expect(zuViel.jeKarte, {'RE-137': 'höchstens 3× erlaubt', '16-099': 'höchstens 3× erlaubt'});
+    final falsch = SpielRegeln.pruefen(deck({'C-001': 1, '22-120': 9}, 'standard'), ff);
+    expect(falsch.jeKarte['C-001'], 'gehört nicht ins Deck');
+    expect(falsch.meldungen, contains(contains('1 Limit-Break-Karte(n) zu viel')));
+    // Zwei verschiedene Karten namens Cloud
+    expect(SpielRegeln.pruefen(deck({'1-182': 3, '22-120': 3}, 'standard'), ff).jeKarte, isEmpty);
+  });
+
   test('Fusion World: Leader zaehlt nicht mit, Farben des Leaders', () {
     final r = SpielRegeln.pruefen(deck({'FB01-010': 4, 'FB01-020': 1}, 'standard', a: 'FB01-001-ALT'), fw);
     expect(r.anzahl, 5);
@@ -111,6 +128,15 @@ void main() {
       expect(r.kommandeure, ['CMM-236']);
       expect(r.karten, {'LEA-270': 1, 'LEA-161': 4, 'NEO-302': 1});
       expect(r.nichtErkannt, ['1 Quatschkarte']);
+    });
+
+    test('Final Fantasy: Nummer vorn oder in Klammern, eigene Schreibweise lesbar', () {
+      final f = SpielDeckText.lesen('Forwards (6)\n3x Cloud (1-182L)\n3 Tifa\nBackups\n30-001H Auron\nLimit Break\n2 22-120H\n1 Cloud', ff);
+      expect(f.karten, {'1-182': 3, 'RE-137': 3, '30-001': 1, '22-120': 2});
+      expect(f.nichtErkannt, ['1 Cloud']);
+      final text = SpielDeckText.schreiben(deck({'RE-137': 3, '1-182': 2}, 'standard'), ff);
+      expect(text, '2 Cloud (1-182)\n3 Tifa (16-099)');
+      expect(SpielDeckText.lesen(text, ff).karten, {'1-182': 2, '16-099': 3});
     });
 
     test('Pokémon und Fusion World', () {

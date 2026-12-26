@@ -21,6 +21,9 @@ class SpielAuswahl extends StatefulWidget {
 }
 
 class _SpielAuswahlState extends State<SpielAuswahl> {
+  static const _logoHell = Color(0xFFF4F1EA);
+  static const _logoDunkel = Color(0xFF101218);
+
   final AppUpdate _update = AppUpdate();
 
   Map<String, int> _karten = const {};
@@ -148,6 +151,25 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
     );
   }
 
+  /// Das Logo auf einer Platte. Fast alle Schriftzuege sind dunkel und brauchen hellen Grund.
+  /// Den Namen liest der Screenreader aus dem Text daneben.
+  Widget _logo(Spiel s) => Container(
+        width: 118,
+        height: 64,
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+        decoration: BoxDecoration(
+          color: s.logoAufDunkel ? _logoDunkel : _logoHell,
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: Image.asset(
+          s.logo,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+          excludeFromSemantics: true,
+          errorBuilder: (_, _, _) => Icon(s.zeichen, color: s.farbe, size: 30),
+        ),
+      );
+
   Widget _kachel(Spiel s) {
     final karten = _karten[s.id] ?? 0, meldungen = _meldungen[s.id] ?? 0;
     return Padding(
@@ -163,16 +185,8 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
             padding: const EdgeInsets.fromLTRB(12, 13, 10, 13),
             child: Row(
               children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: s.farbe.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(s.zeichen, color: s.farbe, size: 28),
-                ),
-                const SizedBox(width: 14),
+                _logo(s),
+                const SizedBox(width: 13),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

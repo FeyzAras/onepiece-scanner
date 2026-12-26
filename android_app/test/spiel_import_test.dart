@@ -46,6 +46,11 @@ void main() {
       expect(karten(lies('pkm', '2 Pikachu SVI 63\n1 Glurak')), [('SV01-063', 2), ('SWSH4-025', 1)]);
       expect(karten(lies('fw', '4xFB01-010\n1 FB01-001-ALT')), [('FB01-010', 4), ('FB01-001-ALT', 1)]);
       expect(karten(lies('lor', '4 Elsa - Snow Queen\n1 Be Prepared')).map((e) => e.$1), ['S1-42', 'S1-128']);
+      expect(
+        karten(lies('ff', '3 Cloud (1-182L)\n1-182L Cloud\n2x Auron (30-001) Full Art\nRe-137C/16-099C\n2 Tifa')),
+        [('1-182', 3), ('1-182', 1), ('30-001-ALT', 2), ('RE-137', 1), ('RE-137', 2)],
+      );
+      expect(lies('ff', '3 Cloud').zeilen.single.card, isNull, reason: 'zwei verschiedene Karten heissen so');
     });
   });
 

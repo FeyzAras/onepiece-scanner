@@ -1,10 +1,7 @@
 import 'dart:convert';
-import 'dart:io';
-
-import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'meta_model.dart';
+import 'netz_datei.dart';
 
 /// Eine Karte in einer Deckliste.
 class DeckCard {
@@ -179,61 +176,17 @@ class DeckData {
 /// Laedt die Decklisten. Die App bringt einen Stand mit; beim Start wird versucht,
 /// eine neuere Fassung aus dem Projekt-Repository zu holen, damit neue Turnierdecks
 /// ohne App-Update ankommen.
-class DeckStore {
-  static const _cacheKey = 'decks_cache_v1';
-  static const _remoteUrl =
-      'https://raw.githubusercontent.com/FeyzAras/onepiece-scanner/master/docs/data/decks.json';
+class DeckStore extends NetzDatei<DeckData> {
+  static const remoteUrl = 'https://raw.githubusercontent.com/FeyzAras/onepiece-scanner/master/docs/data/decks.json';
 
-  /// Mitgelieferter Stand - funktioniert immer, auch ohne Netz.
-  static Future<DeckData?> loadBundled() async {
-    try {
-      return DeckData.parse(await rootBundle.loadString('assets/decks.json'));
-    } catch (_) {
-      return null;
-    }
-  }
+  DeckStore({super.url = remoteUrl, super.ordner})
+      : super(name: 'decks.json', asset: 'assets/decks.json', parse: DeckData.parse);
 
-  /// Zuletzt heruntergeladener Stand.
-  static Future<DeckData?> loadCached() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_cacheKey);
-    return raw == null ? null : DeckData.parse(raw);
-  }
-
-  /// Der beste Stand ohne Netz: der zuletzt geladene. Stammt er aus einer Fassung vor v0.17,
-  /// fehlen ihm die Ranglisten - dann ist der mitgelieferte besser, auch wenn er aelter ist.
-  static Future<DeckData?> vorhanden() async {
-    final geladen = await loadCached();
-    if (geladen != null && geladen.ranglisten.isNotEmpty) return geladen;
-    return await loadBundled() ?? geladen;
-  }
-
-  /// Holt den aktuellen Stand aus dem Repository. Gibt null zurueck, wenn das nicht klappt
-  /// (kein Netz, Datei nicht erreichbar) - dann bleibt der vorhandene Stand bestehen.
-  static Future<DeckData?> fetchRemote() async {
-    try {
-      final res = await _get(_remoteUrl);
-      if (res == null) return null;
-      final data = DeckData.parse(res);
-      if (data == null) return null;
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_cacheKey, res);
-      return data;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// Mit Zeitlimits - siehe PriceStore.fetchRemote.
-  static Future<String?> _get(String url) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    try {
-      final request = await client.getUrl(Uri.parse(url));
-      final response = await request.close().timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) return null;
-      return await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 45));
-    } finally {
-      client.close(force: true);
-    }
+  /// Der juengere von zuletzt geladenem und mitgeliefertem Stand.
+  @override
+  Future<DeckData?> vorhanden() async {
+    final (alt, mit) = await (gespeichert(), gebuendelt()).wait;
+    if (alt == null || mit == null) return alt ?? mit;
+    return mit.updatedAt.compareTo(alt.updatedAt) > 0 ? mit : alt;
   }
 }

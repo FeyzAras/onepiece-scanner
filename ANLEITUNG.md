@@ -54,7 +54,7 @@ Internet nur noch für Kartenbilder, neue Preise und Ranglisten.
 ### Das Spiel wählen (ab Version 0.18.0)
 
 Beim Start fragt die App, welches Spiel du öffnen willst: **One Piece**, **Magic**, **Pokémon**,
-**Lorcana** oder **Dragon Ball** (Fusion World). Darunter steht, wie viele Karten du davon hast. Die App
+**Lorcana**, **Dragon Ball** (Fusion World) oder **Final Fantasy** (ab Version 0.19.0). Darunter steht, wie viele Karten du davon hast. Die App
 heißt auf dem Handy seitdem **TCG Scanner**.
 
 - Jedes Spiel hat seine **eigene Sammlung** mit eigenen Ordnern, Wunschliste, Decks und Preisalarm.
@@ -63,7 +63,7 @@ heißt auf dem Handy seitdem **TCG Scanner**.
 - **Zurück zur Auswahl:** die oberste Zeile mit dem Namen des Spiels antippen (**Spiel wechseln**).
 
 Innerhalb eines Spiels ist alles wie gewohnt: Scannen, Sammlung, Karten, Übersicht, Decks. Was bei den
-neuen Spielen anders ist, steht unter [Magic, Pokémon, Lorcana und Dragon Ball](#4-magic-pokémon-lorcana-und-dragon-ball-ab-version-0180).
+neuen Spielen anders ist, steht unter [Die anderen Spiele](#4-die-anderen-spiele-ab-version-0180).
 
 ---
 
@@ -80,8 +80,13 @@ So läuft es ab (am Beispiel One Piece):
    - kurzes **Vibrieren**
    - grüne Meldung oben: **✓ Kartenname · Nummer**
    - Miniaturbild erscheint unten im Streifen
-5. Nächste Karte davor halten. Dieselbe Karte wird innerhalb von 5 Sekunden **nicht doppelt**
-   eingetragen — du kannst sie also ruhig im Bild lassen.
+5. Nächste Karte davor halten. Solange dieselbe Karte liegen bleibt, wird sie **nicht noch einmal**
+   eingetragen — unten steht dann „Schon drin". Nimmst du sie weg und hältst nach ein paar Sekunden
+   wieder eine davor, zählt sie als weiteres Exemplar.
+
+**Zu dunkel?** Oben rechts schaltet das **Taschenlampen-Symbol** die Lampe des Handys ein und wieder aus
+(ab Version 0.19.0). Auf glänzenden Karten kann sie spiegeln, dann die Karte leicht kippen. Verlässt du die
+App, geht sie aus.
 
 **Mehrere gleiche Karten?** Einmal scannen genügt. Unten erscheint die zuletzt gescannte Karte mit
 **−**, der Anzahl und **+**: Jedes Tippen auf **+** legt ein weiteres Exemplar in denselben Ordner
@@ -126,7 +131,7 @@ wählst du in den Kartendetails unter „Welche Version hast du?".
 anderes machst und nicht willst, dass die App im Hintergrund weiter Karten einsammelt.
 
 ### Damit die Erkennung gut funktioniert
-- **Licht**: gleichmäßig, nicht direkt von oben — Spiegelungen auf Folienkarten sind der häufigste Grund für Fehlversuche.
+- **Licht**: gleichmäßig, nicht direkt von oben, bei Bedarf mit der Lampe — Spiegelungen auf Folienkarten sind der häufigste Grund für Fehlversuche.
 - **Abstand**: Karte den Rahmen gut ausfüllen lassen.
 - **Ruhig halten**: ca. eine halbe Sekunde, die App wertet mehrmals pro Sekunde aus.
 - **Gerade halten**: stark schräge Winkel erschweren das Lesen der Kartennummer.
@@ -474,7 +479,7 @@ Deine Decks stecken in der **Sicherung** mit drin und kommen beim Wiederherstell
 
 ---
 
-## 4. Magic, Pokémon, Lorcana und Dragon Ball (ab Version 0.18.0)
+## 4. Die anderen Spiele (ab Version 0.18.0)
 
 ### Was beim Scannen scharf sein muss
 
@@ -484,6 +489,7 @@ Deine Decks stecken in der **Sicherung** mit drin und kommen beim Wiederherstell
 | **Pokémon** | die **Nummer unten** (`080/198`), dazu der Name oben |
 | **Lorcana** | die Zeile **unten links** (`102/204 • EN • 7`) |
 | **Dragon Ball** | die Kartennummer **unten rechts** (`FB01-001`) |
+| **Final Fantasy** | die Kartennummer **unten** (`1-182L`, bei Nachdrucken `Re-137C/16-099C`), dazu der Name |
 
 Die Stellen sind im Rahmen markiert. Deutsche Karten erkennt die App auch.
 
@@ -494,6 +500,10 @@ auf **Andere Ausgabe wählen** tippen und die richtige antippen — oder später
 **Foil und Reverse Holo** kann die Kamera nicht erkennen. Bevor du solche Karten scannst, oben den
 Schalter **Foil** (bei Pokémon **Reverse Holo**) einschalten — und danach wieder aus. Beide Fassungen
 haben ihren eigenen Preis.
+
+**Final Fantasy, Full Art:** Diese Karten tragen dieselbe Nummer wie die normalen. Die App trägt deshalb die
+normale ein. Umstellen: in der Leiste **zuletzt gescannt** oder in den Kartendetails auf **Andere Ausgabe
+wählen** tippen und die Full Art nehmen.
 
 ### Ranglisten
 
@@ -506,6 +516,7 @@ Im Reiter **Decks** unter **Meta**. Oben steht die Quelle, darunter wählst du d
 | **Pokémon: Standard, Expanded** | Online-Turniere | **Siegquote**, mit der Bilanz gegen die häufigsten Gegner |
 | **Lorcana** | Online-Turniere bis **November 2025** | Siegquote. Neuere freie Daten gibt es nicht; aktuelle Tierlists öffnen sich über **Quelle** im Browser |
 | **Dragon Ball** | – | Keine Seite gibt ihre Rangliste an Apps weiter. Fünf Seiten stehen als Links bereit |
+| **Final Fantasy** | – | Ebenso. Links führen zu FFDecks, Materia Hunter und zur offiziellen Seite |
 
 Sortieren und Filtern geht wie bei One Piece: Voreingestellt stehen die besten oben, auf Wunsch zuerst,
 was du schon hast. Bei Commander blendet **ab 500 Partien** selten gespielte aus — der Knopf ändert die
@@ -534,6 +545,7 @@ Wie bei One Piece, mit den Regeln des Spiels. Das Format stellst du im Deck oben
 | **Pokémon** | genau 60 Karten, höchstens 4 gleichen Namens, mindestens ein Basis-Pokémon, im Format erlaubt |
 | **Lorcana** | ab 60 Karten, höchstens 4 gleiche, höchstens zwei Tinten |
 | **Dragon Ball** | 1 Leader und 50 Karten, höchstens 4 je Nummer, Farben des Leaders. Keine Sperrliste |
+| **Final Fantasy** | genau 50 Karten, höchstens 3 je Nummer, dazu bis zu 8 Limit-Break-Karten. Die Sperrliste prüft die App nicht, sie ist unter **Quelle** verlinkt |
 
 **Jede Ausgabe zählt:** Braucht ein Deck einen Sol Ring, genügt der aus jedem Set.
 

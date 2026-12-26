@@ -10,6 +10,7 @@ const M = require("./magic");
 const P = require("./pokemon");
 const L = require("./lorcana");
 const F = require("./fusionworld");
+const FF = require("./finalfantasy");
 const T8 = require("./meta-top8");
 const PG = require("./meta-playgroup");
 const LT = require("./meta-limitless");
@@ -271,6 +272,109 @@ test("Fusion World: Eine Fassung behaelt ihren Platz, auch wenn spaeter eine daz
 test("Fusion World: Namen zerlegen", () => {
   assert.deepEqual(F.zerlegeName("Son Goku - FB01-001 (Alternate Art)", "FB01-001"), { name: "Son Goku", zusatz: "Alternate Art" });
   assert.deepEqual(F.zerlegeName("Energy Marker (E01-01)", "E01-01"), { name: "Energy Marker", zusatz: "" });
+});
+
+const ffProdukt = (productId, name, nummer, mehr = {}) => ({
+  productId, name,
+  extendedData: Object.entries({ Number: nummer, Rarity: "Hero", CardType: "Forward", Element: "Fire", Job: "SOLDIER", Category: "VII", Cost: "3", Power: "7000", ...mehr })
+    .filter(([, value]) => value !== undefined).map(([n, value]) => ({ name: n, value })),
+});
+const ffGruppen = () => {
+  const preis = (productId, subTypeName, marketPrice) => ({ productId, subTypeName, marketPrice });
+  return [
+    {
+      gruppe: { name: "Beispiel-Booster", publishedOn: "2026-05-01T00:00:00" },
+      produkte: [
+        ffProdukt(1, "Cloud EX", "30-001H"), ffProdukt(2, "Cloud EX (Full Art)", "30-001H"),
+        ffProdukt(3, "Tifa", "30-002C"), ffProdukt(4, "Booster Box", undefined),
+        ffProdukt(5, "Auron LB", "30-003R", { Element: "Water;Dark" }),
+      ],
+      preise: [preis(1, "Normal", 1), preis(1, "Foil", 2), preis(2, "Foil", 50), preis(3, "Foil", 0.4), preis(5, "Normal", 1)],
+    },
+    {
+      gruppe: { name: "Beispiel Starter Set", publishedOn: "2026-04-01T00:00:00" },
+      produkte: [ffProdukt(11, "Tifa", "30-002C")],
+      preise: [preis(11, "Normal", 0.2)],
+    },
+    {
+      gruppe: { name: "FF: Promo Cards", publishedOn: "2017-01-01T00:00:00" },
+      produkte: [
+        ffProdukt(21, "Cloud EX - PR-160/30-001H (Full Art)", "PR-160/30-001H"), ffProdukt(22, "Sephiroth (July 2022)", "PR-161/29-005H"),
+        ffProdukt(23, "Quina (Full Art)", "PR-162/3-133R"),
+      ],
+      preise: [preis(21, "Foil", 9), preis(22, "Foil", 3), preis(23, "Foil", 4)],
+    },
+  ];
+};
+const ffCm = () => {
+  const p = (idProduct, idExpansion, name) => ({ idProduct, idExpansion, name });
+  return {
+    asOf: "2026-12-26",
+    produkte: [
+      // Die Full Art hat die kleinere Produktnummer: Sie faellt nur am Preis auf
+      p(501, 100, "Cloud (30-001)"), p(502, 100, "Cloud (30-001)"), p(503, 100, "Tifa (30-002)"), p(507, 100, "Auron (30-003)"),
+      p(504, 200, "Cloud (30-001)"), p(505, 200, "Sephiroth (29-005)"), p(506, 300, "Quina (3-133)"),
+    ],
+    preise: new Map([
+      [501, { trend: 0, "trend-foil": 60 }], [502, { trend: 1, "trend-foil": 2.5 }], [503, { trend: 0.1, "trend-foil": 0.3 }],
+      [504, { "trend-foil": 8 }], [505, { trend: 3 }], [506, { "trend-foil": 5 }], [507, { trend: 0.02, low: 10, avg: 12 }],
+    ]),
+  };
+};
+
+test("Final Fantasy: Nummern lesen - vorn der Druck, hinten die Karte", () => {
+  assert.deepEqual(FF.leseNummer("30-076L"), { set: "30", nr: "076", original: "30-076" });
+  assert.deepEqual(FF.leseNummer("Re-137C/16-099C"), { set: "RE", nr: "137", original: "16-099" });
+  assert.deepEqual(FF.leseNummer("PR-9"), { set: "PR", nr: "009", original: "PR-009" });
+  assert.deepEqual(FF.leseNummer("PR-012/3-045H"), { set: "PR", nr: "012", original: "3-045" });
+  for (const nichts of [undefined, "", "Booster", "30"]) assert.equal(FF.leseNummer(nichts), null);
+});
+
+test("Final Fantasy: Namen zerlegen", () => {
+  assert.deepEqual(FF.zerlegeName("Cloud LB - PR-160/22-120H (Full Art)"), { name: "Cloud", zusatz: "Full Art", ex: false, lb: true });
+  assert.deepEqual(FF.zerlegeName("Ifrit (XVI)"), { name: "Ifrit (XVI)", zusatz: "", ex: false, lb: false });
+  assert.deepEqual(FF.zerlegeName("Tifa (Common)"), { name: "Tifa", zusatz: "", ex: false, lb: false });
+  assert.equal(FF.zerlegeName("Yuna (July 2022)").zusatz, "Juli 2022");
+});
+
+test("Final Fantasy: Katalog - Starter-Karte und Booster-Foil sind ein Druck, Promos zaehlen zur Originalnummer", () => {
+  const k = FF.baueKatalog(ffGruppen(), ffCm());
+  assert.deepEqual(k.sets.map((s) => s[0]), ["30", "PR"]);
+  assert.deepEqual(k.karten["30"].map((z) => [z[0], z[3], z[4], z[5], z[9]]), [
+    ["001", "1", 3, 502, ""], ["001-ALT", "2", 2, 501, "Full Art"], ["002", "3", 3, 503, ""], ["003", "5", 1, 507, ""],
+  ]);
+  const gruppe = (set, nr) => k.gruppen[k.karten[set].find((z) => z[0] === nr)[1]];
+  assert.equal(gruppe("PR", "160"), gruppe("30", "001"), "im Deck dieselbe Karte");
+  assert.deepEqual([gruppe("30", "001")[0], gruppe("30", "001")[9], gruppe("30", "001")[7]], ["Cloud", "30-001", FF.FLAG.ex]);
+  assert.deepEqual([gruppe("30", "003")[3], gruppe("30", "003")[7]], ["AD", FF.FLAG.limitBreak]);
+  // Die einzige Sonderfassung ohne Produkt bekommt das einzige uebrige Produkt ihrer Nummer
+  assert.deepEqual(k.karten.PR.map((z) => z[5]), [504, 505, 506]);
+});
+
+test("Final Fantasy: Preise je Fassung, ein unsinniger Trend gilt nicht", () => {
+  const k = FF.baueKatalog(ffGruppen(), ffCm());
+  assert.deepEqual(FF.preiseFuer(k, ffCm()), {
+    "30-001": 1, "30-001-FOIL": 2.5, "30-001-ALT": 60, "30-002": 0.1, "30-002-FOIL": 0.3, "30-003": 12,
+    "PR-160": 8, "PR-161": 3, "PR-162": 5,
+  });
+  assert.equal(FF.preisVon({ trend: 0.02, low: 10, avg: 0.02 }), 10);
+  assert.equal(FF.preisVon({ trend: 6, low: 10 }), 6);
+});
+
+test("Final Fantasy: Fassungen behalten Platz und Foil-Fassung", () => {
+  const erster = FF.baueKatalog(ffGruppen(), ffCm());
+  const neu = ffGruppen();
+  // Eine weitere Fassung, die nach der ueblichen Folge vor der Full Art stuende, und kein Foil-Preis mehr
+  neu[0].produkte.push(ffProdukt(0, "Cloud EX (Sign Version)", "30-001H"), ffProdukt(6, "Cloud EX (Prerelease Promo)", "30-001H"));
+  neu[0].preise = neu[0].preise.filter((p) => !(p.productId === 1 && p.subTypeName === "Foil"));
+  const zweiter = FF.baueKatalog(neu, ffCm(), erster);
+  assert.deepEqual(zweiter.karten["30"].filter((z) => z[0].startsWith("001")).map((z) => [z[0], z[3], z[4]]), [
+    ["001", "1", 3], ["001-ALT", "2", 2], ["001-ALT2", "6", 1], ["001-ALT3", "0", 1],
+  ]);
+  // Faellt die Booster-Karte weg, behaelt die aus dem Starter-Deck ihren Platz
+  const ohne = ffGruppen();
+  ohne[0].produkte = ohne[0].produkte.filter((p) => p.productId !== 2);
+  assert.deepEqual(FF.baueKatalog(ohne, ffCm(), zweiter).karten["30"].map((z) => z[0]), ["001", "002", "003"]);
 });
 
 // ------------------------------------------------------------------------- Ranglisten

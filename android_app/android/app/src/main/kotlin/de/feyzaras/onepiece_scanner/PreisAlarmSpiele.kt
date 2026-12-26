@@ -55,6 +55,7 @@ object PreisAlarmSpiele {
         neu("pkm", "Pokémon", 4212, "SV03-125", "Charizard ex"),
         neu("lor", "Lorcana", 4213, "S1-42", "Elsa - Snow Queen"),
         neu("fw", "Dragon Ball", 4214, "FB01-001", "Son Goku", versionen = true),
+        neu("ff", "Final Fantasy", 4215, "1-182", "Cloud"),
     )
 
     /** Ohne oder mit unbekannter Kennung: One Piece. */

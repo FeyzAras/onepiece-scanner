@@ -104,7 +104,10 @@ void main() {
   Finder reiter(String name) => find.descendant(of: find.byType(NavigationBar), matching: find.text(name));
 
   Future<void> oeffnen(WidgetTester tester, String id) async {
-    await tippe(tester, find.byKey(ValueKey('spiel-$id')));
+    final kachel = find.byKey(ValueKey('spiel-$id'));
+    await tester.scrollUntilVisible(kachel, 120, scrollable: find.byType(Scrollable).first);
+    await weiter(tester, 2);
+    await tippe(tester, kachel);
     await warteAuf(tester, find.byType(NavigationBar));
     // Bis auch Preise und Ranglisten gelesen sind
     for (var i = 0; i < 12; i++) {
@@ -135,6 +138,21 @@ void main() {
     await abbauen(tester);
   });
 
+  testWidgets('Auswahl: Jede Kachel zeigt ihr Logo, auch bei grosser Schrift passt alles', (tester) async {
+    await starten(tester, schrift: 1.3, gespeichert: {
+      for (final s in Spiel.alle) 'collection_v2${s.bereich}': sammlung(s.istOnePiece ? null : s.id, ['X-1']),
+    });
+    for (final s in Spiel.alle) {
+      final kachel = find.byKey(ValueKey('spiel-${s.id}'));
+      await tester.scrollUntilVisible(kachel, 120, scrollable: find.byType(Scrollable).first);
+      expect(tester.takeException(), isNull, reason: s.id);
+      final logo = tester.widget<Image>(find.descendant(of: kachel, matching: find.byType(Image)));
+      expect((logo.image as AssetImage).assetName, 'assets/logos/${s.id}.png');
+      expect(find.descendant(of: kachel, matching: find.byIcon(s.zeichen)), findsNothing, reason: 'das Logo laesst sich laden');
+    }
+    await abbauen(tester);
+  });
+
   testWidgets('Erste Einrichtung ohne Netz: Meldung und neuer Versuch', (tester) async {
     await starten(tester);
     await tippe(tester, find.byKey(const ValueKey('spiel-lor')));
@@ -155,6 +173,7 @@ void main() {
     ('pkm', ['BASE1-4', 'SV01-063', 'SV01-063-FOIL']),
     ('lor', ['S1-207', 'S1-42']),
     ('fw', ['FB01-001-ALT', 'FB01-010']),
+    ('ff', ['30-001-ALT-FOIL', '1-182', 'RE-137']),
   ]) {
     // Mit der groessten Schrift, die viele einstellen, muss es auch noch passen
     testWidgets('$id: alle fuenf Reiter auf 360 dp, Schrift 130 %', (tester) async {

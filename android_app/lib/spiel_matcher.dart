@@ -1,8 +1,9 @@
 import 'card_matcher.dart';
 import 'card_model.dart';
 import 'druck_karte.dart';
+import 'final_fantasy.dart';
 
-/// Erkennung und Nachschlagen fuer Magic, Pokémon, Lorcana und Fusion World.
+/// Erkennung und Nachschlagen fuer Magic, Pokémon, Lorcana, Fusion World und Final Fantasy.
 ///
 /// Jedes Spiel druckt etwas anderes auf seine Karten:
 ///
@@ -14,6 +15,8 @@ import 'druck_karte.dart';
 ///   nur 98 mehrdeutig.
 /// * Lorcana: "102/204 • EN • 7", die letzte Zahl ist das Set.
 /// * Fusion World: eine eindeutige Nummer wie bei One Piece.
+/// * Final Fantasy: ebenso, aber winzig unten in der Mitte ("30-076L"). Ob eine Karte Full Art
+///   ist, verraet der Text nicht - uebernommen wird die normale.
 ///
 /// Uebernommen wird nur, was es im Katalog wirklich gibt.
 class SpielMatcher implements CardMatcher {
@@ -43,7 +46,8 @@ class SpielMatcher implements CardMatcher {
           return m != 0 ? m : a.ordnung.compareTo(b.ordnung);
         });
     }
-    final normal = card.foil ? (katalog.karte(card.baseId) ?? card) : card;
+    // Nicht ueber baseId: Die laesst bei Final Fantasy das "-ALT" einer Full-Art-Karte weg
+    final normal = card.foil ? (card.set.nummer(card.nr) ?? card) : card;
     final foil = katalog.foilVon(normal);
     return foil == null || foil == normal ? [normal] : [normal, foil];
   }
@@ -57,6 +61,7 @@ class SpielMatcher implements CardMatcher {
       'pkm' => _pokemon(g),
       'lor' => _lorcana(g),
       'fw' => _fusionWorld(g),
+      'ff' => _finalFantasy(g),
       _ => const MatchOutcome(),
     };
   }
@@ -65,6 +70,7 @@ class SpielMatcher implements CardMatcher {
   @override
   String? findNumber(String text) {
     if (katalog.spiel.id == 'fw') return _fusionNummer(text.toUpperCase());
+    if (katalog.spiel.id == 'ff') return FfNummern.finde(text, katalog)?.baseId;
     for (final m in _idRe.allMatches(text.toUpperCase())) {
       final genau = katalog.jeCode[m.group(1)!];
       final nr = m.group(2)!;
@@ -252,11 +258,11 @@ class SpielMatcher implements CardMatcher {
     return liste.take(8).toList();
   }
 
-  /// Namen nach Laenge - fuer die Suche mit einem Lesefehler.
-  late final Map<int, List<String>> _nachLaenge = () {
-    final m = <int, List<String>>{};
+  /// Namen nach Laenge mit ihrer Buchstabenmaske - fuer die Suche mit einem Lesefehler.
+  late final Map<int, List<({String name, int maske})>> _nachLaenge = () {
+    final m = <int, List<({String name, int maske})>>{};
     for (final n in katalog.jeName.keys) {
-      if (n.length >= 6) m.putIfAbsent(n.length, () => []).add(n);
+      if (n.length >= 6) m.putIfAbsent(n.length, () => []).add((name: n, maske: buchstabenMaske(n)));
     }
     return m;
   }();
@@ -270,11 +276,12 @@ class SpielMatcher implements CardMatcher {
       if (text.length < 6) return null;
       if (bis < woerter.length && text.length * 2 < zeile.length) return null;
       final erlaubt = text.length >= 12 ? 2 : 1;
+      final maske = buchstabenMaske(text);
       String? treffer;
       var mehrere = false;
       for (var l = text.length - erlaubt; l <= text.length + erlaubt; l++) {
-        for (final n in _nachLaenge[l] ?? const <String>[]) {
-          if (abstandHoechstens(text, n, erlaubt)) {
+        for (final (name: n, maske: m) in _nachLaenge[l] ?? const <({String name, int maske})>[]) {
+          if (maskenAbstandHoechstens(maske, m, 2 * erlaubt) && abstandHoechstens(text, n, erlaubt)) {
             if (treffer != null && treffer != n) mehrere = true;
             treffer = n;
           }
@@ -366,7 +373,12 @@ class SpielMatcher implements CardMatcher {
     if (kandidaten.isNotEmpty) return _ausKandidaten(g, kandidaten, stark, const {});
 
     // Nur der Name: Titel und Untertitel muessen beide dastehen, und nur eine Karte darf passen
-    final treffer = katalog.spielkarten.where((k) => k.name.contains(' - ') && _nameSteht(k, g) > 0).take(2).toList();
+    final treffer = <SpielKarte>[];
+    for (final e in _titelUndUntertitel) {
+      if (!e.namen.any((teile) => teile.every(g.stehtUngefaehr))) continue;
+      treffer.add(e.karte);
+      if (treffer.length > 1) break;
+    }
     if (treffer.length != 1) return const MatchOutcome();
     final karte = treffer.single;
     final wahl = _besterDruck(karte.drucke, (d) => d.set.gesamt > 0 && (int.tryParse(d.nr) ?? 999) <= d.set.gesamt ? 1 : 0);
@@ -375,6 +387,12 @@ class SpielMatcher implements CardMatcher {
       match: MatchResult(wahl.karte, true, karte.drucke, einzig ? ArtworkPick.single : ArtworkPick.fallback, sicher: einzig),
     );
   }
+
+  /// Karten mit Untertitel und ihre gefalteten Namensteile, einmal aufbereitet.
+  late final _titelUndUntertitel = [
+    for (final k in katalog.spielkarten)
+      if (k.name.contains(' - ')) (karte: k, namen: [for (final n in [k.name, ?k.nameDe]) _namensTeile(n)]),
+  ];
 
   // ------------------------------------------------------------------------ Pokémon und Lorcana gemeinsam
 
@@ -432,14 +450,16 @@ class SpielMatcher implements CardMatcher {
     return namen.isNotEmpty && !namen.any((n) => katalog.spielkarten[n.platz].name == k.name);
   }
 
-  /// Steht der Name der Karte im gelesenen Text, englisch oder deutsch? 2 = woertlich,
-  /// 1 = mit kleinen Lesefehlern, 0 = nein.
-  static int _nameSteht(SpielKarte k, _Gelesen g) {
-    var beste = 0;
-    for (final name in [k.name, ?k.nameDe]) {
-      final teile = [
+  static List<String> _namensTeile(String name) => [
         for (final t in name.contains(' - ') ? name.split(' - ') : [name.split(' // ').first]) falte(t),
       ];
+
+  /// Steht der Name der Karte im gelesenen Text, englisch oder deutsch? 2 = woertlich,
+  /// 1 = mit kleinen Lesefehlern, 0 = nein.
+  int _nameSteht(SpielKarte k, _Gelesen g) {
+    var beste = 0;
+    for (final name in [k.name, ?k.nameDe]) {
+      final teile = _namensTeile(katalog.spiel.id == 'ff' ? ohneKlammern(name) : name);
       if (teile.every(g.steht)) return 2;
       if (teile.every(g.stehtUngefaehr)) beste = 1;
     }
@@ -495,6 +515,44 @@ class SpielMatcher implements CardMatcher {
     }
     return null;
   }
+
+  // ------------------------------------------------------------------------ Final Fantasy
+
+  MatchOutcome _finalFantasy(_Gelesen g) {
+    final gelesen = [
+      for (final n in FfNummern.lesen(g.roh, katalog)) (nummer: n, name: _nameSteht(n.druck.karte, g) > 0),
+    ];
+    // Ohne lesbaren Namen muss wenigstens der Buchstabe hinter der Nummer stimmen
+    final beste = gelesen.where((e) => e.name).firstOrNull ??
+        gelesen.where((e) => e.nummer.selten && !_andererTitel(e.nummer.druck.karte, g)).firstOrNull;
+    if (beste == null) {
+      final name = _namen(g).firstOrNull;
+      return MatchOutcome(nameOnlyHint: name == null ? null : ohneKlammern(katalog.spielkarten[name.platz].name));
+    }
+    var druck = beste.nummer.druck;
+    if (beste.nummer.hinten) {
+      // Ein Nachdruck, dessen eigene Nummer vor dem Schraegstrich nicht lesbar war
+      druck = druck.karte.drucke.where((d) => d.set != druck.set && !d.nr.contains('-ALT')).firstOrNull ?? druck;
+    }
+    final drucke = druck.karte.drucke;
+    final motive = drucke.where((d) => d.set == druck.set && d.baseId == druck.baseId).length;
+    return MatchOutcome(
+      match: MatchResult(
+        druck,
+        beste.name,
+        drucke,
+        drucke.length == 1 ? ArtworkPick.single : (motive > 1 ? ArtworkPick.fallback : ArtworkPick.byImage),
+        sicher: beste.name && !beste.nummer.hinten,
+        punkte: (beste.name ? 4 : 0) + (beste.nummer.selten ? 1 : 0) + (beste.nummer.hinten ? 0 : 3),
+      ),
+    );
+  }
+
+  /// Steht oben im Bild der Name einer anderen Karte?
+  bool _andererTitel(SpielKarte karte, _Gelesen g) {
+    final titel = [for (final z in g.gefaltet.take(3)) ...?katalog.jeName[z]];
+    return titel.isNotEmpty && !titel.contains(karte.platz);
+  }
 }
 
 /// Der gelesene Text, einmal aufbereitet.
@@ -540,6 +598,32 @@ class _Gelesen {
         w.length < 3 ||
         (w.length >= 5 && _woerter.any((x) => abstandHoechstens(w, x, w.length >= 9 ? 2 : 1))));
   }
+}
+
+/// Welche Buchstaben und Ziffern in einem gefalteten Text vorkommen, ein Bit je Zeichen.
+int buchstabenMaske(String text) {
+  var m = 0;
+  for (var i = 0; i < text.length; i++) {
+    final c = text.codeUnitAt(i);
+    if (c >= 0x61 && c <= 0x7A) {
+      m |= 1 << (c - 0x61);
+    } else if (c >= 0x30 && c <= 0x39) {
+      m |= 1 << (26 + c - 0x30);
+    }
+  }
+  return m;
+}
+
+/// Hoechstens [grenze] Bits verschieden? Ein Lesefehler aendert hoechstens zwei (ein Zeichen
+/// verschwindet, eins kommt dazu). Was hier durchfaellt, kann also nicht aehnlich genug sein -
+/// das spart bei Magic die genaue Rechnung fuer fast alle der 37.000 Namen.
+bool maskenAbstandHoechstens(int a, int b, int grenze) {
+  var x = a ^ b;
+  for (var i = 0; i <= grenze; i++) {
+    if (x == 0) return true;
+    x &= x - 1;
+  }
+  return false;
 }
 
 /// Unterscheiden sich zwei Texte um hoechstens [grenze] Einfuegungen, Loeschungen oder

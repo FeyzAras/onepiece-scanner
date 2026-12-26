@@ -13,14 +13,14 @@ in [README.md](README.md).
 # Android-App bauen
 cd android_app
 flutter pub get
-flutter test                                  # 502 Tests, laufen ohne Gerät (12 weitere mit SPIEL_DATEN)
+flutter test                                  # 539 Tests, laufen ohne Gerät (14 weitere mit SPIEL_DATEN)
 (cd android && ./gradlew :app:testDebugUnitTest)  # 20 Kotlin-Tests: Rechnung des Preisalarms
 flutter build apk --release --split-per-abi   # -> build/app/outputs/flutter-apk/
 
 # Daten aktualisieren
 npm install
 npm run data:all     # One Piece: Katalog, Preise, Bild-Fingerabdrücke, Decks, verteilen
-npm run data:spiele  # Magic, Pokémon, Lorcana, Fusion World -> data/spiele
+npm run data:spiele  # Magic, Pokémon, Lorcana, Fusion World, Final Fantasy -> data/spiele
 npm test             # prüft Erkennungslogik und Preise
 ```
 
@@ -54,12 +54,13 @@ Nichts davon liegt in der Systemumgebung — ohne dieses Skript findet die Shell
 android_app/          Die Android-App (Flutter) — das eigentliche Produkt
   lib/
     main.dart           Start und Farbschema
-    spiel_auswahl.dart  Startseite: Welches Spiel?
+    spiel_auswahl.dart  Startseite: Welches Spiel? Mit den Logos aus assets/logos
     home_page.dart      Ein geöffnetes Spiel: Navigation, Zustand, Zusammenspiel der Teile
-    spiel.dart          Die fünf Spiele und alles, worin sie sich unterscheiden
+    spiel.dart          Die sechs Spiele und alles, worin sie sich unterscheiden
     spiel_daten.dart    SpielLager: Karten, Preise, Ranglisten laden und aufheben (Branch „daten")
-    druck_karte.dart    Katalog der vier neuen Spiele: Set, Spielkarte, Druck, Suche
-    spiel_matcher.dart  Erkennung für die vier neuen Spiele
+    druck_karte.dart    Katalog der weiteren Spiele: Set, Spielkarte, Druck, Suche
+    spiel_matcher.dart  Erkennung für die weiteren Spiele
+    final_fantasy.dart  Kartennummern von Final Fantasy („Re-137C/16-099C") lesen
     spiel_decks.dart    Formate, Deckregeln, Decklisten lesen und schreiben — ohne UI
     spiel_decks_view.dart, spiel_deck_editor.dart, spiel_deck_teile.dart
                         Reiter „Decks" der neuen Spiele, Editor, gemeinsame Bausteine
@@ -72,7 +73,9 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     auswahl_teile.dart  Filterknöpfe, Auswahl-Blätter, Suchfeld
     quellen_view.dart   Seite „Quellen und Hinweise"
     app_update.dart     Version und Update-Hinweis, gemeinsam für alle Spiele
-    scanner_view.dart   Kamera, Texterkennung, Mehrfachbestätigung
+    scanner_view.dart   Kamera, Lampe, Texterkennung, Statuszeile
+    scan_ablauf.dart    Wann eine gelesene Karte in die Sammlung geht — ohne UI, ohne Uhr
+    sparsame_kamera.dart Kamera-Plugin, das nur gebrauchte Bilder umwandelt
     card_matcher.dart   Erkennung: Kartennummer -> Karte, Artwork-Auswahl
     image_hash.dart     Bild-Fingerabdruck (dHash) aus dem Kamerabild
     card_model.dart     Kartendaten und Preis-Datenmodell, Motiv-Platz (-ALT, -ALTk)
@@ -114,10 +117,11 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     my_decks.dart       Eigene Decks: Modell, Regelprüfung, Statistik, Text-Ein/Ausgabe — ohne UI
     my_decks_view.dart  Deckliste, Editor, Kartensuche, Leaderwahl, Kostenkurve
     price_store.dart    Tagesaktuelle Preise nachladen
+    netz_datei.dart     Eine Datendatei von One Piece laden, aufheben und neben der Oberfläche lesen
     widgets.dart        Gemeinsame Bausteine und Farben (inkl. geprüfter Diagrammfarben)
-  assets/             cards.json, decks.json, meta.json, sets.json, versions.json (in die App eingebacken)
-  test/               502 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
-                      echten One-Piece-Katalog, spiel_app_test.dart die vier anderen Spiele bei 360 dp
+  assets/             cards.json, decks.json, meta.json, sets.json, versions.json (in die App eingebacken), logos/
+  test/               539 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
+                      echten One-Piece-Katalog, spiel_app_test.dart die anderen Spiele bei 360 dp
   android/app/src/main/kotlin/…/InstallChannel.kt, InstallStatusReceiver.kt
                       PackageInstaller-Sitzung für die Aktualisierung aus der App
   android/app/src/main/kotlin/…/DateiChannel.kt
@@ -131,7 +135,7 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
                       JVM-Tests der Alarm-Rechnung (gradlew :app:testDebugUnitTest)
 
 scripts/              Datenpflege (Node, läuft nur beim Entwickeln/in CI)
-  spiele/             Datenlauf für Magic, Pokémon, Lorcana und Fusion World
+  spiele/             Datenlauf für Magic, Pokémon, Lorcana, Fusion World und Final Fantasy
 docs/                 Web-Version (PWA) + die Datendateien, die die App nachlädt
 data/                 Zwischenstände (nicht versioniert)
 .github/workflows/    Tägliche Aktualisierung von Preisen, Decks und den Daten der weiteren Spiele
@@ -141,7 +145,7 @@ data/                 Zwischenstände (nicht versioniert)
 
 ## 3. Die Datenpipeline
 
-Dieser Teil gilt für One Piece. Die anderen vier Spiele haben eine eigene Kette, siehe
+Dieser Teil gilt für One Piece. Die anderen Spiele haben eine eigene Kette, siehe
 „Mehrere Kartenspiele" weiter unten.
 
 Vier Schritte, **die Reihenfolge ist wichtig**:
@@ -364,21 +368,21 @@ nachweislich als Nicht-Leader führt.
 
 ### Mehrere Kartenspiele (seit v0.18.0)
 
-Beim Start wählt man das Spiel: One Piece, Magic, Pokémon, Lorcana oder Dragon Ball (Fusion World).
-Dahinter liegt fünfmal dieselbe App, jede mit eigener Sammlung, eigenen Ordnern, Decks, Wünschen und
+Beim Start wählt man das Spiel: One Piece, Magic, Pokémon, Lorcana, Dragon Ball (Fusion World) oder seit
+v0.19.0 Final Fantasy. Dahinter liegt sechsmal dieselbe App, jede mit eigener Sammlung, eigenen Ordnern, Decks, Wünschen und
 eigenem Preisalarm. Alles, worin sich die Spiele unterscheiden, steht in `spiel.dart` (`Spiel`).
 
 | Entscheidung | Begründung |
 | --- | --- |
 | Das Spiel wird **durchgereicht**, nie global gemerkt | sonst könnte ein noch laufender Speichervorgang von Magic in der Pokémon-Sammlung landen |
-| Speicherschlüssel `collection_v2` + `_mtg`, `_pkm`, `_lor`, `_fw`; One Piece **ohne** Anhang | die bestehende Sammlung bleibt liegen, wo sie seit der ersten Version liegt. Kein Umzug, also auch kein Umzugsfehler |
+| Speicherschlüssel `collection_v2` + `_mtg`, `_pkm`, `_lor`, `_fw`, `_ff`; One Piece **ohne** Anhang | die bestehende Sammlung bleibt liegen, wo sie seit der ersten Version liegt. Kein Umzug, also auch kein Umzugsfehler |
 | Sicherungen nennen ihr Spiel (`"spiel": "mtg"`); ohne Angabe gilt One Piece | `importRaw` lehnt die Sicherung eines fremden Spiels ab |
-| Kennungen `op`, `mtg`, `pkm`, `lor`, `fw` **nie ändern** | sie stecken in Schlüsseln, Ordnern, Adressen und in der Kotlin-Prüfung |
+| Kennungen `op`, `mtg`, `pkm`, `lor`, `fw`, `ff` **nie ändern** | sie stecken in Schlüsseln, Ordnern, Adressen und in der Kotlin-Prüfung |
 | Name auf dem Handy „TCG Scanner"; Paket-ID, APK-Name und Repository bleiben | mit einer anderen Paket-ID wäre es für Android eine neue App: kein Update, leere Sammlung |
-| Mitteilungen: Nummern 4201 (One Piece) und 4211 bis 4214 | sonst überschriebe der Alarm des einen Spiels den des anderen |
+| Mitteilungen: Nummern 4201 (One Piece) und 4211 bis 4215 | sonst überschriebe der Alarm des einen Spiels den des anderen |
 
 **Zwei Arten von Spielen (`vieleAusgaben`).** Bei One Piece und Fusion World steht auf jedem Nachdruck
-dieselbe Nummer. Bei Magic, Pokémon und Lorcana hat jeder Druck eine eigene. Dort gibt es deshalb zwei
+dieselbe Nummer. Bei Magic, Pokémon, Lorcana und Final Fantasy hat jeder Druck eine eigene. Dort gibt es deshalb zwei
 Ebenen: die **Spielkarte** (`SpielKarte`: Name, Regeln, Formate) und ihre **Drucke** (`DruckKarte`: Set,
 Nummer, Bild, Preis). Die Sammlung speichert Drucke. Decks, Besitz und Regeln zählen Spielkarten — ein
 Sol Ring aus jeder Ausgabe erfüllt den Platz im Deck. Foil und Reverse Holo sind ein eigener Druck mit
@@ -414,7 +418,7 @@ Aufbau des Katalogs — Listen statt Objekte, das halbiert die Größe:
 | Liste | Felder der Reihe nach |
 | --- | --- |
 | `sets[i]` | Code, Name, Datum, aufgedruckte Zahl, aufgedrucktes Kürzel, Cardmarket-Ausgabe |
-| `gruppen[i]` | Name, deutscher Name (0 = gleich), Typ, Farben, Farbidentität, Kosten (Pokémon: KP), Format-Bits, Merkmale, Höchstzahl, bei Fusion World noch Nummer und Kampfkraft |
+| `gruppen[i]` | Name, deutscher Name (0 = gleich), Typ, Farben, Farbidentität, Kosten (Pokémon: KP), Format-Bits, Merkmale, Höchstzahl, bei Fusion World und Final Fantasy noch Nummer und Kampfkraft |
 | `karten[SET][j]` | Nummer, Spielkarte, Seltenheit, Bild, Fassungen (1 normal, 2 Foil), Produktnummer, Produktnummer Foil, Cardmarket-Pfad, kleines Bild, Motivname |
 
 Fällt eine Quelle aus, bleibt ihr alter Stand stehen, der Rest wird veröffentlicht und der Lauf endet
@@ -440,11 +444,22 @@ Decklisten ändern sich nicht und werden nur einmal geholt, spätere Läufe sind
 | Pokémon | TCGdex | Cardmarket | Limitless | Limitless (offizielle Turniere), pokemon.com |
 | Lorcana | LorcanaJSON | Cardmarket | Limitless, **Stand November 2025** | inkDecks, Lorcana.gg, Geeky Domain, Spellmana |
 | Fusion World | TCGCSV | Cardmarket | keine freie Quelle | Geeky Domain, Spellmana, dragonball.gg, Limitless, Bandai |
+| Final Fantasy | TCGCSV | Cardmarket | keine freie Quelle | FFDecks, Materia Hunter, Square Enix |
 
 Bei Magic, Pokémon und Lorcana nennt die Kartenquelle Cardmarkets Produktnummer selbst — das Raten
 aus Abschnitt 5 entfällt. Bei **Fusion World** nicht: Gepaart wird nur, wo es aufgeht (gleiche Ausgabe,
 gleich viele Fassungen, dann nach Preisrang). Sonst bekommt nur die Grundfassung einen Preis, und der
 Nutzer wählt seine Version wie bei One Piece.
+
+**Final Fantasy** (`finalfantasy.js`) paart genauso, hat aber eigene Fallen:
+
+| Befund | Umgang damit |
+| --- | --- |
+| Nachdrucke tragen zwei Nummern: „Re-137C/16-099C" — vorn der Druck, hinten die Karte | Druck-ID ist die vordere (`RE-137`), Spielkarte und Deckregel gehen nach der hinteren. Cardmarket nennt fast immer die hintere |
+| Full Art und normale Karte tragen dieselbe Nummer | zwei Fassungen (`-ALT`), gepaart nach Preis: Die teurere ist die Full Art |
+| Karten aus Starter-Decks sind bei TCGplayer ein eigenes Produkt, ihr Foil liegt im Booster | ein Druck mit beiden Fassungen. „Deck Exclusive" bleibt getrennt, dort ist das Bild zum Teil ein anderes (3-133 Quina) |
+| Bei jungen Sets steht der Trend auf 2 Cent, das günstigste Angebot auf 10 € | `preisVon`: Liegt der Trend unter der Hälfte des günstigsten Angebots, gilt der Durchschnitt, sonst das Angebot |
+| 272 von 5.692 Drucken ohne Cardmarket-Produkt | Boss Decks, Kristall-Marker, Deck Exclusive und mehrdeutige Nachdrucke. Geraten wird nicht |
 
 #### Ranglisten
 
@@ -475,16 +490,17 @@ Spiel verschieden:
 | Pokémon | „080/198", seit Karmesin & Purpur mit Setkürzel | mit dem Namen zusammen; von 21.439 Karten bleiben 98 mehrdeutig |
 | Lorcana | „102/204 • EN • 7" | ja |
 | Fusion World | „FB01-001" | ja, das Motiv nicht |
+| Final Fantasy | „1-182L", Nachdrucke „Re-137C/16-099C", Promos „PR-012/3-045H" | ja, Full Art nicht |
 
 Treffer tragen **Punkte** und das Merkmal `sicher`. Sichere brauchen zwei übereinstimmende Bilder,
-unsichere vier (`kConfirmationsUnsicher`). Über alle Bilder hinweg gewinnt der Treffer mit den meisten
+unsichere vier (`ScanAblauf.lesungenUnsicher`). Über alle Bilder hinweg gewinnt der Treffer mit den meisten
 Punkten — liest die Kamera die kleine Zeile nur einmal scharf, zählt dieses Bild. War die Ausgabe
 unsicher, sagt die Leiste „zuletzt gescannt" das und führt zu **Andere Ausgabe wählen**.
 
 **Foil und Reverse Holo erkennt die Kamera nicht**, dafür ist der Schalter im Scanner da.
 
 **Gemessen** an nachgebildeten Texten aus dem echten Katalog (`spiel_echt_test.dart`), nicht an Fotos:
-Pokémon mit Nummer und Name 99,9 %, deutsche Namen, Lorcana und Fusion World 100 %. Wie gut die Kamera
+Pokémon mit Nummer und Name 99,9 %, deutsche Namen, Lorcana, Fusion World und Final Fantasy 100 %. Wie gut die Kamera
 die winzige Magic-Zeile liest, zeigt erst das Gerät.
 
 #### Regeln beim Deckbau
@@ -498,6 +514,7 @@ und kommen damit täglich neu — anders als bei One Piece.
 | Pokémon | genau 60, höchstens 4 gleichen Namens, mindestens ein Basis-Pokémon, eine ASS-KLASSE, ein Strahlendes |
 | Lorcana | ab 60, höchstens 4, höchstens zwei Tinten |
 | Fusion World | 1 Leader, genau 50, höchstens 4 je Nummer, Farben des Leaders. Keine Sperrliste |
+| Final Fantasy | genau 50, höchstens 3 je Nummer (Nachdrucke zählen zusammen), dazu bis zu 8 Limit-Break-Karten extra. Quelle: Tournament Rules 2.1, Abschnitt 6-1. Die Sperrliste ist nur verlinkt |
 
 **Gegenprobe an echten Decks** (26.12.2026): 183 von 186 Commander-Precons gelten als spielbar. Zwei
 enthalten eine heute gebannte Karte, in einem steht eine Karte doppelt. Bei Pokémon
@@ -514,7 +531,20 @@ $env:SPIEL_DATEN = '<ordner>'; flutter test test/spiel_echt_test.dart
 
 **Ein weiteres Spiel aufnehmen:** `Spiel` in `spiel.dart`, Regeln in `spiel_decks.dart`, ein Zweig in
 `SpielMatcher.match`, Datenmodul in `scripts/spiele/`, Eintrag in `PreisAlarmSpiele.kt`. Der Test
-`spiel_katalog_test.dart` vergleicht Dart und Kotlin.
+`spiel_katalog_test.dart` vergleicht Dart und Kotlin. Dazu ein Logo unter `assets/logos/<id>.png` und ein
+Musterkatalog in `test/hilfe/spiel_muster.dart`.
+
+#### Logos (seit v0.19.0)
+
+Die Startseite zeigt auf Wunsch des Nutzers die Original-Logos. Fünf stehen auf heller Platte, das von
+Fusion World auf dunkler (`logoAufDunkel`), weil sein Schriftzug weiß ist. Fehlt eine Datei, erscheint
+`Spiel.zeichen`.
+
+> **Die Logos sind Marken der Hersteller, und Repository wie APK sind öffentlich.** Wizards untersagt die
+> Nutzung seiner Logos in der Fan Content Policy ausdrücklich, Pokémon lehnt sie laut Nutzungsbedingungen
+> ab; bei Ravensburger fand sich keine Regel für Fans, Bandai und Square Enix sind nicht geprüft. Verlangt
+> jemand die Entfernung: Datei aus `assets/logos` löschen und die Prüfung in `spiel_katalog_test.dart`
+> anpassen, dann steht dort wieder das Symbol.
 
 ### Reiter „Karten" (seit v0.15.0)
 
@@ -745,8 +775,8 @@ Kamerabild (NV21)
           └─► entscheidet bei mehreren Artworks zur selben Nummer
 
    Beides zusammen -> Kandidat
-          └─► muss 2× hintereinander bestätigt werden
-                 └─► wandert in die Sammlung
+          └─► muss 2× gelesen werden
+                 └─► wandert in die Sammlung (scan_ablauf.dart)
 ```
 
 ### Warum die Kartennummer und nicht der Name
@@ -764,8 +794,31 @@ existierenden Karten-ID entspricht** — dadurch sind Falschtreffer praktisch au
 
 ### Warum zweimal bestätigen
 
-Ein einzelner Fehlgriff landete sonst sofort in der Sammlung. `kConfirmationsNeeded = 2` in
-`scanner_view.dart`. Falls die Erkennung zu träge wirkt, ist das die erste Stellschraube.
+Ein einzelner Fehlgriff landete sonst sofort in der Sammlung. Die Regeln stehen in `ScanAblauf`
+(`scan_ablauf.dart`), ohne Kamera und mit übergebener Uhrzeit prüfbar:
+
+| Regel | Begründung |
+| --- | --- |
+| 2 Lesungen; 4, wenn nur die Karte feststeht, nicht die Ausgabe; 3, wenn der Bildvergleich verschiedene Motive nannte | je unsicherer, desto länger hinsehen |
+| Eine falsche Lesung dazwischen setzt nicht zurück; gezählt wird je Karte, die häufigste gewinnt | vorher kam eine Karte nie an, wenn jedes zweite Bild danebenlag |
+| Eine Lesung gilt 4 s, bei Spielen mit vielen Ausgaben 8 s, gemessen an der einzelnen Lesung | auf langsamen Handys passten vier Lesungen nie in ein festes Fenster |
+| Nach der ersten Lesung folgt das nächste Bild schon nach 120 statt 350 ms | das ist die Zeit, die man mit der Karte in der Hand wartet |
+| Bleibt die Karte liegen, wird sie nicht noch einmal aufgenommen. Erst nach 2,5 s außerhalb des Bildes und frühestens 5 s nach der Aufnahme zählt sie als weiteres Exemplar | vorher kam eine liegen gelassene Karte alle paar Sekunden dazu |
+
+### Warum der Scanner hing (untersucht für v0.19.0)
+
+| Ursache | Behebung |
+| --- | --- |
+| Das Kamera-Plugin wandelt **jedes** Vorschaubild um, bis zu 30 in der Sekunde, auf dem Haupt-Thread, 3 bis 7 MB je Bild. Gebraucht werden drei bis acht | `SparsameKamera` fragt vor dem Umwandeln, ob das Bild gebraucht wird |
+| Wird eine Kamera freigegeben, während die nächste startet, reißt das Plugin die neue mit: Ladekreis ohne Ende | `_kameraAnpassen` gleicht Soll und Ist ab; jeder Start wartet auf die letzte Freigabe |
+| Antwortete die Texterkennung nicht, stand der Scanner bis zum Neustart der App | nach 8 s wird sie neu gestartet und bekommt danach jeweils doppelt so viel Zeit (ein langsames Handy käme sonst nie ans Ziel, im Emulator so gesehen); der Kamerastart gibt nach 12 s auf und bietet „Erneut versuchen" |
+| Decklisten, Katalog und Preise wurden auf dem Oberflächen-Thread gelesen | `NetzDatei` liest sie in einem eigenen Isolate und nur, wenn sich etwas geändert hat |
+| Preise und Decks lagen in den SharedPreferences: Android lädt die Datei beim Start ganz und schreibt sie bei jedem Scan ganz neu | jetzt eigene Dateien; die alten Einträge werden einmal gelöscht |
+| Der Vergleich mit Lesefehlern rechnete bei Magic gegen alle 37.000 Namen | eine Maske der vorkommenden Buchstaben siebt vorher aus, ohne einen Treffer zu verlieren |
+
+> **`camera_android_camerax` ist genau festgelegt** (`pubspec.yaml`). `SparsameKamera` greift auf Bausteine
+> zu, die das Plugin nicht öffentlich anbietet. Vor einem Wechsel der Version `onStreamedFrameAvailable`
+> vergleichen und `sparsame_kamera_test.dart` laufen lassen.
 
 ### Artwork-Unterscheidung
 
@@ -1044,6 +1097,15 @@ erschienen sind (`jpOnly`).
 
 ## 7. Stolpersteine, die Zeit gekostet haben
 
+**Das Kamerabild ragte in die Kopfzeile (bis v0.18.0).** `FittedBox` mit `BoxFit.cover` schneidet von sich
+aus **nichts** ab. Seit über dem Scanner eine Zeile mit dem Spielnamen steht, lag das Bild darüber und
+verdeckte sie zum Teil. `clipBehavior: Clip.hardEdge` behebt das.
+
+**Die Lampe meldet ihren Fehler nicht als Fehler.** `setFlashMode(torch)` kehrt auf einem Handy ohne Lampe
+normal zurück; das Plugin schickt die Meldung nur über `onCameraError`. Außerdem merkt es sich „an" über
+die Freigabe der Kamera hinaus und schaltet beim nächsten Mal nicht mehr ein — deshalb schaltet
+`SparsameKamera.dispose` sie vorher aus.
+
 **R8 zerlegt ML Kit.** Der Release-Build lief, aber jede Bilderkennung scheiterte zur Laufzeit mit
 `InputImageConverterError … NullPointerException`. Ursache: R8 entfernt Teile, die ML Kit erst zur
 Laufzeit über Reflection lädt. Deshalb ist `isMinifyEnabled = false` in `android/app/build.gradle.kts`.
@@ -1099,7 +1161,7 @@ je 15 bis 20 Karten — bei 1.000 gesammelten Karten über 80 Millionen Vergleic
 weil der `IndexedStack` alle Reiter mit aufbaut, nach jedem einzelnen Scan. Jetzt wird je Aufbau
 einmal gezählt (`_besitzZaehlen`).
 
-**Netzabrufe ohne Zeitlimit.** `PriceStore` und `DeckStore` warteten ohne Limit; in einem WLAN mit
+**Netzabrufe ohne Zeitlimit.** `PriceStore` und `DeckStore` warteten ohne Limit (heute `NetzDatei`); in einem WLAN mit
 Anmeldeseite hing die ganze Startkette, die Update-Prüfung wartete dahinter. Jetzt 15 s für den
 Verbindungsaufbau, 20 bis 45 s für die Antwort - wie bei Update und Verlauf.
 
@@ -1173,7 +1235,7 @@ wird der Rohtext unter `collection_v2_broken_<Zeitstempel>` gesichert (höchsten
 Sammlung zeigt einen unübersehbaren Hinweis.
 
 **Dazu, gleicher Anlass:** `assets/decks.json` stand nicht in `pubspec.yaml` und landete deshalb nie
-im APK. `DeckStore.loadBundled()` scheiterte immer still, der Deck-Tab funktionierte nur mit Netz.
+im APK. Das Laden der mitgelieferten Decks scheiterte immer still, der Deck-Tab funktionierte nur mit Netz.
 
 ---
 
@@ -1291,14 +1353,14 @@ Was noch aussteht, ist nur am Gerät prüfbar: der erste echte Update-Vorgang vo
 | `update-prices.yml` | täglich 04:41 UTC | Cardmarket-Preise -> `docs/data/prices.json` |
 | `update-decks.yml` | täglich 04:17 UTC | Turnierdecks -> `docs/data/decks.json`, Limitless -> `docs/data/meta.json` und `limitless-archiv.json`. Fällt eine Quelle aus, wird die andere trotzdem aktualisiert; der Lauf endet dann rot |
 
-| `update-spiele.yml` | täglich 05:17 UTC | Magic, Pokémon, Lorcana, Fusion World -> Branch `daten` (ein Commit, wird ersetzt). Endet rot, wenn eine Quelle ausfiel; veröffentlicht wird trotzdem |
+| `update-spiele.yml` | täglich 05:17 UTC | Magic, Pokémon, Lorcana, Fusion World, Final Fantasy -> Branch `daten` (ein Commit, wird ersetzt). Endet rot, wenn eine Quelle ausfiel; veröffentlicht wird trotzdem |
 
 Die ersten beiden committen nur bei echten Änderungen. Alle brauchen den `workflow`-Zugriff am GitHub-Token —
 ohne den lassen sich die Dateien unter `.github/workflows/` nicht hochladen
 (`gh auth refresh -h github.com -s workflow`).
 
 Die App lädt die Dateien direkt von `raw.githubusercontent.com`. Ändert sich der Repository-Pfad,
-müssen die Adressen in `price_store.dart`, `deck_model.dart`, `meta_model.dart`, `spiel_daten.dart` und
+müssen die Adressen in `price_store.dart`, `card_versions.dart`, `deck_model.dart`, `meta_model.dart`, `spiel_daten.dart` und
 `PreisAlarmSpiele.kt` angepasst werden.
 
 ---
@@ -1321,6 +1383,14 @@ müssen die Adressen in `price_store.dart`, `deck_model.dart`, `meta_model.dart`
   die Nummer, auch auf glänzenden Karten? Liegen die markierten Felder im Rahmen an der richtigen
   Stelle? Wie lange dauert das erste Laden von Magic im Mobilfunk, und wie flüssig ist die Suche in
   103.854 Drucken? Ist die One-Piece-Sammlung nach dem Update vollständig da?
+
+- v0.19.0: Schaltet die Lampe auf dem Handy, und spiegelt sie auf Foils zu stark? Liest die Kamera die
+  kleine Nummer von **Final Fantasy**? Im Emulator nicht prüfbar, dort gibt es weder Lampe noch echte
+  Karten. Fühlt sich der Scanner schneller an?
+
+**Offen seit v0.19.0:**
+- **Final Fantasy** hat keine freie Quelle mit Ranglisten, die Sperrliste prüft die App nicht, und Full
+  Art erkennt sie nicht von selbst.
 
 **Offen seit v0.18.0:**
 - **Lorcana** hat keine aktuellen freien Turnierdaten, **Fusion World** gar keine Rangliste. Mit
@@ -1359,7 +1429,8 @@ Wunschliste (v0.11.0), eigene Decks mit Regelprüfung (v0.12.0).
 (v0.14.0), Reiter „Karten", Export für Cardmarket, Preisänderungen und Preisalarm (v0.15.0),
 Angebote aus Deutschland je Karte (v0.16.0, Produktseite statt Anmeldung seit v0.16.1), Verlauf
 gelöschter Karten, Mehrfachauswahl, Plus für weitere Exemplare und Meta mit wählbarer Quelle
-(v0.17.0), Magic, Pokémon, Lorcana und Dragon Ball mit Spielauswahl beim Start (v0.18.0).
+(v0.17.0), Magic, Pokémon, Lorcana und Dragon Ball mit Spielauswahl beim Start (v0.18.0), Final Fantasy, Lampe,
+Logos auf der Startseite und schnelleres Scannen (v0.19.0).
 
 **Offen seit v0.15.0:**
 - Preisverlauf je Cardmarket-Version archivieren. Dann könnten Preisänderungen und Wertverlauf

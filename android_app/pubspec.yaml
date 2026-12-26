@@ -9,7 +9,7 @@ publish_to: 'none'
 # Beim Bauen mit --split-per-abi addiert Flutter 1000 * ABI, arm64 ergibt also 2800.
 # Das muss groesser bleiben als der bisher veroeffentlichte Wert 2001, sonst lehnt
 # Android die Installation als Downgrade ab.
-version: 0.18.0+1800
+version: 0.19.0+1900
 
 environment:
   sdk: ^3.13.5
@@ -19,6 +19,10 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   camera: ^0.12.1
+  # Genau festgelegt: lib/sparsame_kamera.dart greift auf Bausteine zu, die das Plugin nicht
+  # oeffentlich zusichert. Vor einem Wechsel dort nachsehen.
+  camera_android_camerax: 0.7.5+1
+  camera_platform_interface: ^2.14.0
   google_mlkit_text_recognition: ^0.17.1
   shared_preferences: ^2.5.5
   cached_network_image: ^4.0.4
@@ -48,4 +52,6 @@ flutter:
     - assets/versions.json
     # Ranglisten der Leader nach Siegquote (scripts/fetch-meta.js) - Rueckfall ohne Netz
     - assets/meta.json
+    # Logos der Kartenspiele fuer die Startseite, benannt nach Spiel.id
+    - assets/logos/
 

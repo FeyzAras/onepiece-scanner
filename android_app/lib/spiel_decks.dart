@@ -1,4 +1,5 @@
 import 'druck_karte.dart';
+import 'final_fantasy.dart';
 import 'my_decks.dart';
 import 'spiel.dart';
 import 'spiel_meta.dart';
@@ -17,6 +18,10 @@ class Merkmal {
   static const basisEnergie = 2;
   static const assKlasse = 4;
   static const strahlend = 8;
+
+  // Final Fantasy
+  static const exBurst = 1;
+  static const limitBreak = 2;
 }
 
 /// Ein Spielformat mit seinen Regeln zum Deckbau.
@@ -76,6 +81,7 @@ class DeckFormat {
             DeckFormat('infinity', 'Infinity', groesse: 60, bit: 1),
           ],
         'fw' => const [DeckFormat('standard', 'Constructed', groesse: 50, genau: true, anfuehrer: true)],
+        'ff' => const [DeckFormat('standard', 'Standard', groesse: 50, genau: true, kopien: 3)],
         _ => const [],
       };
 
@@ -102,6 +108,9 @@ class DeckFormat {
         _ => null,
       };
 
+  /// Final Fantasy: So viele Karten fasst das Limit-Break-Deck neben den 50 (Tournament Rules 6-1).
+  static const limitBreakKarten = 8;
+
   /// Was die App prueft - steht im Deck-Editor, damit niemand mehr erwartet.
   static String regelText(Spiel spiel, DeckFormat f) => switch (spiel.id) {
         'mtg' when f.anfuehrer => 'Geprüft: genau 100 Karten mit Commander, jede nur einmal (außer Standardländern), '
@@ -114,6 +123,8 @@ class DeckFormat {
         'lor' => 'Geprüft: mindestens 60 Karten, höchstens 4 je Karte, höchstens zwei Tinten, im Format erlaubt.',
         'fw' => 'Geprüft: 1 Leader und genau 50 Karten, höchstens 4 je Kartennummer, nur Farben des Leaders. '
             'Nicht geprüft: Sperrlisten.',
+        'ff' => 'Geprüft: genau 50 Karten, höchstens 3 je Kartennummer, dazu bis zu $limitBreakKarten Limit-Break-Karten. '
+            'Nicht geprüft: Sperrliste und die Formate Title, L3 und L6.',
         _ => '',
       };
 }
@@ -165,8 +176,16 @@ class SpielRegeln {
       k == null ? unbekannt.add(id) : karten[k] = n;
     });
 
-    // Commander zaehlen bei Magic zu den 100 Karten, der Leader bei Fusion World nicht zu den 50
-    final anzahl = deck.anzahl + (spiel.id == 'mtg' && f.anfuehrer ? anfuehrer.length : 0);
+    int zaehle(int merkmal) {
+      var n = 0;
+      karten.forEach((k, a) => n += k.karte.hat(merkmal) ? a : 0);
+      return n;
+    }
+
+    // Commander zaehlen bei Magic zu den 100 Karten, der Leader bei Fusion World und das
+    // Limit-Break-Deck bei Final Fantasy nicht zu den 50
+    final limitBreak = spiel.id == 'ff' ? zaehle(Merkmal.limitBreak) : 0;
+    final anzahl = deck.anzahl + (spiel.id == 'mtg' && f.anfuehrer ? anfuehrer.length : 0) - limitBreak;
 
     if (f.anfuehrer) {
       if (anfuehrer.isEmpty) {
@@ -211,7 +230,7 @@ class SpielRegeln {
       } else if (f.anfuehrer && anfuehrer.isNotEmpty && !farbePasst(s, erlaubteFarben, spiel)) {
         falscheFarbe++;
         jeKarte[k.id] = spiel.id == 'mtg' ? 'nicht in der Farbidentität' : 'Farbe passt nicht zum Leader';
-      } else if (spiel.id == 'fw' && !_fusionArten.contains(s.art)) {
+      } else if (!_gehoertInsDeck(s, spiel)) {
         falscheArt++;
         jeKarte[k.id] = 'gehört nicht ins Deck';
       }
@@ -222,12 +241,8 @@ class SpielRegeln {
           ? '$falscheFarbe Karte(n) außerhalb der Farbidentität des Commanders.'
           : '$falscheFarbe Karte(n) in einer Farbe, die der Leader nicht hat.');
     }
-    if (falscheArt > 0) meldungen.add('$falscheArt Karte(n), die nicht ins Deck gehören (Leader, Energie-Marker).');
-
-    int zaehle(int merkmal) {
-      var n = 0;
-      karten.forEach((k, a) => n += k.karte.hat(merkmal) ? a : 0);
-      return n;
+    if (falscheArt > 0) {
+      meldungen.add('$falscheArt Karte(n), die nicht ins Deck gehören (${spiel.id == 'fw' ? 'Leader, Energie-Marker' : 'Marker'}).');
     }
 
     switch (spiel.id) {
@@ -239,6 +254,13 @@ class SpielRegeln {
         final tinten = {for (final k in karten.keys) ...k.karte.farben};
         if (tinten.length > 2) {
           meldungen.add('${tinten.length} Tinten im Deck (${tinten.map(spiel.farbName).join(', ')}) — erlaubt sind zwei.');
+        }
+      case 'ff':
+        const erlaubt = DeckFormat.limitBreakKarten;
+        if (limitBreak > erlaubt) {
+          meldungen.add('${limitBreak - erlaubt} Limit-Break-Karte(n) zu viel — erlaubt sind $erlaubt.');
+        } else if (limitBreak > 0) {
+          hinweise.add('Dazu $limitBreak von $erlaubt Limit-Break-Karten.');
         }
       case 'mtg' when f.id == 'commander':
         final gc = zaehle(Merkmal.gameChanger) + anfuehrer.where((a) => a.karte.hat(Merkmal.gameChanger)).length;
@@ -256,7 +278,13 @@ class SpielRegeln {
     );
   }
 
-  static const _fusionArten = {'BATTLE', 'EXTRA'};
+  /// Kartenarten, die ins Deck duerfen - wo es auch andere gibt (Leader, Marker).
+  static const _deckArten = {
+    'fw': {'BATTLE', 'EXTRA'},
+    'ff': {'FORWARD', 'BACKUP', 'SUMMON', 'MONSTER'},
+  };
+
+  static bool _gehoertInsDeck(SpielKarte k, Spiel spiel) => _deckArten[spiel.id]?.contains(k.art) ?? true;
 
   static bool darfAnfuehren(SpielKarte k, Spiel spiel) => switch (spiel.id) {
         'mtg' => k.hat(Merkmal.kommandeur) || k.hat(Merkmal.hintergrund),
@@ -284,7 +312,7 @@ class SpielRegeln {
   static bool passt(SpielKarte k, MeinDeck deck, SpielKatalog katalog) {
     final spiel = katalog.spiel;
     final f = DeckFormat.finde(spiel, deck.format);
-    if (spiel.id == 'fw' && !_fusionArten.contains(k.art)) return false;
+    if (!_gehoertInsDeck(k, spiel)) return false;
     if (f.bit != null && k.formate & (1 << f.bit!) == 0) return false;
     if (f.anfuehrer) {
       final anfuehrer = [for (final id in [?deck.leaderId, ?deck.partnerId]) ?katalog.karte(id)];
@@ -312,7 +340,10 @@ class SpielDeckText {
   static final _zeileRe = RegExp(r'^(\d{1,3})\s*[xX]?\s*(.+)$');
   static final _magicAnhangRe = RegExp(r'\s*[(\[]([A-Za-z0-9]{2,6})[)\]]\s*([A-Za-z0-9\-★†]*)?.*$');
   static final _pokemonAnhangRe = RegExp(r'^(.*?)\s+([A-Z][A-Z0-9\-]{1,5})\s+([A-Z]{0,4}\d{1,3}[a-z]?)(?:\s+(?:PH|F))?$');
-  static final _idRe = RegExp(r'^[A-Za-z0-9_.]{2,9}-\S+$');
+  static final _idRe = RegExp(r'^[A-Za-z0-9_.]{1,9}-\S+$');
+
+  /// "1-182L Cloud": Bei Final Fantasy ist die Zahl am Anfang keine Anzahl.
+  static final _nummerVornRe = RegExp(r'^\d{1,2}-\d{3}');
 
   /// Liest eine Deckliste. Verstanden werden die Schreibweisen der grossen Seiten:
   /// "1 Sol Ring", "1x Sol Ring (CMM) 396", "4 Charizard ex OBF 125", "4xFB01-001" und
@@ -329,7 +360,7 @@ class SpielDeckText {
       final zeile = roh.trim();
       if (zeile.isEmpty || zeile.startsWith('#') || zeile.startsWith('//')) continue;
       final kopf = zeile.toLowerCase().replaceAll(RegExp(r'[^a-zé]'), '');
-      final m = _zeileRe.firstMatch(zeile);
+      final m = katalog.spiel.id == 'ff' && _nummerVornRe.hasMatch(zeile) ? null : _zeileRe.firstMatch(zeile);
       if (m == null) {
         if (_abschnitte.containsKey(kopf)) {
           abschnitt = _abschnitte[kopf]!;
@@ -381,6 +412,12 @@ class SpielDeckText {
     'creatures': '',
     'lands': '',
     'spells': '',
+    'forwards': '',
+    'backups': '',
+    'summons': '',
+    'monsters': '',
+    'limitbreak': '',
+    'lbdeck': '',
     'sideboard': 'seite',
     'maybeboard': 'seite',
     'tokens': 'seite',
@@ -393,6 +430,13 @@ class SpielDeckText {
     if (_idRe.hasMatch(t)) {
       final genau = katalog.karte(t);
       if (genau != null) return genau;
+    }
+    if (katalog.spiel.id == 'ff') {
+      final k = FfNummern.finde(t, katalog);
+      if (k != null) return k;
+      // Ein Name allein genuegt nur, wenn ihn eine einzige Karte traegt - "Cloud" heissen Dutzende
+      final eine = katalog.zumNamen(t);
+      return eine == null ? null : SpielKatalog.vorzeigedruck(eine);
     }
     if (katalog.spiel.id == 'pkm') {
       final m = _pokemonAnhangRe.firstMatch(t);
@@ -439,6 +483,8 @@ class SpielDeckText {
         'mtg' => '$n ${k.name} (${k.set.code}) ${k.nr}${k.foil ? ' *F*' : ''}',
         'pkm' => '$n ${k.name} ${k.set.kuerzel.isEmpty ? k.set.code : k.set.kuerzel} ${nummerKurz(k.nr)}',
         'fw' => '${n}x${k.baseId}',
+        // Wie Cardmarket seine Karten nennt
+        'ff' => '$n ${k.name} (${k.karte.nummer.isEmpty ? k.baseId : k.karte.nummer})',
         _ => '$n ${k.name}',
       };
 

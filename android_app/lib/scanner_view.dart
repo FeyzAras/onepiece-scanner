@@ -1,26 +1,30 @@
 import 'dart:async';
 
 import 'package:camera/camera.dart';
+import 'package:camera_platform_interface/camera_platform_interface.dart' show CameraPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 import 'card_matcher.dart';
 import 'image_hash.dart';
+import 'scan_ablauf.dart';
+import 'sparsame_kamera.dart';
 import 'spiel.dart';
 import 'widgets.dart';
 
+/// Abstand zwischen zwei ausgewerteten Bildern, solange nichts erkannt ist.
 const Duration kFrameInterval = Duration(milliseconds: 350);
-const Duration kSameCardCooldown = Duration(seconds: 5);
 
-/// So oft muss dieselbe Kartennummer gelesen werden, bevor die Karte uebernommen wird.
-const int kConfirmationsNeeded = 2;
-const Duration kConfirmationWindow = Duration(seconds: 3);
+/// Wurde gerade eine Karte gelesen, folgt die Bestaetigung sofort - das ist die Zeit, die man
+/// mit der Karte in der Hand wartet.
+const Duration kFrameIntervalPruefung = Duration(milliseconds: 120);
 
-/// Steht bei Magic & Co. nur die Karte fest, nicht ihre Ausgabe, sieht der Scanner laenger
-/// hin: In der Zeit wird die kleine Zeile unten oft doch noch lesbar.
-const int kConfirmationsUnsicher = 4;
-const Duration kConfirmationWindowAusgabe = Duration(seconds: 6);
+/// Antwortet die Texterkennung so lange nicht, wird sie neu gestartet - sonst stuende der
+/// Scanner bis zum Neustart der App. Danach bekommt sie doppelt so viel Zeit: Vielleicht hing
+/// sie gar nicht, sondern das Handy ist nur langsam, und dann kaeme sie sonst nie ans Ziel.
+const Duration kErkennungLimit = Duration(seconds: 8);
+const Duration kKameraLimit = Duration(seconds: 12);
 
 /// Breite des Sucherrahmens im Verhaeltnis zur Bildschirmbreite, und wie weit er
 /// nach oben versetzt ist. Dieselben Werte nutzt der Bildausschnitt fuer den
@@ -71,7 +75,11 @@ class ScannerView extends StatefulWidget {
 class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
   CameraController? _controller;
   CameraDescription? _camera;
-  final TextRecognizer _recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+  TextRecognizer _recognizer = _neuerErkenner();
+  static TextRecognizer _neuerErkenner() => TextRecognizer(script: TextRecognitionScript.latin);
+
+  /// Gilt fuer alle Spiele, bis die App neu startet.
+  static Duration _limit = kErkennungLimit;
 
   bool _busy = false;
   bool _scanning = true;
@@ -80,15 +88,18 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
   String? _hint;
   DateTime _lastFrame = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _hintAt = DateTime.fromMillisecondsSinceEpoch(0);
-  Timer? _flashTimer;
+  Timer? _flashTimer, _hintTimer;
 
-  /// Was gerade bestaetigt wird ([MatchResult.schluessel]), und der beste Treffer dazu.
-  String? _pendingId;
-  MatchResult? _pendingBester;
-  int _pendingCount = 0;
-  DateTime _pendingSince = DateTime.fromMillisecondsSinceEpoch(0);
-  String? _lastAddedId;
-  DateTime _lastAdd = DateTime.fromMillisecondsSinceEpoch(0);
+  late final ScanAblauf _ablauf = ScanAblauf(vieleAusgaben: widget.spiel.vieleAusgaben);
+
+  /// Was in der Statuszeile steht - um nur neu zu zeichnen, wenn sich etwas aendert.
+  String _statusText = '';
+
+  /// Liegt eine andere Seite oder ein Dialog darueber? Dann wird nichts aufgenommen.
+  bool _verdeckt = false;
+
+  /// Lampe gewuenscht. Bleibt ueber einen Reiterwechsel, nicht ueber das Verlassen der App.
+  bool _lampe = false;
 
   // Diagnose: Kopfzeile lange druecken
   bool _showDiag = false;
@@ -99,39 +110,68 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
   String _lastOcr = '';
   String _artworkInfo = '-';
   String? _lastError;
+  int _dauer = 0;
 
-  /// Ein Kamerastart laeuft gerade - verhindert doppelte Starts beim schnellen Wechseln.
-  bool _kameraStartet = false;
+  bool _imVordergrund = true;
+  bool _passtAn = false;
+
+  /// Das Plugin kennt nur eine Kamera: Wird eine freigegeben, waehrend die naechste startet,
+  /// reisst sie die neue mit - uebrig blieb ein Ladekreis ohne Ende. Deshalb wartet jeder Start
+  /// auf die letzte Freigabe, auch auf die aus einem anderen Spiel.
+  static Future<void>? _letzteFreigabe;
+
+  bool get _kameraSoll => mounted && widget.aktiv && _imVordergrund;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.aktiv) _initCamera();
+    unawaited(_kameraAnpassen());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _verdeckt = !(ModalRoute.isCurrentOf(context) ?? true);
+    if (_verdeckt) _ablauf.verwerfen();
   }
 
   @override
   void didUpdateWidget(covariant ScannerView alt) {
     super.didUpdateWidget(alt);
-    if (alt.aktiv == widget.aktiv) return;
-    if (widget.aktiv) {
-      _initCamera();
-    } else {
-      _kameraFreigeben();
+    if (alt.aktiv != widget.aktiv) unawaited(_kameraAnpassen());
+  }
+
+  /// Bringt die Kamera in den Zustand, der jetzt gelten soll. Aendert der sich waehrenddessen,
+  /// geht es gleich weiter - Start und Freigabe laufen so nie nebeneinander.
+  Future<void> _kameraAnpassen() async {
+    if (_passtAn) return;
+    _passtAn = true;
+    try {
+      while (_kameraSoll != (_controller != null)) {
+        if (!_kameraSoll) {
+          _kameraFreigeben();
+        } else if (!await _kameraStarten()) {
+          break;
+        }
+      }
+    } finally {
+      _passtAn = false;
     }
   }
 
-  Future<void> _initCamera() async {
-    if (_kameraStartet || _controller != null) return;
-    _kameraStartet = true;
+  /// true, wenn der Start gelungen oder nicht mehr noetig ist.
+  Future<bool> _kameraStarten() async {
+    CameraController? controller;
     try {
+      await _letzteFreigabe;
       final cameras = await availableCameras();
       if (cameras.isEmpty) throw Exception('Keine Kamera gefunden');
       _camera = cameras.firstWhere(
         (c) => c.lensDirection == CameraLensDirection.back,
         orElse: () => cameras.first,
       );
-      final controller = CameraController(
+      final neu = controller = CameraController(
         _camera!,
         // Nummer und Setkuerzel sind bei Magic, Pokémon und Lorcana nur gut einen Millimeter
         // hoch - mit 720 Zeilen zu klein fuer die Texterkennung
@@ -139,21 +179,30 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.nv21,
       );
-      await controller.initialize();
+      await neu.initialize().timeout(kKameraLimit);
       // Inzwischen weggewechselt? Dann gar nicht erst laufen lassen.
-      if (!mounted || !widget.aktiv) {
-        await controller.dispose();
-        return;
+      if (!_kameraSoll) {
+        _freigeben(neu);
+        return true;
       }
-      await controller.startImageStream(_onFrame);
+      SparsameKamera.bildGebraucht = _brauchtBild;
+      await neu.startImageStream(_onFrame);
+      if (!mounted) {
+        _freigeben(neu);
+        return true;
+      }
       setState(() {
-        _controller = controller;
+        _controller = neu;
         _fatalError = null;
       });
+      if (_lampe) unawaited(_lampeSchalten(true));
+      return true;
     } catch (e) {
-      if (mounted) setState(() => _fatalError = e.toString());
-    } finally {
-      _kameraStartet = false;
+      if (controller != null) _freigeben(controller);
+      if (mounted) {
+        setState(() => _fatalError = e is TimeoutException ? 'Die Kamera antwortet nicht.' : e.toString());
+      }
+      return false;
     }
   }
 
@@ -162,36 +211,77 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
   void _kameraFreigeben() {
     final controller = _controller;
     _controller = null;
-    _pendingId = null;
-    _pendingBester = null;
-    _pendingCount = 0;
-    controller?.dispose();
+    _ablauf.verwerfen();
     if (mounted) setState(() {});
+    if (controller != null) _freigeben(controller);
   }
+
+  static void _freigeben(CameraController controller) {
+    late final Future<void> freigabe;
+    freigabe = controller.dispose().timeout(const Duration(seconds: 4)).catchError((_) {}).whenComplete(() {
+      if (identical(_letzteFreigabe, freigabe)) _letzteFreigabe = null;
+    });
+    _letzteFreigabe = freigabe;
+  }
+
+  /// Schaltet die Lampe des Handys. Ob es eine gibt, zeigt sich erst dabei.
+  Future<void> _lampeSchalten(bool an) async {
+    final controller = _controller;
+    if (controller == null) return;
+    var geklappt = true;
+    // Das Plugin wirft keinen Fehler, es meldet ihn nur
+    final fehler = CameraPlatform.instance.onCameraError(controller.cameraId).listen((_) => geklappt = false);
+    try {
+      await controller.setFlashMode(an ? FlashMode.torch : FlashMode.off);
+      await Future<void>.delayed(Duration.zero);
+    } catch (_) {
+      geklappt = false;
+    }
+    unawaited(fehler.cancel());
+    if (!mounted || _controller != controller) return;
+    setState(() => _lampe = an && geklappt);
+    if (an && !geklappt) _hinweisZeigen('Die Lampe lässt sich hier nicht einschalten.');
+  }
+
+  /// Wird das naechste Kamerabild ausgewertet? Sonst wird es gar nicht erst umgewandelt.
+  bool _brauchtBild() =>
+      widget.aktiv &&
+      !_verdeckt &&
+      _scanning &&
+      !_busy &&
+      widget.matcher != null &&
+      DateTime.now().difference(_lastFrame) >=
+          (_ablauf.pruefling(DateTime.now()) == null ? kFrameInterval : kFrameIntervalPruefung);
 
   void _onFrame(CameraImage image) {
     _framesSeen++;
-    if (!widget.aktiv || !_scanning || _busy || widget.matcher == null) return;
-    final now = DateTime.now();
-    if (now.difference(_lastFrame) < kFrameInterval) return;
-    _lastFrame = now;
+    if (!_brauchtBild()) return;
+    _lastFrame = DateTime.now();
     _busy = true;
-    _analyze(image).whenComplete(() => _busy = false);
+    _analyze(image).whenComplete(() {
+      _busy = false;
+      _statusPruefen();
+    });
+  }
+
+  /// Zeichnet neu, wenn sich die Statuszeile geaendert hat - auch wenn eine Karte aus dem Bild
+  /// verschwindet und nichts mehr gelesen wird.
+  void _statusPruefen() {
+    if (!mounted) return;
+    if (_showDiag || _status().text != _statusText) setState(() {});
   }
 
   Future<void> _analyze(CameraImage image) async {
     try {
       final input = _toInputImage(image);
       if (input == null) return;
-      final recognized = await _recognizer.processImage(input);
+      final recognized = await _recognizer.processImage(input).timeout(_limit);
       _framesAnalyzed++;
+      _dauer = DateTime.now().difference(_lastFrame).inMilliseconds;
       final text = recognized.text;
       _lastOcr = text.replaceAll('\n', ' ⏎ ');
       _lastError = null;
-      if (text.trim().isEmpty) {
-        if (_showDiag && mounted) setState(() {});
-        return;
-      }
+      if (text.trim().isEmpty) return;
 
       // Fingerabdruecke der Bilder gibt es nur im Katalog von One Piece
       final cameraHash = widget.spiel.istOnePiece ? _hashOf(image) : null;
@@ -202,11 +292,17 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
         final name = outcome.nameOnlyHint;
         _handleNoNumber(outcome.hinweis ?? (name == null ? null : '„$name" erkannt – ${widget.spiel.scanHinweis}'));
       }
-      if (_showDiag && mounted) setState(() {});
+    } on TimeoutException {
+      _framesFailed++;
+      _lastError = 'Texterkennung antwortet nicht seit ${_limit.inSeconds} s - neu gestartet';
+      _limit *= 2;
+      if (!mounted) return;
+      final alt = _recognizer;
+      _recognizer = _neuerErkenner();
+      unawaited(alt.close().catchError((_) {}));
     } catch (e) {
       _framesFailed++;
       _lastError = e.toString();
-      if (_showDiag && mounted) setState(() {});
     }
   }
 
@@ -237,55 +333,31 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
 
   void _handleCandidate(MatchResult result) {
     // Eine Erkennung, die vor dem Reiterwechsel begann, kann danach noch fertig werden
-    if (!widget.aktiv) return;
-    final now = DateTime.now();
-    final id = result.schluessel;
-    if (id == _lastAddedId && now.difference(_lastAdd) < kSameCardCooldown) return;
-
-    final fenster = widget.spiel.vieleAusgaben ? kConfirmationWindowAusgabe : kConfirmationWindow;
-    if (_pendingId != id || now.difference(_pendingSince) > fenster) {
-      _pendingId = id;
-      _pendingBester = result;
-      _pendingCount = 1;
-      _pendingSince = now;
-    } else {
-      _pendingCount++;
-      if (result.punkte >= _pendingBester!.punkte) _pendingBester = result;
-    }
-
-    final bester = _pendingBester!;
-    if (_pendingCount >= (bester.sicher ? kConfirmationsNeeded : kConfirmationsUnsicher)) {
-      _lastAddedId = id;
-      _lastAdd = now;
-      _pendingId = null;
-      _pendingBester = null;
-      _pendingCount = 0;
-      widget.onScanned(bester);
-      HapticFeedback.mediumImpact();
-      if (mounted) {
-        setState(() {
-          _flash = bester.sicher
-              ? '${bester.card.name} · ${bester.card.id}'
-              : '${bester.card.name} – Ausgabe bitte prüfen';
-          _hint = null;
-        });
-      }
-      _flashTimer?.cancel();
-      _flashTimer = Timer(const Duration(milliseconds: 1700), () {
-        if (mounted) setState(() => _flash = null);
-      });
-    } else if (mounted) {
-      setState(() {});
-    }
+    if (!mounted || !widget.aktiv || _verdeckt) return;
+    final (:stand, treffer: bester) = _ablauf.gelesen(result, DateTime.now());
+    if (stand != ScanStand.fertig) return;
+    widget.onScanned(bester);
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _flash = bester.sicher ? '${bester.card.name} · ${bester.card.id}' : '${bester.card.name} – Ausgabe bitte prüfen';
+      _hint = null;
+    });
+    _flashTimer?.cancel();
+    _flashTimer = Timer(const Duration(milliseconds: 1700), () {
+      if (mounted) setState(() => _flash = null);
+    });
   }
 
   void _handleNoNumber(String? hinweis) {
-    if (hinweis == null) return;
-    final now = DateTime.now();
-    if (now.difference(_hintAt) < const Duration(seconds: 2)) return;
-    _hintAt = now;
-    if (mounted) setState(() => _hint = hinweis);
-    Timer(const Duration(milliseconds: 2200), () {
+    if (hinweis != null && DateTime.now().difference(_hintAt) >= const Duration(seconds: 2)) _hinweisZeigen(hinweis);
+  }
+
+  void _hinweisZeigen(String hinweis) {
+    if (!mounted) return;
+    _hintAt = DateTime.now();
+    setState(() => _hint = hinweis);
+    _hintTimer?.cancel();
+    _hintTimer = Timer(const Duration(milliseconds: 2200), () {
       if (mounted) setState(() => _hint = null);
     });
   }
@@ -360,18 +432,26 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive) {
-      _kameraFreigeben();
-    } else if (state == AppLifecycleState.resumed && widget.aktiv && _controller == null) {
-      _initCamera();
+      _imVordergrund = false;
+    } else if (state == AppLifecycleState.resumed) {
+      _imVordergrund = true;
+    } else {
+      // Ganz verlassen: Beim Wiederkommen soll die Lampe nicht ungefragt angehen
+      _lampe = false;
     }
+    unawaited(_kameraAnpassen());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _flashTimer?.cancel();
-    _controller?.dispose();
-    _recognizer.close();
+    _hintTimer?.cancel();
+    if (SparsameKamera.bildGebraucht == _brauchtBild) SparsameKamera.bildGebraucht = null;
+    final controller = _controller;
+    _controller = null;
+    if (controller != null) _freigeben(controller);
+    unawaited(_recognizer.close().catchError((_) {}));
     super.dispose();
   }
 
@@ -405,7 +485,13 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
               const SizedBox(height: 8),
               Text(_fatalError!, style: const TextStyle(color: kDim), textAlign: TextAlign.center),
               const SizedBox(height: 18),
-              FilledButton(onPressed: _initCamera, child: const Text('Erneut versuchen')),
+              FilledButton(
+                onPressed: () {
+                  setState(() => _fatalError = null);
+                  unawaited(_kameraAnpassen());
+                },
+                child: const Text('Erneut versuchen'),
+              ),
             ],
           ),
         ),
@@ -419,6 +505,9 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     final preview = controller.value.previewSize!;
     return FittedBox(
       fit: BoxFit.cover,
+      // Das Bild fuellt die Flaeche und steht je nach Handy oben und unten ueber. Ohne
+      // Beschnitt lag es ueber der Kopfzeile mit dem Spielnamen
+      clipBehavior: Clip.hardEdge,
       child: SizedBox(
         width: preview.height,
         height: preview.width,
@@ -477,17 +566,16 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
                 const SizedBox(width: 8),
                 _foilSchalter(),
               ],
+              const SizedBox(width: 6),
+              _rundKnopf(
+                icon: _lampe ? Icons.flashlight_on : Icons.flashlight_off_outlined,
+                hinweis: _lampe ? 'Lampe ausschalten' : 'Lampe einschalten',
+                an: _lampe,
+                onTap: _controller == null ? null : () => unawaited(_lampeSchalten(!_lampe)),
+              ),
               if (widget.onKarteSuchen != null) ...[
-                const SizedBox(width: 8),
-                Material(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    onPressed: widget.onKarteSuchen,
-                    tooltip: 'Karte per Name suchen',
-                    icon: const Icon(Icons.search, size: 20, color: kGold),
-                  ),
-                ),
+                const SizedBox(width: 6),
+                _rundKnopf(icon: Icons.search, hinweis: 'Karte per Name suchen', onTap: widget.onKarteSuchen),
               ],
             ],
           ),
@@ -495,6 +583,17 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
       ),
     );
   }
+
+  Widget _rundKnopf({required IconData icon, required String hinweis, VoidCallback? onTap, bool an = false}) => Material(
+        color: an ? kGold : Colors.black.withValues(alpha: 0.45),
+        shape: const CircleBorder(),
+        child: IconButton(
+          onPressed: onTap,
+          tooltip: hinweis,
+          constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
+          icon: Icon(icon, size: 20, color: an ? const Color(0xFF241A00) : (onTap == null ? kDim : kGold)),
+        ),
+      );
 
   Widget _foilSchalter() {
     final an = widget.foilAn, name = widget.spiel.foilName!;
@@ -580,11 +679,10 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
               const Text('DIAGNOSE  (lange auf die Kopfzeile tippen zum Ausblenden)',
                   style: TextStyle(fontSize: 10, color: kGold, fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
-              Text('Bilder: $_framesSeen · ausgewertet: $_framesAnalyzed · Fehler: $_framesFailed'),
+              Text('Bilder: $_framesSeen · ausgewertet: $_framesAnalyzed · Fehler: $_framesFailed'
+                  ' · zuletzt $_dauer ms'),
               Text('Bild: $_imageInfo'),
-              Text('Bestätigung: ${_pendingBester?.card.id ?? '-'} '
-                  '($_pendingCount von ${_pendingBester?.sicher ?? true ? kConfirmationsNeeded : kConfirmationsUnsicher}'
-                  '${widget.spiel.istOnePiece ? '' : ', ${_pendingBester?.punkte ?? 0} Punkte'})'),
+              Text('Bestätigung: ${_diagPruefung()}'),
               if (widget.spiel.istOnePiece) Text('Bild-Fingerabdruck: $_artworkInfo'),
               const SizedBox(height: 4),
               Text('Gelesener Text: ${_lastOcr.isEmpty ? '(noch keiner)' : _lastOcr}',
@@ -602,14 +700,28 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     );
   }
 
+  String _diagPruefung() {
+    final p = _ablauf.pruefling(DateTime.now());
+    return p == null ? '-' : '${p.treffer.card.id} (${p.anzahl} von ${p.noetig}, ${p.treffer.punkte} Punkte)';
+  }
+
+  ({String text, IconData icon}) _status() {
+    if (!_scanning) return (text: 'Pausiert', icon: Icons.pause_circle_outline);
+    final jetzt = DateTime.now();
+    final p = _ablauf.pruefling(jetzt)?.treffer;
+    if (p != null) {
+      return (
+        text: p.sicher ? 'Prüfe ${p.card.id} …' : '${p.card.name}: suche die Ausgabe …',
+        icon: Icons.hourglass_top,
+      );
+    }
+    if (_ablauf.liegtNoch(jetzt)) return (text: 'Schon drin – noch eine? Auf + tippen', icon: Icons.check_circle_outline);
+    return (text: 'Scannt automatisch', icon: Icons.sensors);
+  }
+
   Widget _controls() {
-    final pruefling = _pendingBester;
-    final confirming = pruefling != null && _pendingCount > 0;
-    final pruefText = pruefling == null
-        ? ''
-        : pruefling.sicher
-            ? 'Prüfe ${pruefling.card.id} …'
-            : '${pruefling.card.name}: suche die Ausgabe …';
+    final status = _status();
+    _statusText = status.text;
     return Positioned(
       left: 0,
       right: 0,
@@ -628,15 +740,11 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    !_scanning ? Icons.pause_circle_outline : (confirming ? Icons.hourglass_top : Icons.sensors),
-                    size: 16,
-                    color: _scanning ? kGold : kDim,
-                  ),
+                  Icon(status.icon, size: 16, color: _scanning ? kGold : kDim),
                   const SizedBox(width: 7),
                   Flexible(
                     child: Text(
-                      !_scanning ? 'Pausiert' : (confirming ? pruefText : 'Scannt automatisch'),
+                      status.text,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12.5),
