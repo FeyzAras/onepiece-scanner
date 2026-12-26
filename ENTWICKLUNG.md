@@ -13,7 +13,7 @@ in [README.md](README.md).
 # Android-App bauen
 cd android_app
 flutter pub get
-flutter test                                  # 369 Tests, laufen ohne Gerät
+flutter test                                  # 431 Tests, laufen ohne Gerät
 (cd android && ./gradlew :app:testDebugUnitTest)  # 15 Kotlin-Tests: Rechnung des Preisalarms
 flutter build apk --release --split-per-abi   # -> build/app/outputs/flutter-apk/
 
@@ -83,14 +83,22 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     line_chart.dart     Liniendiagramm, Preiskurve je Karte, Fortschrittsbalken (CustomPainter)
     wishlist.dart       Wunschliste als gemeinsames Modell (ChangeNotifier) — ohne UI
     wishlist_view.dart  Wunschlisten-Seite, Zusammenfassung, Stern zum Vormerken
-    decks_view.dart     Deck-Tab: Umschalter Turnierdecks | Meine Decks, Sammlungsabgleich
-    deck_model.dart     Turnier-Decklisten einlesen und nachladen
+    anzahl_regler.dart  Minus/Anzahl/Plus, Leiste „zuletzt gescannt" im Scanner
+    geloescht.dart      Verlauf der entfernten Karten, Plan fürs Zurückholen — ohne UI
+    geloescht_view.dart Seite „Gelöschte Karten"
+    decks_view.dart     Deck-Tab: Umschalter Meta | Meine Decks
+    meta_view.dart      Meta: Quelle wählen, Tierlist, Decks, Turniere, Sortierung, Filter
+    meta_model.dart     Ranglisten je Quelle und Set, MetaStore, Links zu den gesperrten Seiten
+    meta_ordnung.dart   Ordnen und Eingrenzen der Meta, Besitzstufen — ohne UI
+    deck_details.dart   Deck-Zeile, Decklisten-Blatt mit Abgleich, gemeinsame Bausteine
+    deck_model.dart     Turnier-Decklisten einlesen und nachladen, Abdeckung durch die Sammlung
     my_decks.dart       Eigene Decks: Modell, Regelprüfung, Statistik, Text-Ein/Ausgabe — ohne UI
     my_decks_view.dart  Deckliste, Editor, Kartensuche, Leaderwahl, Kostenkurve
     price_store.dart    Tagesaktuelle Preise nachladen
     widgets.dart        Gemeinsame Bausteine und Farben (inkl. geprüfter Diagrammfarben)
-  assets/             cards.json, decks.json, sets.json, versions.json (in die App eingebacken)
-  test/               369 Tests, laufen ohne Gerät (davon 21 Oberflächentests)
+  assets/             cards.json, decks.json, meta.json, sets.json, versions.json (in die App eingebacken)
+  test/               431 Tests, laufen ohne Gerät (davon 51 Oberflächentests). app_test.dart
+                      startet die ganze App mit echtem Katalog
   android/app/src/main/kotlin/…/InstallChannel.kt, InstallStatusReceiver.kt
                       PackageInstaller-Sitzung für die Aktualisierung aus der App
   android/app/src/main/kotlin/…/DateiChannel.kt
@@ -122,7 +130,9 @@ Vier Schritte, **die Reihenfolge ist wichtig**:
                                     (Logik in cardmarket-zuordnung.js, Adressen der Produkt-
                                     seiten in cardmarket-adressen.js + cardmarket-ausgaben.json)
 3. scripts/build-image-hashes.js    lädt ~2.200 Bilder, berechnet Fingerabdrücke
-4. scripts/fetch-decks.js           Turnierdecks -> docs/data/decks.json
+4. scripts/fetch-decks.js           Turnierdecks und Ranglisten nach Platz -> docs/data/decks.json
+   scripts/fetch-meta.js            Turnierergebnisse von Limitless -> docs/data/meta.json
+                                    (Ranglisten nach Siegquote; Rechnung beider in meta.js)
    scripts/build-price-file.js      schlanke Preisdatei -> docs/data/prices.json
    scripts/build-price-history.js   Verlauf je Set -> docs/data/history/<SET>.json
    scripts/sync-cards.js            verteilt alles an App und Web
@@ -158,7 +168,8 @@ Normalversion und `-ALT`) — Messung und Regel in Abschnitt 4, „Artwork-Unter
 `npm install --no-save sharp`; rechnet nur fehlende Fingerabdrücke). Das Paket hält die Version
 exakt fest, damit die GitHub Action denselben Katalog baut wie der Rechner, mit dem die App gebaut
 wurde. Stand v0.14: 0.2.63 (OP18, EB05) — bis dahin fehlten beide Sets ganz, der Scanner fand
-OP18-Karten überhaupt nicht.
+OP18-Karten überhaupt nicht. Stand v0.17: 0.2.66 (ST-37, ST-38, P-163). Geprüft nach dem Update:
+keine ID entfallen, kein Bild gewechselt.
 
 Im **Set-Fortschritt** zählen als Alt-Arts nur Motive aus dem eigenen Produkt des Sets
 (`SetProgress.gehoertZumSet`): Die Parallele aus dem OP01-Booster gehört zu OP01, der PRB-01-
@@ -271,6 +282,61 @@ Katalog-Update an.
 
 **Nicht geprüft:** Sperrlisten — in den Quelldaten stehen sie nicht. Die App sagt das im Editor
 dazu. Eine Sperrliste wäre die naheliegende Erweiterung (siehe Abschnitt 9).
+
+### Entfernen, Zurückholen, weitere Exemplare (seit v0.17.0)
+
+Vorher entfernte ein Knopf im Kartenblatt genau ein Exemplar, endgültig und ohne Rückfrage.
+
+| Entscheidung | Begründung |
+| --- | --- |
+| Verlauf in `collection_v2` unter `deleted`: der Scan mit allen Feldern, dazu Ordnername und Zeitpunkt | steckt damit in Sicherung und Wiederherstellen. Ältere Fassungen überlesen den Schlüssel; kaputte Einträge fallen einzeln heraus und gefährden die Sammlung nicht |
+| Der **Ordnername** wird mitgespeichert | der Ordner kann später gelöscht sein. `wiederherstellungsPlan`: gleiche ID → gleicher Name → Ordner neu anlegen → aktiver Ordner |
+| Höchstens 1.000 Einträge | die Einstellungsdatei liegt ganz im Arbeitsspeicher |
+| Zurückgeholte Karten kommen an ihren alten Platz (`nachZeitEinsetzen`) | die Sammlung ist nach Scanzeit geordnet, „zuletzt gescannt" soll stimmen |
+| Entfernt wird nach **Identität** der Einträge, nicht nach Karten-ID | sonst träfe „diese zwei" beliebige Exemplare, auch aus anderen Ordnern |
+| Auswahl gilt je Ordner-Filter; ein Wechsel leert sie | sonst gingen nach einem Wechsel auf „Alle Ordner" auch Exemplare aus anderen Ordnern mit |
+| Leiste „zuletzt gescannt" im Scanner statt eines Dialogs | wer 30 Karten scannt, will nicht 30-mal gefragt werden. Dieselbe Karte erneut zu scannen geht wegen der 5-Sekunden-Sperre nur langsam |
+| Plus legt mit `how: 'manual'` an und streicht von der Wunschliste | wie jeder andere Zugang |
+
+### Meta: Ranglisten aus zwei Quellen (seit v0.17.0)
+
+Gewünscht waren drei Seiten: EGMAN, OPlayTCG und TCG Matchmaking. Alle drei weisen automatische
+Abrufe ab (Abschnitt 6). Sie stehen deshalb in der Quellenwahl als Links, die sich im Browser-Tab
+öffnen (`metaSeiten`). Was die App selbst zeigt, stammt aus zwei offenen Quellen:
+
+| | Limitless | onepiecetopdecks |
+| --- | --- | --- |
+| Datei | `docs/data/meta.json` | `docs/data/decks.json`, Schlüssel `ranglisten` |
+| Grundlage | Online-Turniere ab 16 Spielern, **jede Partie** | Turniere vor Ort, **nur gute Plätze**, mit Decklisten |
+| Rang nach | geglätteter Siegquote | Punkten je Platz × Turniergröße |
+| Stufen S/A/B/C, sonst D | ab 54 / 51,5 / 49 / 46,5 % | ab 10 / 5 / 2,5 / 1 % aller Punkte |
+
+- **Siegquote geglättet:** 60 gedachte ausgeglichene Partien zählen mit. Sonst stünde 3:0 vor
+  300:200. Unter 30 Partien gibt es keinen Rang. Angezeigt wird die echte Quote; deshalb kann
+  55,6 % aus 392 Partien vor 55,8 % aus 217 stehen.
+- **Spiegelduelle, Freilose und Unentschieden zählen nicht.** Ein Spiegelduell steht immer 1:1 und
+  zöge das meistgespielte Deck zur Mitte.
+- **Aus Platzierungen keine Siegquote:** Die Verlierer veröffentlicht niemand, sie wäre erfunden.
+- **Die Stufen legt diese App fest.** Sie sind nicht die der Seiten — das sagt auch der ⓘ-Dialog.
+- **`docs/data/limitless-archiv.json`** hält jedes Turnier einmal, verdichtet und ohne
+  Spielernamen. Beendete Turniere ändern sich nicht, also holt der tägliche Lauf nur neue. Limit:
+  50 Anfragen in 5 Minuten, das Skript liest die Kopfzeile `RateLimit`.
+- **Decklisten** kommen immer von onepiecetopdecks; Limitless liefert für diese Turniere keine. Fehlt
+  zu einem Leader eine Liste aus dem Set, gelten die aus dem neuesten Set, in dem er vorkommt
+  („Liste aus OP17").
+
+**Ordnen (`meta_ordnung.dart`).** Voreingestellt steht das Beste oben, unabhängig vom Besitz.
+„Karten vorhanden, dann Rangliste" ordnet nach **Besitzstufen** (komplett, ab 80 %, ab 50 %, ab 25 %,
+darunter): Nach dem genauen Prozentwert hätte fast jedes Deck seinen eigenen Platz, und der Rang käme
+nie zum Zug. Der angezeigte Platz ist immer der aus der ganzen Rangliste, auch bei Filtern.
+
+**Neue Leader** kennt der eingebackene Katalog erst mit dem nächsten App-Update. Sie bleiben in der
+Rangliste (Name aus der Quelle, ohne Bild): `keineLeader` schließt nur Nummern aus, die der Katalog
+nachweislich als Nicht-Leader führt.
+
+**Zwei Sets auf einer Seite.** onepiecetopdecks fasst EB05 und OP18 auf einer Seite zusammen
+(„eb05op18"). Bis v0.16 fand das Skript dort kein Set, und die neuesten Decks standen unter „?".
+`teileSets` trennt jetzt am ersten Tag, an dem Karten des neuen Sets gespielt wurden.
 
 ### Reiter „Karten" (seit v0.15.0)
 
@@ -482,7 +548,8 @@ darauf, dass das erhalten bleibt — sonst sind nach einem Lauf still alle Preis
 | Preise | `downloads.s3.cardmarket.com` | Spiel-ID **18** = One Piece |
 | Preisverlauf | Git-Historie von `docs/data/prices.json` | seit 04.10.2026, ein Stand pro Tag |
 | Set-Namen | Feld `card_sets` im npm-Paket | siehe oben |
-| Turnierdecks | `onepiecetopdecks.com` | Seitenliste aus deren Sitemap |
+| Turnierdecks, Platzierungen | `onepiecetopdecks.com` | Seitenliste aus deren Sitemap |
+| Siegquoten, Online-Turniere | `play.limitlesstcg.com/api` | offizielle Schnittstelle, ohne Schlüssel, 50 Anfragen in 5 Minuten; Beschreibung unter `docs.limitlesstcg.com/developer.html` |
 
 ---
 
@@ -758,6 +825,19 @@ JavaScript-Challenge zurück. Das ist ein klares „automatisierte Zugriffe uner
 deshalb nicht weiterverfolgt. Der **Datei-Server** `downloads.s3.cardmarket.com` ist davon nicht
 betroffen und ausdrücklich zur Nutzung freigegeben.
 
+### Meta-Daten von EGMAN, OPlayTCG und TCG Matchmaking (geprüft am 2026-12-26)
+
+| Seite | Antwort auf einen automatischen Abruf |
+| --- | --- |
+| `oplaytcg.com/de/meta-stats` | 403, Cloudflare-Sperre |
+| `stats.tcgmatchmaking.com/decklist` | 403 |
+| `deckbuilder.egmanevents.com` | Die Seite lädt, ihre Datenschnittstelle antwortet außerhalb der Seite mit „Forbidden" |
+
+Technisch ließe sich das umgehen (vorgetäuschte Herkunft, unsichtbarer Browser, der in der Seite
+eingebettete Schlüssel). Das ist bewusst nicht geschehen: Die Betreiber sagen damit nein. Der Weg zu
+eigenen Ansichten dieser Daten führt über ihre **Erlaubnis** — eine Anfrage, am ehesten bei EGMAN.
+Bis dahin öffnet die App die Seiten im Browser; EGMAN bekommt das gewählte Set mit (`?format=OP18`).
+
 ### Englischen vom japanischen Druck unterscheiden
 
 Nicht zuverlässig möglich. Beide tragen dieselbe Kartennummer in lateinischer Schrift. Das Artwork
@@ -851,9 +931,22 @@ Sicher ist: Ausgabe erst in eine Variable (`$a = node …; $a | Select-Object -F
 hintereinander). Dann lagen neue Produkte neben alten Preisen. `fetch-cardmarket.js` versucht es
 seitdem bis zu viermal und prüft, ob die Datei vollständiges JSON ist.
 
-**Deckmenge.** Die Seiten enthalten 12.635 Decks, aber nur 1.864 Archetypen. Ungefiltert wären das
-7,9 MB — zu viel fürs Handy. Je Archetyp werden die fünf neuesten behalten (`MAX_JE_ARCHETYP`),
-das ergibt 1,55 MB bei 96 % Kartenabdeckung.
+**Deckmenge.** Die Seiten enthalten 13.441 Decks (Stand 26.12.2026), aber nur rund 2.000 Archetypen.
+Ungefiltert wären das um die 8 MB — zu viel fürs Handy. Je Archetyp werden fünf behalten
+(`MAX_JE_ARCHETYP`), im neuesten Set je Format 25 (`MAX_NEUESTES_SET`): Dort interessiert die
+Auswahl am meisten. Ergibt 5.464 Decks und 1,86 MB.
+
+**F-Secure blockiert `curl` aus Node (seit Dezember 2026, nur auf dem Entwicklungsrechner).**
+`fetch-decks.js` startet `curl`; DeepGuard meldet das als `Exploit:W32/NodeLaunch.A!DeepGuard` und
+beendet Node mit Exitcode 255. Das ist ein Fehlalarm auf ein Verhaltensmuster, wird aber nicht
+umgangen: Das Skript läuft in der GitHub Action. Lokal neue Decks holen heißt
+`gh workflow run update-decks.yml` und danach `git pull` und `node scripts/sync-cards.js`.
+`fetch-meta.js` benutzt kein `curl` und ist nicht betroffen.
+
+**Hinweise mit Knopf blieben stehen.** Seit einer neueren Flutter-Fassung gilt bei `SnackBar`
+`persist = action != null`: Ein Hinweis mit „Rückgängig" verschwindet dann nicht mehr nach
+`duration`, sondern erst durch Wegwischen. Alle Hinweise mit `action` setzen deshalb
+`persist: false`.
 
 ### Drei stille Datenverluste (gefunden und behoben am 2026-11-13)
 
@@ -994,14 +1087,14 @@ Was noch aussteht, ist nur am Gerät prüfbar: der erste echte Update-Vorgang vo
 | Workflow | Wann | Was |
 | --- | --- | --- |
 | `update-prices.yml` | täglich 04:41 UTC | Cardmarket-Preise -> `docs/data/prices.json` |
-| `update-decks.yml` | täglich 04:17 UTC | Turnierdecks -> `docs/data/decks.json` |
+| `update-decks.yml` | täglich 04:17 UTC | Turnierdecks -> `docs/data/decks.json`, Limitless -> `docs/data/meta.json` und `limitless-archiv.json`. Fällt eine Quelle aus, wird die andere trotzdem aktualisiert; der Lauf endet dann rot |
 
 Beide committen nur bei echten Änderungen. Beide brauchen den `workflow`-Zugriff am GitHub-Token —
 ohne den lassen sich die Dateien unter `.github/workflows/` nicht hochladen
 (`gh auth refresh -h github.com -s workflow`).
 
-Die App lädt beide Dateien direkt von `raw.githubusercontent.com`. Ändert sich der Repository-Pfad,
-müssen die Adressen in `price_store.dart` und `deck_model.dart` angepasst werden.
+Die App lädt die Dateien direkt von `raw.githubusercontent.com`. Ändert sich der Repository-Pfad,
+müssen die Adressen in `price_store.dart`, `deck_model.dart` und `meta_model.dart` angepasst werden.
 
 ---
 
@@ -1015,8 +1108,19 @@ müssen die Adressen in `price_store.dart` und `deck_model.dart` angepasst werde
 - Öffnet „Angebote aus Deutschland" (v0.16.1) die Produktseite ohne Anmeldung und mit Filter?
   Prüfliste am Ende von Abschnitt 3, „Angebote auf Cardmarket".
 
+- v0.17.0: Verdeckt die Leiste „zuletzt gescannt" beim Scannen etwas? Ist die Auswahl per langem
+  Druck flüssig, auch bei mehreren Hundert Karten? Öffnen sich EGMAN, OPlayTCG und TCG Matchmaking
+  im Browser-Tab?
+
+**Offen seit v0.17.0:**
+- Erlaubnis der drei Meta-Seiten anfragen (Abschnitt 6). Mit einer Zusage kämen ihre Ranglisten als
+  weitere `MetaQuelle` in die App.
+- Die Namen neuer Leader in `meta.json` füllen sich erst mit neuen Turnieren: Das Archiv entstand,
+  bevor sie gespeichert wurden.
+
 **Offen seit v0.16.1:**
-- Ausgaben ohne belegten Pfad: 6645 „Starter Deck: Yellow Eustass ‚Captain' Kid" (15 automatische
+- Ausgaben ohne belegten Pfad: 7005 „Starter Deck: Baroque Works" (17 automatische Versionen,
+  neu mit ST-38), 6645 „Starter Deck: Yellow Eustass ‚Captain' Kid" (15 automatische
   Versionen, drei Suchen ohne Produkt-Adresse), 6770 „Set Sail Deck Set" (2). Dazu Adressen, die
   noch keiner Ausgabe sicher zuzuordnen waren: `Awakening-of-the-New-Era-Japanese`,
   `One-Piece-Products`, `Premium-Bandai-Products-Asia-Region-Legal`,
@@ -1034,7 +1138,9 @@ Wunschliste (v0.11.0), eigene Decks mit Regelprüfung (v0.12.0).
 
 **Erledigt auf Nutzerwunsch:** Cardmarket-Versionen wählen (v0.13.0), Karte von Hand suchen
 (v0.14.0), Reiter „Karten", Export für Cardmarket, Preisänderungen und Preisalarm (v0.15.0),
-Angebote aus Deutschland je Karte (v0.16.0, Produktseite statt Anmeldung seit v0.16.1).
+Angebote aus Deutschland je Karte (v0.16.0, Produktseite statt Anmeldung seit v0.16.1), Verlauf
+gelöschter Karten, Mehrfachauswahl, Plus für weitere Exemplare und Meta mit wählbarer Quelle
+(v0.17.0).
 
 **Offen seit v0.15.0:**
 - Preisverlauf je Cardmarket-Version archivieren. Dann könnten Preisänderungen und Wertverlauf

@@ -9,7 +9,7 @@ publish_to: 'none'
 # Beim Bauen mit --split-per-abi addiert Flutter 1000 * ABI, arm64 ergibt also 2800.
 # Das muss groesser bleiben als der bisher veroeffentlichte Wert 2001, sonst lehnt
 # Android die Installation als Downgrade ab.
-version: 0.16.1+1601
+version: 0.17.0+1700
 
 environment:
   sdk: ^3.13.5
@@ -46,4 +46,6 @@ flutter:
     # Alle Cardmarket-Versionen je Nummer mit Ausgabe - Rueckfall, bis die App den
     # Tagesstand geladen hat (scripts/import-cardmarket-prices.js)
     - assets/versions.json
+    # Ranglisten der Leader nach Siegquote (scripts/fetch-meta.js) - Rueckfall ohne Netz
+    - assets/meta.json
 

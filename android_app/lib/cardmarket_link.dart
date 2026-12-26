@@ -100,13 +100,16 @@ CardmarketZiel zielFuer(String nummer, KartenVersion? version) {
 
 /// Oeffnet eine Cardmarket-Adresse. Klappt das nicht, bietet ein Dialog die Adresse zum
 /// Kopieren an - ein Dialog statt einer SnackBar, weil die unter dem Kartenblatt laege.
-Future<void> cardmarketOeffnen(BuildContext context, String url) async {
+Future<void> cardmarketOeffnen(BuildContext context, String url) => seiteOeffnen(context, url, name: 'Cardmarket-Seite');
+
+/// Oeffnet eine beliebige https-Adresse als Browser-Tab, mit demselben Ersatzweg.
+Future<void> seiteOeffnen(BuildContext context, String url, {String name = 'Seite'}) async {
   if (await CardmarketLink.oeffnen(url) || !context.mounted) return;
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Kein Browser gefunden'),
-      content: const Text('Die Cardmarket-Seite ließ sich nicht öffnen. '
+      content: Text('Die $name ließ sich nicht öffnen. '
           'Du kannst die Adresse kopieren und selbst aufrufen.'),
       actions: [
         TextButton(

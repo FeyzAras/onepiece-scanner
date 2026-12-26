@@ -50,6 +50,36 @@ class StoredScan {
   }
 }
 
+/// Eine aus der Sammlung entfernte Karte - fuer die Seite "Gelöschte Karten".
+///
+/// Karten, die zusammen entfernt wurden, tragen denselben Zeitpunkt [geloeschtAm].
+class GeloeschteKarte {
+  final StoredScan scan;
+
+  /// Name des Ordners beim Entfernen. Der Ordner selbst kann inzwischen fehlen.
+  final String ordnerName;
+  final DateTime geloeschtAm;
+
+  const GeloeschteKarte({required this.scan, required this.ordnerName, required this.geloeschtAm});
+
+  Map<String, dynamic> toJson() => {
+        ...scan.toJson(),
+        'fn': ordnerName,
+        'weg': geloeschtAm.millisecondsSinceEpoch,
+      };
+
+  static GeloeschteKarte? fromJson(Map<String, dynamic> j) {
+    final scan = StoredScan.fromJson(j);
+    final weg = j['weg'];
+    if (scan == null || weg is! num) return null;
+    return GeloeschteKarte(
+      scan: scan,
+      ordnerName: j['fn'] is String ? j['fn'] as String : '',
+      geloeschtAm: DateTime.fromMillisecondsSinceEpoch(weg.toInt()),
+    );
+  }
+}
+
 class CollectionState {
   final List<ScanFolder> folders;
   final String activeFolderId;
@@ -91,6 +121,10 @@ class CollectionState {
   /// Selbst gebaute Decks. Ebenfalls im selben Datensatz, also in der Sicherung.
   final List<MeinDeck> myDecks;
 
+  /// Verlauf der entfernten Karten, zuletzt entfernte zuerst. Seit v0.17. Im selben
+  /// Datensatz wie die Sammlung, damit Karten und Verlauf nie auseinanderlaufen.
+  final List<GeloeschteKarte> deleted;
+
   const CollectionState({
     required this.folders,
     required this.activeFolderId,
@@ -102,6 +136,7 @@ class CollectionState {
     this.loadFailed = false,
     this.wishlist = const {},
     this.myDecks = const [],
+    this.deleted = const [],
   });
 }
 
@@ -192,6 +227,21 @@ class CollectionStore {
         if (deck != null) decks.add(deck);
       }
 
+      // Ein kaputter Verlauf darf die Sammlung nicht unlesbar machen
+      final geloescht = <GeloeschteKarte>[];
+      final rohGeloescht = map['deleted'];
+      if (rohGeloescht is List) {
+        for (final g in rohGeloescht) {
+          if (g is! Map || g['id'] is! String) continue;
+          try {
+            final karte = GeloeschteKarte.fromJson(g.cast<String, dynamic>());
+            if (karte != null) geloescht.add(karte);
+          } catch (_) {
+            // Dieser eine Eintrag ist unlesbar - die anderen bleiben
+          }
+        }
+      }
+
       return CollectionState(
         folders: folders.isEmpty ? _defaultFolders() : folders,
         activeFolderId: (map['active'] as String?) ?? defaultFolderId,
@@ -202,6 +252,7 @@ class CollectionStore {
         unreadableScans: unreadable,
         wishlist: wunsch,
         myDecks: decks,
+        deleted: geloescht,
       );
     } catch (_) {
       return null;
@@ -272,6 +323,7 @@ class CollectionStore {
         if (state.unreadableScans.isNotEmpty) 'unknown': state.unreadableScans,
         if (state.wishlist.isNotEmpty) 'wishlist': state.wishlist,
         if (state.myDecks.isNotEmpty) 'myDecks': state.myDecks.map((d) => d.toJson()).toList(),
+        if (state.deleted.isNotEmpty) 'deleted': state.deleted.map((g) => g.toJson()).toList(),
       });
 
   static Future<void> save(CollectionState state) async {

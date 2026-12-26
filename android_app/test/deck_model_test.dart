@@ -54,6 +54,21 @@ void main() {
       expect(deck.istJapanisch, isFalse);
     });
 
+    test('Datum wird sortierbar, Punkte haben eine Vorgabe', () {
+      final d = Deck.fromJson({'n': 'X', 'd': '3/7/2026', 'w': 30, 'c': '1xOP01-001'})!;
+      expect(d.tag, '2026-03-07');
+      expect(d.punkte, 30);
+      final ohne = Deck.fromJson({'n': 'X', 'd': 'bald', 'c': '1xOP01-001'})!;
+      expect(ohne.tag, '');
+      expect(ohne.punkte, 1);
+    });
+
+    test('Abdeckung zaehlt je Karte hoechstens so viele, wie das Deck braucht', () {
+      final d = Deck.fromJson({'n': 'X', 'c': '1xOP01-001 4xOP01-002 2xOP01-003'})!;
+      final c = DeckCoverage.von(d, (id) => {'OP01-001': 3, 'OP01-002': 2}[id] ?? 0);
+      expect((c.owned, c.needed, c.missing), (3, 7, 4));
+    });
+
     test('Deck ohne Karten wird verworfen', () {
       expect(Deck.fromJson({'n': 'Leer', 'c': ''}), isNull);
       expect(Deck.fromJson({'n': 'Leer'}), isNull);
@@ -79,14 +94,31 @@ void main() {
           greaterThan(0.95));
     });
 
-    test('je Archetyp bleiben hoechstens fuenf Listen', () {
+    test('je Archetyp bleiben hoechstens fuenf Listen, im neuesten Set 25', () {
       final data = DeckData.parse(File('assets/decks.json').readAsStringSync())!;
-      final proArchetyp = <String, int>{};
+      // Die Decks stehen nach Datum geordnet - das erste je Format gehoert zum neuesten Set
+      final neuestes = {
+        for (final f in ['en', 'jp']) f: data.decks.firstWhere((d) => d.format == f).set,
+      };
+      final proArchetyp = <(String, String, String), int>{};
       for (final d in data.decks) {
-        final key = '${d.set}|${d.format}|${d.name}';
+        final key = (d.set, d.format, d.name);
         proArchetyp[key] = (proArchetyp[key] ?? 0) + 1;
       }
-      expect(proArchetyp.values.every((n) => n <= 5), isTrue);
+      proArchetyp.forEach((k, n) => expect(n, lessThanOrEqualTo(k.$1 == neuestes[k.$2] ? 25 : 5), reason: '$k'));
+    });
+
+    test('jedes Deck hat ein erkanntes Set, und die Ranglisten passen dazu', () {
+      final data = DeckData.parse(File('assets/decks.json').readAsStringSync())!;
+      expect(data.decks.where((d) => !RegExp(r'^(OP|EB|PRB)\d\d$').hasMatch(d.set)), isEmpty);
+      expect(data.ranglisten, isNotEmpty);
+      for (final f in ['en', 'jp']) {
+        final r = data.ranglisten.firstWhere((r) => r.format == f);
+        expect(r.set, data.decks.firstWhere((d) => d.format == f).set, reason: 'neueste Rangliste $f');
+        expect(r.rang.length, greaterThan(5));
+        expect(r.rang[r.zeilen.first.leader], 1);
+        expect([for (var i = 1; i < r.zeilen.length; i++) r.zeilen[i - 1].punkte >= r.zeilen[i].punkte], everyElement(isTrue));
+      }
     });
 
     test('kaputte Datei stuerzt nicht ab', () {

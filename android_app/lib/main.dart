@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import 'anzahl_regler.dart';
 import 'app_installer.dart';
 import 'card_matcher.dart';
 import 'card_model.dart';
@@ -15,10 +16,13 @@ import 'collection_store.dart';
 import 'collection_view.dart';
 import 'deck_model.dart';
 import 'decks_view.dart';
+import 'geloescht.dart';
+import 'geloescht_view.dart';
 import 'import_view.dart';
 import 'karten_details.dart';
 import 'karten_suche.dart';
 import 'karten_view.dart';
+import 'meta_model.dart';
 import 'my_decks.dart';
 import 'my_decks_view.dart';
 import 'overview_view.dart';
@@ -103,6 +107,16 @@ class _HomePageState extends State<HomePage> {
 
   DeckData? _decks;
   bool _decksLoading = true;
+
+  /// Ranglisten nach Siegquote (Limitless).
+  MetaDaten? _meta;
+  final MetaStore _metaStore = MetaStore();
+
+  /// Verlauf der entfernten Karten. Gespeichert wird er mit der Sammlung.
+  final GeloeschteKarten _geloescht = GeloeschteKarten();
+
+  /// Zuletzt gescannte Karte und ihr Ordner - fuer die Leiste mit dem Plus im Scanner.
+  ({OpCard card, String folderId})? _zuletzt;
 
   /// Set-Namen aus assets/sets.json, z.B. OP01 -> "Romance Dawn".
   Map<String, SetInfo> _setInfos = const {};
@@ -424,11 +438,15 @@ class _HomePageState extends State<HomePage> {
     // Nach der Sammlung und ohne Speichervorgang - laden ist keine Aenderung
     _wunschliste.laden(state.wishlist);
     _meineDecks.laden(state.myDecks);
+    _geloescht.laden(state.deleted);
 
+    // Neben den Preisen, nicht danach: Bei schlechtem Empfang warten die bis zu einer Minute auf
+    // ihren Abruf - so lange stuende im Deck-Reiter ein Ladekreis, obwohl alles schon da ist
+    final decks = _loadDecks();
     await _loadPrices();
     await _loadVersionen();
     _alteWahlUebersetzen(state.legacyPriceAmounts, matcher);
-    await _loadDecks();
+    await decks;
   }
 
   /// Versionen: zuerst der vorhandene Stand (zuletzt geladen oder mitgeliefert), dann im
@@ -474,13 +492,21 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _loadDecks() async {
     if (mounted) setState(() => _decksLoading = true);
-    // Reihenfolge: zuletzt geladener Stand -> mitgelieferter Stand -> frischer Abruf
-    final cached = await DeckStore.loadCached() ?? await DeckStore.loadBundled();
-    if (mounted && cached != null) setState(() => _decks = cached);
-    final remote = await DeckStore.fetchRemote();
+    // Erst der Stand ohne Netz (nur beim Start), dann frisch. Die Ranglisten sind klein und
+    // kommen zuerst - die Tierlist steht dann schon, waehrend die Decklisten noch laden.
+    if (_meta == null) {
+      final meta = await _metaStore.vorhanden();
+      if (mounted && meta != null) setState(() => _meta = meta);
+    }
+    if (_decks == null) {
+      final decks = await DeckStore.vorhanden();
+      if (mounted && decks != null) setState(() => _decks = decks);
+    }
+    final (meta, decks) = await (_metaStore.abrufen(), DeckStore.fetchRemote()).wait;
     if (!mounted) return;
     setState(() {
-      if (remote != null) _decks = remote;
+      if (meta != null) _meta = meta;
+      if (decks != null) _decks = decks;
       _decksLoading = false;
     });
   }
@@ -497,6 +523,7 @@ class _HomePageState extends State<HomePage> {
       unreadableScans: _unreadableScans,
       wishlist: _wunschliste.eintraege,
       myDecks: _meineDecks.decks,
+      deleted: _geloescht.karten,
     ));
     // Der Preisalarm soll dieselben Karten pruefen, die hier liegen
     _beobachtungVormerken();
@@ -548,19 +575,51 @@ class _HomePageState extends State<HomePage> {
         0,
         CollectionEntry(card: result.card, folderId: _activeFolderId, how: result.how, at: DateTime.now()),
       );
+      _zuletzt = (card: result.card, folderId: _activeFolderId);
     });
     _persist();
+    _vonWunschlisteStreichen(result.card);
+  }
 
-    // Gesuchte Karte gefunden? Dann von der Wunschliste streichen.
-    final gestrichen = _wunschliste.abhaken(result.card);
-    if (gestrichen != null) {
-      final rest = _wunschliste.anzahl(gestrichen);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('★ Von der Wunschliste: ${result.card.name}'
-            '${rest > 0 ? ' — noch $rest gesucht' : ''}'),
-        duration: const Duration(seconds: 3),
-      ));
-    }
+  /// Gesuchte Karte gefunden? Dann von der Wunschliste streichen.
+  void _vonWunschlisteStreichen(OpCard card) {
+    final gestrichen = _wunschliste.abhaken(card);
+    if (gestrichen == null) return;
+    final rest = _wunschliste.anzahl(gestrichen);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('★ Von der Wunschliste: ${card.name}'
+          '${rest > 0 ? ' — noch $rest gesucht' : ''}'),
+      duration: const Duration(seconds: 3),
+    ));
+  }
+
+  /// Plus im Scanner und im Kartenblatt: ein weiteres Exemplar derselben Karte.
+  void _einsDazu(OpCard card, String folderId) {
+    setState(() => _collection.insert(
+        0, CollectionEntry(card: card, folderId: folderId, how: 'manual', at: DateTime.now())));
+    _persist();
+    _vonWunschlisteStreichen(card);
+  }
+
+  /// Exemplare der zuletzt gescannten Karte in ihrem Ordner, neueste zuerst.
+  List<CollectionEntry> get _zuletztExemplare {
+    final z = _zuletzt;
+    if (z == null) return const [];
+    return _collection.where((e) => e.card.id == z.card.id && e.folderId == z.folderId).toList();
+  }
+
+  Widget? _zuletztLeiste() {
+    final z = _zuletzt;
+    final exemplare = _zuletztExemplare;
+    if (z == null || exemplare.isEmpty) return null;
+    return ZuletztGescannt(
+      karte: z.card,
+      anzahl: exemplare.length,
+      onPlus: () => _einsDazu(z.card, z.folderId),
+      // Solange noch eine da ist, reicht das Plus daneben als "Rückgängig"
+      onMinus: () => _entfernen([exemplare.first], melden: exemplare.length == 1),
+      onSchliessen: () => setState(() => _zuletzt = null),
+    );
   }
 
   /// Suche oeffnen und Karten von Hand aufnehmen.
@@ -597,6 +656,7 @@ class _HomePageState extends State<HomePage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text('$anzahl× ${card.name} (${card.motivName}) in „$ordnerName"'),
       duration: const Duration(seconds: 5),
+      persist: false, // sonst bleibt ein Hinweis mit Knopf stehen, bis man ihn wegwischt
       action: SnackBarAction(
         label: 'Rückgängig',
         onPressed: () {
@@ -618,12 +678,78 @@ class _HomePageState extends State<HomePage> {
         : '$neu Karte(n) auf die Wunschliste gesetzt.');
   }
 
-  void _removeOne(OpCard card, String folderId) {
-    final index = _collection.indexWhere((e) => e.card.id == card.id && e.folderId == folderId);
-    if (index == -1) return;
-    setState(() => _collection.removeAt(index));
+  // ------------------------------------------------------------------- Entfernen und Zurueckholen
+
+  /// Entfernt genau diese Exemplare, merkt sie im Verlauf und bietet "Rückgängig" an.
+  void _entfernen(List<CollectionEntry> eintraege, {bool melden = true}) {
+    final menge = Set<CollectionEntry>.identity()..addAll(eintraege);
+    final weg = _collection.where(menge.contains).toList();
+    if (weg.isEmpty) return;
+    late final List<GeloeschteKarte> gemerkt;
+    setState(() {
+      _collection.removeWhere(menge.contains);
+      gemerkt = _imVerlaufMerken(weg);
+    });
     _persist();
+    if (!melden) return;
+    final namen = weg.map((e) => e.card.id).toSet();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(namen.length == 1
+            ? '${weg.length}× ${weg.first.card.name} entfernt'
+            : '${weg.length} Karten entfernt'),
+        duration: const Duration(seconds: 6),
+        persist: false,
+        action: SnackBarAction(label: 'Rückgängig', onPressed: () => _zurueckholen(gemerkt)),
+      ));
   }
+
+  List<GeloeschteKarte> _imVerlaufMerken(List<CollectionEntry> weg) => _geloescht.aufnehmen(
+        weg.map((e) => e.toStored()),
+        (id) => _folders.where((f) => f.id == id).firstOrNull?.name ?? '',
+      );
+
+  /// Holt geloeschte Karten zurueck, jede an ihren alten Platz und in ihren alten Ordner.
+  void _zurueckholen(List<GeloeschteKarte> karten) {
+    final matcher = _matcher;
+    if (matcher == null || karten.isEmpty) return;
+    final plan = wiederherstellungsPlan(
+      karten,
+      _folders,
+      ausweichOrdner: _folders.any((f) => f.id == _activeFolderId) ? _activeFolderId : _folders.first.id,
+    );
+    final bekannt = <CollectionEntry>[];
+    final unbekannt = <StoredScan>[];
+    for (final s in plan.scans) {
+      final card = matcher.byId(s.cardId);
+      card == null
+          ? unbekannt.add(s)
+          : bekannt.add(CollectionEntry(card: card, folderId: s.folderId, how: s.how, at: s.at));
+    }
+    setState(() {
+      _folders = plan.ordner;
+      nachZeitEinsetzen(_collection, bekannt, (e) => e.at);
+      // Im Katalog fehlende IDs gehen nicht verloren - wie beim Laden
+      _unresolvedScans = [..._unresolvedScans, ...unbekannt];
+      _geloescht.entnehmen(karten);
+    });
+    _persist();
+    _melden(karten.length == 1 ? '1 Karte zurückgeholt.' : '${karten.length} Karten zurückgeholt.');
+  }
+
+  Future<void> _geloeschteOeffnen() => GeloeschtSeite.oeffnen(
+        context,
+        GeloeschtSeite(
+          geloescht: _geloescht,
+          karteVon: (id) => _matcher?.byId(id),
+          onWiederherstellen: _zurueckholen,
+          onLeeren: () {
+            setState(_geloescht.leeren);
+            _persist();
+          },
+        ),
+      );
 
   /// Stellt die angegebenen Exemplare auf ein anderes Motiv um.
   ///
@@ -824,6 +950,7 @@ class _HomePageState extends State<HomePage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(text),
       duration: Duration(seconds: rueckgaengig ? 8 : 4),
+      persist: false,
       action: rueckgaengig
           ? SnackBarAction(
               label: 'Rückgängig',
@@ -962,7 +1089,8 @@ class _HomePageState extends State<HomePage> {
         title: Text('„${folder.name}" löschen?'),
         content: Text(count == 0
             ? 'Der Ordner ist leer.'
-            : 'Die $count Karten darin werden ebenfalls entfernt.'),
+            : 'Die $count Karten darin werden ebenfalls entfernt. '
+                'Du findest sie danach unter „Gelöschte Karten" und kannst sie zurückholen.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Löschen')),
@@ -971,6 +1099,8 @@ class _HomePageState extends State<HomePage> {
     );
     if (ok != true) return false;
     setState(() {
+      // Vor dem Loeschen des Ordners merken - danach ist sein Name weg
+      _imVerlaufMerken(_collection.where((e) => e.folderId == folder.id).toList());
       _collection.removeWhere((e) => e.folderId == folder.id);
       _folders = _folders.where((f) => f.id != folder.id).toList();
       if (_activeFolderId == folder.id) _activeFolderId = _folders.first.id;
@@ -1000,12 +1130,16 @@ class _HomePageState extends State<HomePage> {
                 onScanned: _onScanned,
                 onPickFolder: _manageFolders,
                 onKarteSuchen: _karteSuchen,
+                leiste: _zuletztLeiste(),
               ),
               CollectionView(
                 entries: _collection,
                 folders: _folders,
                 loadFailed: _loadFailed,
-                onRemoveOne: _removeOne,
+                onEntfernen: _entfernen,
+                onEinsDazu: _einsDazu,
+                onGeloeschte: () => unawaited(_geloeschteOeffnen()),
+                geloeschteAnzahl: _geloescht.anzahl,
                 onSwitchArtwork: _switchArtwork,
                 variantsOf: (card) => _matcher?.variantsOf(card) ?? [card],
                 onManageFolders: _manageFolders,
@@ -1037,6 +1171,7 @@ class _HomePageState extends State<HomePage> {
               ),
               DecksView(
                 data: _decks,
+                meta: _meta,
                 loading: _decksLoading,
                 ownedCount: besitzVon,
                 cardOf: _cardOf,

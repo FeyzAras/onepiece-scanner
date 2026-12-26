@@ -145,6 +145,7 @@ Future<void> zeigeExportBlatt(
         messenger.showSnackBar(SnackBar(
           content: Text('Gespeichert in „Download": ${gespeichert.name}'),
           duration: const Duration(seconds: 8),
+          persist: false,
           action: SnackBarAction(
             label: 'Öffnen',
             onPressed: () async {

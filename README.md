@@ -67,7 +67,9 @@ nicht.
 
 **Sammlung** — Ordner, Dubletten-Zähler (×3), Suche über Name/Nummer/Set, Sortierung nach zuletzt
 gescannt, Name, Set oder Preis. Karten lassen sich im Vollbild vergrößern. Bleibt dauerhaft
-gespeichert.
+gespeichert. Weitere gleiche Karten kommen mit **Plus** dazu, direkt nach dem Scannen oder in den
+Kartendetails. Mehrere Karten lassen sich markieren und zusammen entfernen — und alles Entfernte
+steht im Verlauf **Gelöschte Karten**, aus dem man es zurückholt.
 
 **Exportieren** — die ganze Sammlung oder einen Ordner als **Cardmarket-Datei** (Produktnummer
 je Version, Anzahl, Sprache — für den Bestands-Upload über TCGPowerTools), als **Wunschliste** für
@@ -97,9 +99,16 @@ Nummer je Zeile, ein Cardmarket-Bestandsexport oder die eigene Cardmarket-Datei 
 geschriebene Nummern (`OP1-1`, `OPO1-001`) werden korrigiert, und vor dem Übernehmen zeigt eine
 Vorschau, was erkannt wurde und was nicht. Ein Fehlgriff lässt sich rückgängig machen.
 
-**Decks** — Turnierdecks aus allen Sets (OP01–OP18), englisches und japanisches Format: rund 5.100
-Listen aus 1.864 Archetypen. Für jedes Deck ein Balken, wie viele Karten davon du besitzt; in der
-Deckliste steht je Karte „2/4" — was du hast und was das Deck braucht.
+**Meta** — die Tierlist der Leader mit Rang und Stufen S bis D, aus wählbarer Quelle: nach
+Siegquote aus Online-Turnieren (Limitless, mit der Bilanz gegen jeden häufigen Gegner) oder nach
+Platzierungen aus Turnieren vor Ort (onepiecetopdecks.com). Dazu die Turniere und Decklisten des
+aktuellen Sets. Oben stehen immer die Besten; auf Wunsch zuerst, was du mit deinen Karten bauen
+kannst. Filter nach Set, Leader, Farbe und Besitz. EGMAN, OPlayTCG und TCG Matchmaking öffnen sich
+von dort im Browser.
+
+**Decks** — rund 5.500 Turnierdecks aus allen Sets (OP01–OP18), englisches und japanisches Format.
+Für jedes Deck ein Balken, wie viele Karten davon du besitzt; in der Deckliste steht je Karte
+„2/4" — was du hast und was das Deck braucht.
 
 **Eigene Decks** — Leader wählen, Karten hinzufügen (nur was zum Leader passt), laufende Prüfung
 nach den offiziellen Regeln: 50 Karten, höchstens 4 je Nummer samt Alt-Arts, Farben des Leaders,
@@ -136,9 +145,9 @@ Asset in der App; nachgeladen werden nur die Kartenbilder (und die werden zwisch
 ```bash
 cd android_app
 flutter pub get
-flutter test                        # 369 Tests, laufen ohne Gerät
+flutter test                        # 431 Tests, laufen ohne Gerät
 (cd android && ./gradlew :app:testDebugUnitTest)  # 15 Kotlin-Tests des Preisalarms
-npm run test:data                   # 39 Tests der Datenaufbereitung (aus dem Hauptordner)
+npm run test:data                   # 55 Tests der Datenaufbereitung (aus dem Hauptordner)
 flutter build apk --release --split-per-abi
 # Ergebnis: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```
@@ -154,7 +163,7 @@ npm run data:all     # Katalog, Preise, Bild-Fingerabdrücke, Decks, verteilen
 npm test             # Erkennungslogik und Preise prüfen
 ```
 
-Einzelne Schritte: `data:catalog`, `data:prices`, `data:hashes`, `data:decks`, `data:sync`.
+Einzelne Schritte: `data:catalog`, `data:prices`, `data:hashes`, `data:decks`, `data:meta`, `data:sync`.
 Ein erneuter `data:catalog`-Lauf übernimmt vorhandene Preise und Fingerabdrücke, statt sie zu
 verwerfen.
 
@@ -168,9 +177,10 @@ verwerfen.
 | Kartenbilder | [en.onepiece-cardgame.com](https://en.onepiece-cardgame.com) (offizielle Bandai-Seite) |
 | Preise | [Cardmarket](https://www.cardmarket.com) — die täglichen Export-Dateien, die Cardmarket selbst veröffentlicht und ausdrücklich zur Nutzung in eigenen Anwendungen freigibt |
 | Turnierdecks | [onepiecetopdecks.com](https://onepiecetopdecks.com) — automatisierte Zugriffe laut `robots.txt` erlaubt. Die Seitenliste kommt aus der Sitemap, gelesen wird einmal täglich mit Pause zwischen den Seiten |
+| Siegquoten, Online-Turniere | [Limitless](https://play.limitlesstcg.com) — über die [öffentliche Schnittstelle](https://docs.limitlesstcg.com/developer.html), jedes Turnier wird nur einmal geholt |
 
-Dieses Projekt ist ein privates Hilfsmittel und steht in keiner Verbindung zu Bandai, Cardmarket
-oder onepiecetopdecks.com. One Piece und alle Kartenbilder gehören ihren jeweiligen Rechteinhabern.
+Dieses Projekt ist ein privates Hilfsmittel und steht in keiner Verbindung zu Bandai, Cardmarket,
+Limitless oder onepiecetopdecks.com. One Piece und alle Kartenbilder gehören ihren jeweiligen Rechteinhabern.
 
 ---
 
@@ -192,6 +202,9 @@ oder onepiecetopdecks.com. One Piece und alle Kartenbilder gehören ihren jeweil
   eigene Ausgaben — die sind wählbar. Verkäuferland und Zustand gibt es nur auf Angebotsebene, und
   dorthin führt nur die API, die für neue Anträge geschlossen ist. Deshalb öffnet „Angebote aus
   Deutschland" Cardmarkets eigene Seite, statt die Angebote in der App zu zeigen.
+- **Ranglisten sind eine eigene Auswertung.** Rang und Stufen rechnet das Projekt aus den
+  Turnierergebnissen; die Tierlists anderer Seiten sehen anders aus. EGMAN, OPlayTCG und TCG
+  Matchmaking lassen keine automatischen Abrufe zu und öffnen sich deshalb nur im Browser.
 - **Deckprüfung ohne Sperrliste.** Verbotene oder begrenzte Karten stehen nicht in den Daten;
   vor einem Turnier die offizielle Liste ansehen.
 - **Artwork-Erkennung an echten Fotos ungemessen** — geprüft an allen 3.293 Motiven mit

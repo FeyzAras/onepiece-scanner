@@ -82,7 +82,8 @@ void main() {
         body: CollectionView(
           entries: eintraege,
           folders: const [ScanFolder(id: 'default', name: 'Meine Sammlung')],
-          onRemoveOne: (_, _) {},
+          onEntfernen: (_) {},
+          onEinsDazu: (_, _) {},
           onSwitchArtwork: (e, r, {bool wahlZuruecksetzen = false}) => umgestellt.add((e, r, wahlZuruecksetzen)),
           variantsOf: (_) => [parallele, normal],
           onManageFolders: () {},
@@ -230,7 +231,8 @@ void main() {
         body: CollectionView(
           entries: [eintrag(ohnePreis)],
           folders: const [ScanFolder(id: 'default', name: 'Meine Sammlung')],
-          onRemoveOne: (_, _) {},
+          onEntfernen: (_) {},
+          onEinsDazu: (_, _) {},
           onSwitchArtwork: (_, _, {bool wahlZuruecksetzen = false}) {},
           variantsOf: (_) => [normal, parallele, ohnePreis],
           onManageFolders: () {},

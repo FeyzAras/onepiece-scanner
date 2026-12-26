@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'meta_model.dart';
+
 /// Eine Karte in einer Deckliste.
 class DeckCard {
   final String id;
@@ -37,6 +39,10 @@ class Deck {
   final List<DeckCard> cards;
   final int cardCount;
 
+  /// Platz mal Groesse des Turniers, aus der Datenaufbereitung (scripts/meta.js). Ordnet die
+  /// Listen eines Leaders: Ein Sieg im Regional steht vor einem Sieg im Laden.
+  final int punkte;
+
   const Deck({
     required this.name,
     this.leaderId,
@@ -50,7 +56,15 @@ class Deck {
     required this.format,
     required this.cards,
     required this.cardCount,
+    this.punkte = 1,
   });
+
+  /// Datum als "2026-12-20", damit es sich als Text sortieren laesst. Leer, wenn unlesbar.
+  String get tag {
+    final teile = (date ?? '').split('/');
+    if (teile.length != 3 || teile.any((t) => int.tryParse(t) == null)) return '';
+    return '${teile[2]}-${teile[0].padLeft(2, '0')}-${teile[1].padLeft(2, '0')}';
+  }
 
   bool get istJapanisch => format == 'jp';
   String get formatLabel => istJapanisch ? 'JP' : 'EN';
@@ -92,8 +106,30 @@ class Deck {
       format: (j['f'] ?? 'en') as String,
       cards: cards,
       cardCount: cards.fold(0, (s, c) => s + c.qty),
+      punkte: j['w'] is num ? (j['w'] as num).toInt() : 1,
     );
   }
+}
+
+/// Wie gut ein Deck mit der eigenen Sammlung abgedeckt ist.
+class DeckCoverage {
+  final int owned;
+  final int needed;
+  const DeckCoverage(this.owned, this.needed);
+
+  /// [besitz]: Exemplare je Kartennummer in der Sammlung, Artwork egal.
+  factory DeckCoverage.von(Deck deck, int Function(String baseId) besitz) {
+    var owned = 0;
+    var needed = 0;
+    for (final c in deck.cards) {
+      needed += c.qty;
+      owned += besitz(c.id).clamp(0, c.qty);
+    }
+    return DeckCoverage(owned, needed);
+  }
+
+  double get ratio => needed == 0 ? 0 : owned / needed;
+  int get missing => needed - owned;
 }
 
 class DeckData {
@@ -102,11 +138,15 @@ class DeckData {
   final String? sourceUrl;
   final List<Deck> decks;
 
+  /// Ranglisten der Leader je Set und Format, neuestes zuerst. Leer bei Dateien vor v0.17.
+  final List<MetaRangliste> ranglisten;
+
   const DeckData({
     required this.updatedAt,
     required this.sourceName,
     this.sourceUrl,
     required this.decks,
+    this.ranglisten = const [],
   });
 
   static DeckData? parse(String raw) {
@@ -125,6 +165,10 @@ class DeckData {
         sourceName: (source?['name'] ?? 'onepiecetopdecks.com') as String,
         sourceUrl: urls != null && urls.isNotEmpty ? urls.first['url'] as String? : null,
         decks: decks,
+        ranglisten: [
+          if (map['ranglisten'] is List)
+            for (final r in map['ranglisten'] as List) ?MetaRangliste.ausTopdecks(r),
+        ],
       );
     } catch (_) {
       return null;
@@ -154,6 +198,14 @@ class DeckStore {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_cacheKey);
     return raw == null ? null : DeckData.parse(raw);
+  }
+
+  /// Der beste Stand ohne Netz: der zuletzt geladene. Stammt er aus einer Fassung vor v0.17,
+  /// fehlen ihm die Ranglisten - dann ist der mitgelieferte besser, auch wenn er aelter ist.
+  static Future<DeckData?> vorhanden() async {
+    final geladen = await loadCached();
+    if (geladen != null && geladen.ranglisten.isNotEmpty) return geladen;
+    return await loadBundled() ?? geladen;
   }
 
   /// Holt den aktuellen Stand aus dem Repository. Gibt null zurueck, wenn das nicht klappt

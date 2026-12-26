@@ -118,11 +118,15 @@ class MeineDeckListe extends StatelessWidget {
                         Icon(p.gueltig ? Icons.check_circle : Icons.info_outline,
                             size: 14, color: p.gueltig ? kChartGut : kGold),
                         const SizedBox(width: 4),
-                        Text(
-                          p.gueltig
-                              ? (p.vorbehalt ? 'spielbereit, mit Vorbehalt' : 'spielbereit')
-                              : '${d.anzahl}/50 · ${p.meldungen.length} Hinweis(e)',
-                          style: const TextStyle(fontSize: 11.5, color: kDim),
+                        Expanded(
+                          child: Text(
+                            p.gueltig
+                                ? (p.vorbehalt ? 'spielbereit, mit Vorbehalt' : 'spielbereit')
+                                : '${d.anzahl}/50 · ${p.meldungen.length} Hinweis(e)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11.5, color: kDim),
+                          ),
                         ),
                       ],
                     ),
@@ -614,7 +618,8 @@ class KostenKurve extends StatelessWidget {
     final maxWert = werte.fold(0, (m, w) => w > m ? w : m);
     const hoehe = 70.0;
     return SizedBox(
-      height: hoehe + 34,
+      // Zwei Textzeilen (10,5 und 10) wachsen mit der Schriftgroesse des Handys mit
+      height: hoehe + 6 + MediaQuery.textScalerOf(context).scale(20.5) * 1.5,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [

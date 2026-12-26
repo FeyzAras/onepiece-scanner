@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'anzahl_regler.dart';
 import 'card_model.dart';
 import 'card_versions.dart';
 import 'cardmarket_link.dart';
@@ -53,7 +55,18 @@ extension SortModeLabel on SortMode {
 class CollectionView extends StatefulWidget {
   final List<CollectionEntry> entries;
   final List<ScanFolder> folders;
-  final void Function(OpCard card, String folderId) onRemoveOne;
+
+  /// Entfernt genau diese Exemplare. main.dart merkt sie sich im Verlauf der geloeschten Karten.
+  final void Function(List<CollectionEntry> entries) onEntfernen;
+
+  /// Nimmt ein weiteres Exemplar derselben Karte in den Ordner auf.
+  final void Function(OpCard card, String folderId) onEinsDazu;
+
+  /// Oeffnet die Seite "Gelöschte Karten". Null = kein Eintrag dafuer.
+  final VoidCallback? onGeloeschte;
+
+  /// Wie viele Karten im Verlauf der geloeschten stehen.
+  final int geloeschteAnzahl;
 
   /// Stellt Exemplare auf ein anderes Motiv um. [wahlZuruecksetzen]: die gewaehlte Version
   /// ist die automatische des Ziels, eine fruehere eigene Wahl dort entfaellt.
@@ -114,7 +127,10 @@ class CollectionView extends StatefulWidget {
     this.wunschliste,
     this.onPreisaenderungen,
     this.neueMeldungen = 0,
-    required this.onRemoveOne,
+    required this.onEntfernen,
+    required this.onEinsDazu,
+    this.onGeloeschte,
+    this.geloeschteAnzahl = 0,
     required this.onSwitchArtwork,
     required this.variantsOf,
     required this.onManageFolders,
@@ -139,11 +155,43 @@ class _CollectionViewState extends State<CollectionView> {
   SortMode _sort = SortMode.neueste;
   String? _folderFilter; // null = alle Ordner
 
+  /// Mehrfachauswahl: die markierten Karten nach Karten-ID. Null = kein Auswahlmodus.
+  ///
+  /// Nach ID statt nach Platz in der Liste: So bleibt die Auswahl beim Suchen und Sortieren
+  /// stehen, und man kann nacheinander nach mehreren Karten suchen und sie zusammen loeschen.
+  Set<String>? _auswahl;
+
   @override
   void dispose() {
     _search.dispose();
     super.dispose();
   }
+
+  /// Exemplare einer Karte im gerade gezeigten Ordner, neueste zuerst - ohne die Suche.
+  List<CollectionEntry> _exemplare(String cardId) => widget.entries
+      .where((e) => e.card.id == cardId && (_folderFilter == null || e.folderId == _folderFilter))
+      .toList();
+
+  StackedCard _stapel(List<CollectionEntry> exemplare) =>
+      StackedCard(exemplare.first.card, exemplare, widget.priceOf(exemplare.first.card));
+
+  void _auswahlUmschalten(String cardId) {
+    if (_auswahl == null) _auswahlStarten();
+    setState(() {
+      final auswahl = {..._auswahl!};
+      if (!auswahl.remove(cardId)) auswahl.add(cardId);
+      _auswahl = auswahl;
+    });
+  }
+
+  void _auswahlStarten() {
+    // Ein Hinweis ("2 Karten entfernt") laege sonst genau ueber dem Knopf "Karten entfernen".
+    // "Rückgängig" geht dabei nicht verloren: Dasselbe kann der Verlauf der geloeschten Karten.
+    ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
+    setState(() => _auswahl = {});
+  }
+
+  void _auswahlBeenden() => setState(() => _auswahl = null);
 
   List<StackedCard> get _stacked {
     final filtered = widget.entries.where((e) {
@@ -195,8 +243,17 @@ class _CollectionViewState extends State<CollectionView> {
     final totalCards = stacks.fold<int>(0, (s, x) => s + x.count);
     final totalValue = stacks.fold<double>(0, (s, x) => s + x.totalValue);
 
-    return Column(
-      children: [
+    return PopScope(
+      // "Zurück" beendet erst die Auswahl, dann die App
+      canPop: _auswahl == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _auswahlBeenden();
+      },
+      child: Column(children: _teile(stacks, totalCards, totalValue)),
+    );
+  }
+
+  List<Widget> _teile(List<StackedCard> stacks, int totalCards, double totalValue) => [
         _header(totalCards, totalValue, stacks),
         Expanded(
           child: stacks.isEmpty
@@ -213,8 +270,81 @@ class _CollectionViewState extends State<CollectionView> {
                   itemBuilder: (context, i) => _cardTile(stacks[i]),
                 ),
         ),
+        if (_auswahl != null) _auswahlFuss(),
+      ];
+
+  // ------------------------------------------------------------------ Mehrfachauswahl
+
+  /// Die markierten Stapel. Karten, die es im gezeigten Ordner nicht mehr gibt, fallen weg.
+  List<StackedCard> get _markierte => [
+        for (final id in _auswahl ?? const <String>{})
+          if (_exemplare(id) case final e when e.isNotEmpty) _stapel(e),
+      ];
+
+  Widget _auswahlKopf(List<StackedCard> sichtbar) {
+    final anzahl = _markierte.length;
+    final alleMarkiert = sichtbar.isNotEmpty && sichtbar.every((s) => _auswahl!.contains(s.card.id));
+    return Row(
+      children: [
+        IconButton(
+          onPressed: _auswahlBeenden,
+          tooltip: 'Auswahl beenden',
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.close, size: 21),
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(anzahl == 0 ? 'Karten antippen' : '$anzahl ausgewählt',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        ),
+        TextButton(
+          onPressed: sichtbar.isEmpty
+              ? null
+              : () => setState(() {
+                    final ids = sichtbar.map((s) => s.card.id);
+                    _auswahl = alleMarkiert ? ({..._auswahl!}..removeAll(ids)) : {..._auswahl!, ...ids};
+                  }),
+          child: Text(alleMarkiert ? 'Keine' : 'Alle'),
+        ),
       ],
     );
+  }
+
+  Widget _auswahlFuss() {
+    final markierte = _markierte;
+    final karten = markierte.fold<int>(0, (s, x) => s + x.count);
+    return Container(
+      color: kSurface,
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      child: FilledButton.icon(
+        onPressed: markierte.isEmpty ? null : () => _auswahlEntfernen(markierte),
+        icon: const Icon(Icons.delete_outline, size: 19),
+        style: FilledButton.styleFrom(
+          backgroundColor: kAccent,
+          foregroundColor: Colors.white,
+          minimumSize: const Size.fromHeight(46),
+        ),
+        label: Text(markierte.isEmpty
+            ? 'Entfernen'
+            : karten == 1
+                ? '1 Karte entfernen'
+                : '$karten Karten entfernen'),
+      ),
+    );
+  }
+
+  /// Fragt nach, wie viele Exemplare je Karte gehen sollen, und entfernt sie dann zusammen.
+  Future<void> _auswahlEntfernen(List<StackedCard> markierte) async {
+    final weg = await showModalBottomSheet<List<CollectionEntry>>(
+      context: context,
+      backgroundColor: kSurface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (_) => _EntfernenBlatt(stapel: markierte),
+    );
+    if (weg == null || weg.isEmpty || !mounted) return;
+    _auswahlBeenden();
+    widget.onEntfernen(weg);
   }
 
   /// Die geltende Cardmarket-Version einer Karte: die gewaehlte, sonst die automatische.
@@ -253,6 +383,9 @@ class _CollectionViewState extends State<CollectionView> {
             label: Text(text, style: const TextStyle(fontSize: 12)),
             backgroundColor: kRow,
             side: neu > 0 ? const BorderSide(color: kGold) : BorderSide.none,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            labelPadding: const EdgeInsets.only(left: 3, right: 4),
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             onPressed: onTap,
           ),
         ),
@@ -282,65 +415,82 @@ class _CollectionViewState extends State<CollectionView> {
                 style: TextStyle(fontSize: 12, height: 1.35),
               ),
             ),
-          Row(
-            children: [
-              Expanded(
-                child: Text.rich(TextSpan(children: [
-                  TextSpan(text: '$totalCards', style: const TextStyle(color: kGold, fontWeight: FontWeight.bold, fontSize: 18)),
-                  TextSpan(text: ' Karten · $distinct verschiedene', style: const TextStyle(fontSize: 13, color: kDim)),
-                ])),
-              ),
-              Text(formatEuro(totalValue),
-                  style: const TextStyle(color: kGold, fontWeight: FontWeight.bold, fontSize: 15)),
-              if (widget.onKarteSuchen != null)
-                IconButton(
-                  onPressed: widget.onKarteSuchen,
-                  tooltip: 'Karte suchen und hinzufügen',
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.add_circle_outline, size: 20, color: kDim),
+          if (_auswahl != null)
+            _auswahlKopf(stacks)
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(text: '$totalCards', style: const TextStyle(color: kGold, fontWeight: FontWeight.bold, fontSize: 18)),
+                    TextSpan(text: ' Karten · $distinct verschiedene', style: const TextStyle(fontSize: 13, color: kDim)),
+                  ])),
                 ),
-              // Bewusst IMMER sichtbar: Nach einer Neuinstallation ist die Sammlung
-              // leer - und genau dann braucht man das Wiederherstellen.
-              IconButton(
-                onPressed: widget.onImport,
-                tooltip: 'Liste einlesen oder Sicherung wiederherstellen',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.file_download_outlined, size: 20, color: kDim),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Mehr',
-                icon: const Icon(Icons.more_vert, size: 20, color: kDim),
-                color: kRow,
-                padding: EdgeInsets.zero,
-                onSelected: (wahl) {
-                  if (wahl == 'update') widget.onCheckUpdate?.call();
-                },
-                itemBuilder: (_) => [
-                  if (widget.onCheckUpdate != null)
-                    const PopupMenuItem(
-                      value: 'update',
-                      child: Row(
-                        children: [
-                          Icon(Icons.system_update, size: 18),
-                          SizedBox(width: 10),
-                          Text('Nach Update suchen'),
-                        ],
+                Text(formatEuro(totalValue),
+                    style: const TextStyle(color: kGold, fontWeight: FontWeight.bold, fontSize: 15)),
+                if (widget.onKarteSuchen != null)
+                  IconButton(
+                    onPressed: widget.onKarteSuchen,
+                    tooltip: 'Karte suchen und hinzufügen',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.add_circle_outline, size: 20, color: kDim),
+                  ),
+                // Bewusst IMMER sichtbar: Nach einer Neuinstallation ist die Sammlung
+                // leer - und genau dann braucht man das Wiederherstellen.
+                IconButton(
+                  onPressed: widget.onImport,
+                  tooltip: 'Liste einlesen oder Sicherung wiederherstellen',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.file_download_outlined, size: 20, color: kDim),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Mehr',
+                  icon: const Icon(Icons.more_vert, size: 20, color: kDim),
+                  color: kRow,
+                  padding: EdgeInsets.zero,
+                  onSelected: (wahl) {
+                    if (wahl == 'update') widget.onCheckUpdate?.call();
+                    if (wahl == 'geloescht') widget.onGeloeschte?.call();
+                  },
+                  itemBuilder: (_) => [
+                    // Auch hier im Menue: Die Knopfzeile darunter fehlt bei leerer Sammlung,
+                    // und wer alles geloescht hat, braucht den Verlauf am dringendsten.
+                    if (widget.onGeloeschte != null)
+                      const PopupMenuItem(
+                        value: 'geloescht',
+                        child: Row(
+                          children: [
+                            Icon(Icons.restore_from_trash_outlined, size: 18),
+                            SizedBox(width: 10),
+                            Text('Gelöschte Karten'),
+                          ],
+                        ),
+                      ),
+                    if (widget.onCheckUpdate != null)
+                      const PopupMenuItem(
+                        value: 'update',
+                        child: Row(
+                          children: [
+                            Icon(Icons.system_update, size: 18),
+                            SizedBox(width: 10),
+                            Text('Nach Update suchen'),
+                          ],
+                        ),
+                      ),
+                    PopupMenuItem(
+                      enabled: false,
+                      child: Text(
+                        widget.appVersion.isEmpty ? 'One Piece Scanner' : 'One Piece Scanner ${widget.appVersion}',
+                        style: const TextStyle(fontSize: 12, color: kDim),
                       ),
                     ),
-                  PopupMenuItem(
-                    enabled: false,
-                    child: Text(
-                      widget.appVersion.isEmpty ? 'One Piece Scanner' : 'One Piece Scanner ${widget.appVersion}',
-                      style: const TextStyle(fontSize: 12, color: kDim),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                  ],
+                ),
+              ],
+            ),
           // Haengt an der GESAMTEN Sammlung, nicht an der gefilterten Ansicht - sonst waeren
           // die Knoepfe genau dann weg, wenn ein Filter nichts findet.
-          if (widget.entries.isNotEmpty)
+          if (widget.entries.isNotEmpty && _auswahl == null)
             Align(
               alignment: Alignment.centerLeft,
               child: Wrap(
@@ -356,6 +506,11 @@ class _CollectionViewState extends State<CollectionView> {
                     ),
                   _aktion(Icons.ios_share, 'Exportieren', _exportieren,
                       tooltip: 'Als Datei speichern oder teilen – für Cardmarket, Excel oder als Sicherung'),
+                  _aktion(Icons.checklist, 'Auswählen', _auswahlStarten,
+                      tooltip: 'Mehrere Karten markieren und zusammen entfernen'),
+                  if (widget.onGeloeschte != null && widget.geloeschteAnzahl > 0)
+                    _aktion(Icons.restore_from_trash_outlined, 'Gelöscht · ${widget.geloeschteAnzahl}', widget.onGeloeschte!,
+                        tooltip: 'Gelöschte Karten ansehen und zurückholen'),
                 ],
               ),
             ),
@@ -438,7 +593,12 @@ class _CollectionViewState extends State<CollectionView> {
         backgroundColor: kRow,
         side: BorderSide.none,
         labelStyle: TextStyle(color: selected ? Colors.white : kDim),
-        onSelected: (_) => setState(() => _folderFilter = id),
+        // Eine Auswahl gilt nur fuer den Ordner, in dem sie getroffen wurde: Sonst gingen beim
+        // Wechsel auf "Alle Ordner" auch die Exemplare aus den anderen Ordnern mit
+        onSelected: (_) => setState(() {
+          if (_folderFilter != id && _auswahl != null) _auswahl = {};
+          _folderFilter = id;
+        }),
       ),
     );
   }
@@ -459,6 +619,14 @@ class _CollectionViewState extends State<CollectionView> {
               // Nur wenn die Sammlung wirklich leer ist - nicht, wenn bloss der
               // Filter nichts findet. Das ist die Lage nach einer Neuinstallation.
               if (_query.isEmpty && widget.entries.isEmpty) ...[
+                if (widget.onGeloeschte != null && widget.geloeschteAnzahl > 0) ...[
+                  const SizedBox(height: 20),
+                  FilledButton.tonalIcon(
+                    onPressed: widget.onGeloeschte,
+                    icon: const Icon(Icons.restore_from_trash_outlined, size: 18),
+                    label: Text('Gelöschte Karten ansehen (${widget.geloeschteAnzahl})'),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 OutlinedButton.icon(
                   onPressed: widget.onImport,
@@ -480,8 +648,14 @@ class _CollectionViewState extends State<CollectionView> {
       );
 
   Widget _cardTile(StackedCard stack) {
+    final auswahl = _auswahl;
+    final markiert = auswahl?.contains(stack.card.id) ?? false;
     return GestureDetector(
-      onTap: () => _showDetails(stack),
+      onTap: () => auswahl == null ? _showDetails(stack) : _auswahlUmschalten(stack.card.id),
+      onLongPress: () {
+        HapticFeedback.selectionClick();
+        _auswahlUmschalten(stack.card.id);
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -493,6 +667,27 @@ class _CollectionViewState extends State<CollectionView> {
                     builder: (context, c) => CardImage(card: stack.card, width: c.maxWidth, radius: BorderRadius.circular(9)),
                   ),
                 ),
+                if (auswahl != null) ...[
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: markiert ? Colors.black26 : Colors.black54,
+                        borderRadius: BorderRadius.circular(9),
+                        border: markiert ? Border.all(color: kGold, width: 3) : null,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 6,
+                    top: 6,
+                    child: Icon(
+                      markiert ? Icons.check_circle : Icons.radio_button_unchecked,
+                      size: 24,
+                      color: markiert ? kGold : Colors.white70,
+                      semanticLabel: markiert ? 'ausgewählt' : 'nicht ausgewählt',
+                    ),
+                  ),
+                ],
                 if (stack.count > 1)
                   Positioned(
                     right: 5,
@@ -780,17 +975,72 @@ class _CollectionViewState extends State<CollectionView> {
     widget.onWaehleVersion(card, v);
   }
 
-  void _showDetails(StackedCard stack) {
-    final card = stack.card;
-    final price = card.price;
-    final hatPreis = stack.unitPrice > 0;
-
+  void _showDetails(StackedCard angetippt) {
     showModalBottomSheet(
       context: context,
       backgroundColor: kSurface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (ctx) => SafeArea(
+      // Das Blatt bleibt beim Aendern der Anzahl offen und zaehlt dafuer bei jedem Aufbau neu
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, neuAufbauen) => _detailBlatt(ctx, angetippt, () => neuAufbauen(() {})),
+      ),
+    );
+  }
+
+  /// "In der Sammlung − ×3 +" im Kartenblatt.
+  Widget _anzahlZeile(BuildContext ctx, StackedCard stack, VoidCallback neuAufbauen) {
+    final ordnerId = _folderFilter ?? stack.entries.first.folderId;
+    final ordnerName = widget.folders.where((f) => f.id == ordnerId).firstOrNull?.name;
+    return Container(
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+      decoration: BoxDecoration(color: kRow, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('In deiner Sammlung', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                // Nur bei mehreren Ordnern eine Frage, die sich stellt
+                if (widget.folders.length > 1 && ordnerName != null)
+                  Text('Plus legt in „$ordnerName" ab',
+                      maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: kDim)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          AnzahlRegler(
+            anzahl: stack.count,
+            letztesLoescht: true,
+            minusHinweis: stack.count == 1 ? 'Entfernen' : 'Eine entfernen',
+            plusHinweis: 'Noch eine gleiche Karte',
+            onMinus: () {
+              final letzte = stack.count == 1;
+              if (letzte) Navigator.pop(ctx);
+              widget.onEntfernen([stack.entries.first]);
+              if (!letzte) neuAufbauen();
+            },
+            onPlus: () {
+              widget.onEinsDazu(stack.card, ordnerId);
+              neuAufbauen();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _detailBlatt(BuildContext ctx, StackedCard angetippt, VoidCallback neuAufbauen) {
+    final exemplare = _exemplare(angetippt.card.id);
+    // Waehrend das Blatt nach dem letzten Entfernen zufaehrt, gibt es keine Exemplare mehr
+    final stack = exemplare.isEmpty ? angetippt : _stapel(exemplare);
+    final card = stack.card;
+    final price = card.price;
+    final hatPreis = stack.unitPrice > 0;
+
+    return SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
           child: Column(
@@ -839,17 +1089,10 @@ class _CollectionViewState extends State<CollectionView> {
                         const SizedBox(height: 4),
                         Text('${card.id} · ${card.rarity} · ${card.cardType}',
                             style: const TextStyle(color: kDim, fontSize: 12.5)),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            Chip2('×${stack.count} in der Sammlung',
-                                background: kAccent, foreground: Colors.white, fontSize: 11),
-                            if (card.jpOnly)
-                              const Chip2('nur auf Japanisch erschienen', fontSize: 10.5),
-                          ],
-                        ),
+                        if (card.jpOnly) ...[
+                          const SizedBox(height: 10),
+                          const Chip2('nur auf Japanisch erschienen', fontSize: 10.5),
+                        ],
                         const SizedBox(height: 10),
                         Text(hatPreis ? formatEuro(stack.unitPrice) : 'kein Preis',
                             style: TextStyle(color: hatPreis ? kGold : kDim, fontWeight: FontWeight.bold, fontSize: 20)),
@@ -869,6 +1112,7 @@ class _CollectionViewState extends State<CollectionView> {
                   ),
                 ],
               ),
+              _anzahlZeile(ctx, stack, neuAufbauen),
               CardmarketAngebote(karte: card, versionen: widget.versionenVon(card), wahl: widget.wahlVon(card)),
               _motivAbschnitt(ctx, stack),
               _versionenAbschnitt(ctx, stack),
@@ -889,15 +1133,15 @@ class _CollectionViewState extends State<CollectionView> {
                     child: TextButton.icon(
                       onPressed: () {
                         Navigator.pop(ctx);
-                        widget.onRemoveOne(card, stack.entries.first.folderId);
+                        widget.onEntfernen(stack.entries);
                       },
-                      icon: const Icon(Icons.remove_circle_outline, size: 18),
+                      icon: const Icon(Icons.delete_outline, size: 18),
                       style: TextButton.styleFrom(
                         foregroundColor: const Color(0xFFFF8A8A),
                         backgroundColor: kChip,
                         minimumSize: const Size.fromHeight(44),
                       ),
-                      label: Text(stack.count > 1 ? 'Eine entfernen' : 'Entfernen'),
+                      label: Text(stack.count > 1 ? 'Alle ${stack.count} entfernen' : 'Entfernen'),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -918,6 +1162,118 @@ class _CollectionViewState extends State<CollectionView> {
             ],
           ),
         ),
+    );
+  }
+}
+
+/// Rueckfrage vor dem gemeinsamen Entfernen: die markierten Karten, bei mehreren Exemplaren
+/// mit Regler. Vorgewaehlt sind alle. Gibt die Exemplare zurueck, die gehen sollen.
+class _EntfernenBlatt extends StatefulWidget {
+  final List<StackedCard> stapel;
+
+  const _EntfernenBlatt({required this.stapel});
+
+  @override
+  State<_EntfernenBlatt> createState() => _EntfernenBlattState();
+}
+
+class _EntfernenBlattState extends State<_EntfernenBlatt> {
+  late final List<int> _anzahl = [for (final s in widget.stapel) s.count];
+
+  @override
+  Widget build(BuildContext context) {
+    final gesamt = _anzahl.fold<int>(0, (s, n) => s + n);
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 18, 20, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Aus der Sammlung entfernen', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Du findest sie danach unter „Gelöschte Karten" und kannst sie zurückholen.',
+                    style: TextStyle(fontSize: 12, color: kDim)),
+              ),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                itemCount: widget.stapel.length,
+                itemBuilder: (_, i) => _zeile(i),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton(
+                      onPressed: gesamt == 0
+                          ? null
+                          : () => Navigator.pop(context, [
+                                for (var i = 0; i < widget.stapel.length; i++)
+                                  ...widget.stapel[i].entries.take(_anzahl[i]),
+                              ]),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: kAccent,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.fromHeight(46),
+                      ),
+                      child: Text(gesamt == 1 ? '1 Karte entfernen' : '$gesamt Karten entfernen'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _zeile(int i) {
+    final s = widget.stapel[i];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          CardImage(card: s.card, width: 36, radius: BorderRadius.circular(4)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.card.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                Text('${s.card.baseId} · ${s.card.motivName}${s.count > 1 ? ' · du hast ${s.count}' : ''}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: kDim)),
+              ],
+            ),
+          ),
+          if (s.count > 1)
+            AnzahlRegler(
+              anzahl: _anzahl[i],
+              onMinus: _anzahl[i] == 0 ? null : () => setState(() => _anzahl[i]--),
+              onPlus: _anzahl[i] == s.count ? null : () => setState(() => _anzahl[i]++),
+            ),
+        ],
       ),
     );
   }

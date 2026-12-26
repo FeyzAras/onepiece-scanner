@@ -35,6 +35,9 @@ class ScannerView extends StatefulWidget {
   /// und vor allem keine Karten, die unbemerkt im Hintergrund aufgenommen werden.
   final bool aktiv;
 
+  /// Ueber den Bedienknoepfen: die zuletzt gescannte Karte mit Plus und Minus.
+  final Widget? leiste;
+
   const ScannerView({
     super.key,
     required this.matcher,
@@ -43,6 +46,7 @@ class ScannerView extends StatefulWidget {
     required this.onPickFolder,
     this.onKarteSuchen,
     this.aktiv = true,
+    this.leiste,
   });
 
   @override
@@ -542,6 +546,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (widget.leiste != null) ...[widget.leiste!, const SizedBox(height: 10)],
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
               decoration: BoxDecoration(

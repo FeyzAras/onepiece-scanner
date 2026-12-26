@@ -68,6 +68,12 @@ So läuft es ab:
 5. Nächste Karte davor halten. Dieselbe Karte wird innerhalb von 5 Sekunden **nicht doppelt**
    eingetragen — du kannst sie also ruhig im Bild lassen.
 
+**Mehrere gleiche Karten?** Einmal scannen genügt. Unten erscheint die zuletzt gescannte Karte mit
+**−**, der Anzahl und **+**: Jedes Tippen auf **+** legt ein weiteres Exemplar in denselben Ordner
+(ab Version 0.17.0). Bei einer falsch erkannten Karte nimmt **−** (beim letzten Exemplar der
+Papierkorb) sie gleich wieder heraus. Mit **✕** blendest du die Leiste aus, beim nächsten Scan ist
+sie wieder da.
+
 Die Kamera läuft nur, solange der Reiter **Scannen** offen ist. Wechselst du in die Sammlung, geht
 sie aus — bis Version 0.12 lief sie weiter und konnte dabei unbemerkt Karten aufnehmen, die gerade
 im Bild lagen.
@@ -133,33 +139,78 @@ Kartengitter mit Bild, Name, Nummer und Preis.
 | **Sortierung** | Zuletzt gescannt, Name, Set (OP13, OP14, OP17 …) oder Preis |
 | **Preisänderungen** | Welche deiner Karten teurer oder günstiger wurden, und der Preisalarm (siehe [Preisänderungen](#welche-karten-teurer-oder-günstiger-wurden-ab-version-0150)) |
 | **Exportieren** | Sammlung oder einen Ordner als Datei speichern — für Cardmarket, Excel oder als Sicherung |
+| **Auswählen** | Mehrere Karten markieren und auf einmal entfernen (siehe [unten](#mehrere-karten-entfernen-und-zurückholen-ab-version-0170)) |
+| **Gelöscht** | Der Verlauf der entfernten Karten, mit Zurückholen |
 
-Auf eine Karte tippen öffnet die Details: Preis mit Stand, Effekttext, Anzahl — und, wenn es die
+Auf eine Karte tippen öffnet die Details: Preis mit Stand, Effekttext, Anzahl zum Ändern mit
+**−** und **+** — und, wenn es die
 Nummer mehrfach gibt, **alle Motive und alle Cardmarket-Versionen zum Auswählen** (siehe
 [Welche Version hast du?](#welche-version-hast-du-ab-version-0130)). **Angebote aus Deutschland**
 öffnet die Cardmarket-Seite deiner Version, nur mit Verkäufern aus Deutschland (siehe
 [Angebote aus Deutschland](#angebote-aus-deutschland-ansehen-ab-version-0160)). Auf das Bild
 tippen zeigt es im **Vollbild**, dort lässt es sich mit zwei Fingern vergrößern.
 
-### Decks
+### Mehrere Karten entfernen und zurückholen (ab Version 0.17.0)
 
-Oben schaltest du um zwischen **Turnierdecks** (fremde Decklisten, gleich hier beschrieben) und
+**Mehrere auf einmal entfernen:** In der Sammlung eine Karte **gedrückt halten** (oder auf
+**Auswählen** tippen), dann weitere antippen. **Alle** nimmt alles, was gerade zu sehen ist — also
+zuerst suchen oder einen Ordner wählen, dann „Alle". Unten auf **Karten entfernen** tippen. Vor dem
+Entfernen zeigt die App, was gehen soll; bei mehreren Exemplaren stellst du mit **−** und **+** ein,
+wie viele davon. Ist ein Ordner gewählt, gehen nur die Exemplare aus diesem Ordner.
+
+**Vertippt?** Die Meldung danach hat ein paar Sekunden lang den Knopf **Rückgängig**.
+
+**Gelöschte Karten:** Alles, was du entfernst, steht danach unter **Gelöscht** (oder ⋮ →
+**Gelöschte Karten**), nach Zeitpunkt gruppiert — auch einzelne Karten, falsch gescannte und die
+Karten eines gelöschten Ordners. Der Pfeil holt eine Karte zurück, **Alle zurückholen** die ganze
+Gruppe. Sie kommen in ihren alten Ordner; gibt es ihn nicht mehr, legt die App ihn neu an. Der
+Verlauf merkt sich die letzten 1.000 Karten und steckt in der Sicherung mit drin. Karten, die du vor
+Version 0.17.0 entfernt hast, stehen nicht darin.
+
+### Decks und Meta
+
+Oben schaltest du um zwischen **Meta** (was gerade stark ist, gleich hier beschrieben) und
 **Meine Decks** (selbst bauen, siehe [Eigene Decks](#eigene-decks-ab-version-0120)).
 
-Turnierdecks aus **allen Sets von OP01 bis OP18**, in englischem und japanischem Format — rund
-4.900 Decklisten, 1.864 verschiedene Deck-Archetypen. Je Archetyp sind die fünf neuesten Listen
-dabei; mehr wäre nur Wiederholung desselben Decks.
+**Die Quelle wählen.** Ganz oben steht, woher die Rangliste kommt. Antippen zeigt alle Quellen:
+
+| Quelle | Wo | Was du siehst |
+| --- | --- | --- |
+| **Limitless** | in der App | Rangliste nach **Siegquote** aus Online-Turnieren, mit der Bilanz gegen die häufigsten Gegner |
+| **OnePieceTopDecks** | in der App | Rangliste nach **Platzierungen** aus Turnieren vor Ort, englisch oder japanisch |
+| **EGMAN**, **OPlayTCG**, **TCG Matchmaking** | im Browser | Die Seiten selbst. EGMAN öffnet gleich die Turniere des gewählten Sets |
+
+Die drei letzten Seiten lassen Apps nicht an ihre Daten. Deshalb öffnen sie sich als Browser-Tab
+über der App — mit „Zurück" bist du wieder hier.
+
+**Drei Ansichten:**
+
+| Ansicht | Inhalt |
+| --- | --- |
+| **Tierlist** | Die Leader in Stufen von **S** (stärkste) bis **D**, mit Platz. Antippen zeigt Bilanz, Gegner und Decklisten |
+| **Decks** | Einzelne Decklisten des Sets, die des besten Leaders zuerst |
+| **Turniere** | Die Turniere des Sets, neueste zuerst. Antippen zeigt die besten Plätze |
+
+**Sortieren.** Voreingestellt ist **Rangliste – beste zuerst**: Oben steht immer das Stärkste, egal
+ob du die Karten hast. **Karten vorhanden, dann Rangliste** dreht das um: zuerst, was du komplett
+bauen kannst, dann mindestens 80 %, mindestens die Hälfte und so weiter — innerhalb jeder Gruppe die
+besten zuerst. Der Platz (#1, #2 …) bleibt dabei immer der aus der Rangliste. Außerdem: am meisten
+gespielt, Turniersiege, A–Z; bei den Decks auch die neuesten zuerst.
+
+**Eingrenzen** lässt sich nach Set (voreingestellt das aktuelle), nach einem Leader, nach Farbe und
+danach, wie viel du besitzt. Das Suchfeld findet auch Deck-, Spieler- und Turniernamen. Das
+**ⓘ** erklärt, wie die Rangliste entsteht und wo die Stufen S bis D liegen — die legt die App selbst
+fest, sie stammen nicht von den Seiten.
 
 Für jedes Deck zeigt ein Balken, **wie viele Karten davon du schon besitzt.** Antippen zeigt die
 vollständige Deckliste, Karte für Karte mit „2/4" — also wie viele du hast und wie viele das Deck
 braucht. Grün heißt vollständig. Darunter: **„Als eigenes Deck übernehmen"** (eine Kopie zum
-Umbauen) und **„Fehlende Karten auf die Wunschliste"**.
+Umbauen) und **„Fehlende Karten auf die Wunschliste"**. Steht „Liste aus OP17" dabei, gibt es zu
+diesem Leader aus dem aktuellen Set noch keine veröffentlichte Liste.
 
-Oben lässt sich nach Deck, Spieler, Set oder Turnier suchen, nach Format filtern (Englisch /
-Japanisch) und auf Decks einschränken, von denen du mindestens die Hälfte besitzt.
-
-Quelle ist onepiecetopdecks.com; der Stand steht oben. Die App holt sich neue Decklisten selbst,
-eine neue App-Version ist dafür nicht nötig.
+Die Decklisten stammen immer von onepiecetopdecks.com, auch bei der Quelle Limitless: rund 5.500
+Listen aus allen Sets von OP01 bis OP18, aus dem neuesten Set bis zu 25 je Deck-Typ, sonst fünf. Die
+App holt sich neue Daten selbst, eine neue App-Version ist dafür nicht nötig.
 
 ### Exportieren und sichern (ab Version 0.15.0)
 
@@ -333,7 +384,7 @@ direkt unter dem Sammlungswert. Antippen öffnet die ganze Liste.
 | Wo | Was passiert |
 | --- | --- |
 | Übersicht → ein Set antippen | ☆ neben jeder fehlenden Karte, oder **„Alle fehlenden auf die Wunschliste"** |
-| Decks → ein Turnierdeck antippen | **„Fehlende Karten auf die Wunschliste"** — mit der Anzahl, die dir noch fehlt (das Deck braucht 4, du hast 1 → 3 gesucht) |
+| Decks → Meta → eine Deckliste antippen | **„Fehlende Karten auf die Wunschliste"** — mit der Anzahl, die dir noch fehlt (das Deck braucht 4, du hast 1 → 3 gesucht) |
 | Sammlung → eine Karte antippen | ☆ neben dem Namen, etwa um weitere Exemplare zu suchen |
 
 Steht eine Karte schon drauf, zählt die **größere** Anzahl, nicht die Summe: Brauchst du sie
@@ -358,7 +409,7 @@ Im Reiter **Decks** oben auf **Meine Decks** umschalten. Drei Wege zu einem Deck
 | --- | --- |
 | **Neues Deck** | Leader aussuchen (Suche nach Name, Nummer oder Farbe), dann „Karten hinzufügen" |
 | **Liste einfügen** | eine Deckliste aus der Zwischenablage, etwa von einer Deck-Seite (`1xOP01-001 4xOP01-013 …`). Der Leader wird darin erkannt |
-| **Turnierdeck als Vorlage** | **Turnierdecks** → ein Deck antippen → **„Als eigenes Deck übernehmen"**, danach nach Belieben umbauen |
+| **Turnierdeck als Vorlage** | **Meta** → einen Leader und darin eine Deckliste antippen → **„Als eigenes Deck übernehmen"**, danach nach Belieben umbauen |
 
 **Im Deck siehst du, von oben nach unten:**
 
@@ -582,6 +633,8 @@ nicht geht.
 | „Angebote aus Deutschland" verlangt eine Anmeldung bei Cardmarket | So war es in Version 0.16.0. Die App auf 0.16.1 oder neuer aktualisieren ([Aktualisieren](#aktualisieren--ab-version-090-aus-der-app-heraus)) — dann öffnet der Knopf die Produktseite direkt |
 | „Angebote aus Deutschland" zeigt auch andere Länder | Auf der Cardmarket-Seite unter **Filter** das Verkäuferland **Deutschland** wählen — und bitte Bescheid geben: Dann hat Cardmarket seine Adressen geändert |
 | Cardmarket zeigt „Seite nicht gefunden" | Bitte Bescheid geben, mit Kartennummer und Version — dann stimmt eine Adresse nicht mehr. Bis dahin hilft **Auf Cardmarket suchen** über die Kartennummer |
+| Karten versehentlich gelöscht | Sammlung → **Gelöscht** → **Alle zurückholen** (ab Version 0.17.0, für alles, was seitdem entfernt wurde) |
+| Ein Leader steht in der Tierlist ohne Bild | Er ist neuer als der Kartenkatalog der App. Bild und Farben kommen mit der nächsten App-Version, der Rang stimmt trotzdem |
 | „Kein Browser gefunden" | Auf dem Handy ist kein Browser eingerichtet. **Adresse kopieren** und in einem Browser deiner Wahl einfügen |
 
 ---
