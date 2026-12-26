@@ -312,6 +312,24 @@ test("MTGTop8: Uebersicht eines anderen Formats wird erkannt", () => {
   assert.equal(T8.istKopie(z(5, 1), [z(5, 1)]), false); // ein einziger Decktyp beweist nichts
 });
 
+test("MTGTop8: die Kopie von gestern im Archiv verdraengt nicht das Original", async () => {
+  // Beide Formate liefern dieselbe Uebersicht, im Archiv liegt sie noch unter Duel Commander
+  const typ = (a, n, w) => `<a href=/archetype?a=${a}&meta=1&f=x>${n}</a></td><td> ${w} <span>&permil;</span></td>`;
+  const uebersicht = `<div>3012 decks</div>${typ(1, "Kinnan", 103)}${typ(2, "Tymna", 85)}`;
+  const hole = async (url) => {
+    const f = /[?&]f=(\w+)/.exec(url)?.[1];
+    const da = f === "cEDH" || f === "EDH";
+    const text = url.includes("cEDH_decks") ? uebersicht : url.includes("format?") && da ? '<a href="?meta=7">Last 2 Months</a>' : "";
+    return { daten: Buffer.from(text, "latin1") };
+  };
+  const gestern = { meta: "7", decks: 3012, stand: "2026-12-25", typen: [{ a: "1", n: "Kinnan", w: 0.103, g: null }, { a: "2", n: "Tymna", w: 0.085, g: null }] };
+  const archiv = { formate: { EDH: { "2m": gestern } } };
+  assert.equal(T8.davor(archiv.formate, "cEDH", "2m").length, 0);
+  assert.deepEqual(T8.davor({ cEDH: { "2m": gestern } }, "EDH", "2m").filter(Boolean), [gestern]);
+  const { formate } = await T8.lade(archiv, { katalog: { gruppen: [] }, heute: "2026-12-26", hoechstensAbrufe: 20, hole, abstand: 0 });
+  assert.deepEqual(formate.map((f) => `${f.id}/${f.zeit} ${f.zahl}`), ["cEDH/2m 3012"]);
+});
+
 test("MTGTop8: Bei Commander steht der Kommandeur im Sideboard der Textliste", () => {
   const archiv = {
     formate: { cEDH: { "2m": { meta: "263", stand: "2026-12-26", decks: 10, typen: [{ a: "1", n: "Kinnan", w: 0.1, g: null }] } } },

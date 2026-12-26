@@ -84,6 +84,31 @@ class SpielLager {
 
   Future<bool> hatKatalog() async => (await _gz(SpielDatei.katalog)).exists();
 
+  /// Vergisst alles Geladene, damit [abgleichen] von vorn beginnt - falls eine Datei auf dem
+  /// Geraet unlesbar geworden ist. Die Sammlung liegt woanders und bleibt.
+  Future<void> verwerfen() async {
+    for (final f in [await _datei('stand.json'), for (final d in SpielDatei.values) await _gz(d)]) {
+      try {
+        if (await f.exists()) await f.delete();
+      } catch (_) {
+        // Dann wird sie gleich ueberschrieben
+      }
+    }
+  }
+
+  /// Traegt die Datei ein Format, das diese App-Version lesen kann? Entpackt nur den Anfang.
+  static bool passtZurApp(SpielDatei d, Uint8List bytes) {
+    if (d != SpielDatei.katalog) return true;
+    try {
+      final filter = RawZLibFilter.inflateFilter()
+        ..process(bytes, 0, bytes.length < 1024 ? bytes.length : 1024);
+      final anfang = utf8.decode(filter.processed(flush: false) ?? const [], allowMalformed: true);
+      return anfang.startsWith('{"v":1,');
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<SpielKatalog?> katalog() => _lesen(SpielDatei.katalog, SpielKatalog.parse);
   Future<LivePrices?> preise() => _lesen(SpielDatei.preise, LivePrices.parse);
   Future<VersionsDaten?> versionen() => _lesen(SpielDatei.versionen, VersionsDaten.parse);
@@ -149,6 +174,10 @@ class SpielLager {
         if (!sha256.convert(bytes).toString().startsWith(o.sha)) {
           // Gerade wird ein neuer Stand veroeffentlicht - beim naechsten Mal passt es wieder
           return Abgleich(neu: neu, fehler: '${o.datei.label}: unvollständig geladen');
+        }
+        if (!passtZurApp(o.datei, bytes)) {
+          // Den alten Stand behalten: Er ist lesbar, der neue erst nach einem Update der App
+          return Abgleich(neu: neu, fehler: '${o.datei.label}: Bitte aktualisiere zuerst die App.');
         }
         await _schreiben(await _gz(o.datei), bytes);
         fertig += o.groesse;

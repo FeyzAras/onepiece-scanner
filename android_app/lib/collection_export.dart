@@ -410,6 +410,27 @@ class CollectionExport {
     );
   }
 
+  /// Teilt die Sicherungen aller Spiele, eine Datei je Spiel. Fuer den Fall, dass Android ein
+  /// Update ablehnt und die App neu installiert werden muss.
+  static Future<void> sicherungenTeilen() async {
+    final dir = await getTemporaryDirectory();
+    final stamp = _date(DateTime.now()).replaceAll('.', '-');
+    final dateien = <XFile>[];
+    for (final spiel in Spiel.alle) {
+      final roh = await CollectionStore.exportRaw(spiel: spiel);
+      if (roh == null || roh.isEmpty) continue;
+      final datei = File('${dir.path}/${spiel.dateiName}-sammlung-$stamp.json');
+      await datei.writeAsString(buildBackupJson(roh));
+      dateien.add(XFile(datei.path, mimeType: 'application/json'));
+    }
+    if (dateien.isEmpty) throw const FileSystemException('noch keine Sammlung gespeichert');
+    await SharePlus.instance.share(ShareParams(
+      files: dateien,
+      subject: 'Sammlungen',
+      text: 'Sicherung der Sammlungen aus der App $appName, eine Datei je Spiel.',
+    ));
+  }
+
   static String _howLabel(String how) => switch (how) {
         'number+name' => 'Nummer + Name',
         'import' => 'Importiert',

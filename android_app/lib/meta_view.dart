@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'auswahl_teile.dart';
 import 'cardmarket_link.dart';
 import 'deck_details.dart';
 import 'deck_model.dart';
@@ -727,78 +728,13 @@ class _MetaViewState extends State<MetaView> {
         ),
       );
 
-  Widget _knopf(IconData icon, String text, bool aktiv, VoidCallback onTap, String tooltip, {VoidCallback? onLoeschen}) {
-    final vorne = aktiv ? const Color(0xFF241A00) : kDim;
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: Tooltip(
-        message: tooltip,
-        child: InputChip(
-          avatar: Icon(icon, size: 15, color: vorne),
-          label: Text(text, style: TextStyle(fontSize: 12, color: vorne)),
-          selected: aktiv,
-          showCheckmark: false,
-          selectedColor: kGold,
-          backgroundColor: kRow,
-          side: BorderSide.none,
-          // Eng gesetzt, damit alle Knoepfe auch bei 360 dp in eine Zeile passen
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-          labelPadding: const EdgeInsets.only(left: 3, right: 4),
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          onPressed: onTap,
-          onDeleted: onLoeschen,
-          deleteIcon: Icon(Icons.close, size: 14, color: vorne),
-        ),
-      ),
-    );
-  }
+  Widget _knopf(IconData icon, String text, bool aktiv, VoidCallback onTap, String tooltip, {VoidCallback? onLoeschen}) =>
+      FilterKnopf(icon, text, aktiv: aktiv, onTap: onTap, tooltip: tooltip, onLoeschen: onLoeschen);
 
   // ---------------------------------------------------------------------- Auswahl-Blaetter
 
-  Future<T?> _blatt<T>(String titel, List<Widget> Function(BuildContext ctx) inhalt) => showModalBottomSheet<T>(
-        context: context,
-        backgroundColor: kSurface,
-        isScrollControlled: true,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-        builder: (ctx) => SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.only(top: 16, bottom: 10),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
-                  child: Text(titel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                ),
-                ...inhalt(ctx),
-              ],
-            ),
-          ),
-        ),
-      );
-
-  Widget _wahl({
-    required String titel,
-    String? unten,
-    required bool gewaehlt,
-    required VoidCallback onTap,
-    Widget? vorne,
-    Widget? hinten,
-  }) =>
-      ListTile(
-        dense: true,
-        leading: vorne ??
-            Icon(gewaehlt ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                size: 20, color: gewaehlt ? kGold : kDim),
-        title: Text(titel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: gewaehlt ? kGold : Colors.white)),
-        subtitle: unten == null ? null : Text(unten, style: const TextStyle(fontSize: 11.5, color: kDim)),
-        trailing: hinten,
-        onTap: onTap,
-      );
+  Future<T?> _blatt<T>(String titel, List<Widget> Function(BuildContext ctx) inhalt) =>
+      zeigeWahlBlatt<T>(context, titel, inhalt);
 
   Future<void> _quelleWaehlen() async {
     final set = _ranglisten.where((r) => r.set == _set).firstOrNull?.set ?? _ranglisten.firstOrNull?.set ?? '';
@@ -806,7 +742,7 @@ class _MetaViewState extends State<MetaView> {
       'Von welcher Seite?',
       (ctx) => [
         for (final q in MetaQuelle.values)
-          _wahl(titel: q.label, unten: q.beschreibung, gewaehlt: q == _quelle, onTap: () => Navigator.pop(ctx, q)),
+          WahlZeile(titel: q.label, unten: q.beschreibung, gewaehlt: q == _quelle, onTap: () => Navigator.pop(ctx, q)),
         const Padding(
           padding: EdgeInsets.fromLTRB(20, 14, 20, 2),
           child: Text('Im Browser ansehen', style: TextStyle(fontSize: 12.5, color: kDim, fontWeight: FontWeight.w600)),
@@ -836,7 +772,7 @@ class _MetaViewState extends State<MetaView> {
       'Sortieren nach',
       (ctx) => [
         for (final s in decks ? MetaSortierung.fuerDecks : MetaSortierung.fuerLeader)
-          _wahl(titel: s.label, gewaehlt: s == jetzt, onTap: () => Navigator.pop(ctx, s)),
+          WahlZeile(titel: s.label, gewaehlt: s == jetzt, onTap: () => Navigator.pop(ctx, s)),
       ],
     );
     if (wahl != null) _aendern(() => decks ? _sortDecks = wahl : _sortLeader = wahl);
@@ -849,7 +785,7 @@ class _MetaViewState extends State<MetaView> {
       'Set',
       (ctx) => [
         for (final (i, r) in liste.indexed)
-          _wahl(
+          WahlZeile(
             titel: i == 0 ? '${r.set} · aktuell' : r.set,
             unten: '${r.turniere} Turniere · ${tagAnzeige(r.von)} bis ${tagAnzeige(r.bis)}',
             gewaehlt: r.set == jetzt,
@@ -865,9 +801,9 @@ class _MetaViewState extends State<MetaView> {
     final wahl = await _blatt<String>(
       'Leader',
       (ctx) => [
-        _wahl(titel: 'Alle Leader', gewaehlt: _filter.leader == null, onTap: () => Navigator.pop(ctx, '')),
+        WahlZeile(titel: 'Alle Leader', gewaehlt: _filter.leader == null, onTap: () => Navigator.pop(ctx, '')),
         for (final z in r.zeilen)
-          _wahl(
+          WahlZeile(
             titel: _nameVon(z.leader),
             unten: '${z.leader}${r.rang[z.leader] == null ? '' : ' · Platz ${r.rang[z.leader]}'}',
             gewaehlt: z.leader == _filter.leader,

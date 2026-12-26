@@ -140,17 +140,24 @@ function namensSucher(katalog) {
  * Ist [neu] dieselbe Uebersicht wie eine aus [andere]? MTGTop8 gibt fuer "Duel Commander, 2 Monate"
  * die cEDH-Uebersicht aus (Stand 2026-12-26, auch auf der Seite selbst). Zwei Formate mit gleich
  * vielen Decks und gleichen Anteilen gibt es sonst nicht.
+ *
+ * Verglichen wird nur mit Formaten, die in FORMATE davor stehen, siehe [davor]. Im Archiv kann
+ * noch die Kopie von gestern liegen - ein Vergleich mit allen haelt dann das Original fuer die Kopie.
  */
 function istKopie(neu, andere) {
   const spitze = (z) => JSON.stringify([z.decks, z.typen.slice(0, 8).map((t) => [t.a, t.w])]);
   return andere.some((z) => z && z.typen.length > 1 && spitze(z) === spitze(neu));
 }
 
+/** Dieselbe Uebersicht aller Formate, die vor [id] kommen. */
+const davor = (formate, id, zeit) =>
+  FORMATE.slice(0, FORMATE.findIndex((f) => f.id === id)).map((f) => formate[f.id]?.[zeit]);
+
 /**
  * Bringt den Zwischenstand [archiv] auf den neuesten Stand und liefert die Formate fuer die App.
  * [archiv]: {decks: {d: {l, sb}}, typen: {"MO|193": {stand, decks: [...]}}, formate: {...}}
  */
-async function lade(archiv, { katalog, heute, hoechstensAbrufe = 260, hole = G.hole }) {
+async function lade(archiv, { katalog, heute, hoechstensAbrufe = 260, hole = G.hole, abstand = ABSTAND_MS }) {
   archiv.decks ??= {};
   archiv.typen ??= {};
   archiv.formate ??= {};
@@ -159,7 +166,7 @@ async function lade(archiv, { katalog, heute, hoechstensAbrufe = 260, hole = G.h
   let zuletzt = 0;
   const seite = async (pfad) => {
     if (abrufe >= hoechstensAbrufe) throw new Error("Tagesmenge erreicht");
-    const pause = zuletzt + ABSTAND_MS - Date.now();
+    const pause = zuletzt + abstand - Date.now();
     if (pause > 0) await G.sleep(pause);
     zuletzt = Date.now();
     abrufe++;
@@ -172,6 +179,7 @@ async function lade(archiv, { katalog, heute, hoechstensAbrufe = 260, hole = G.h
       const start = await seite(`format?f=${f.id}`);
       const angebot = leseZeitraeume(start);
       const zeiten = {};
+      let kopien = 0;
       for (const z of ZEITRAEUME) {
         const treffer = angebot.find((x) => z.muster.test(x.name));
         if (!treffer) continue;
@@ -183,14 +191,16 @@ async function lade(archiv, { katalog, heute, hoechstensAbrufe = 260, hole = G.h
         const { typen, decks } = leseDecktypen(html);
         if (!typen.length) continue;
         const neu = { meta: treffer.id, typen, decks, stand: heute };
-        const andere = Object.entries(archiv.formate).filter(([id]) => id !== f.id).map(([, x]) => x[z.id]);
-        if (istKopie(neu, andere)) {
+        if (istKopie(neu, davor(archiv.formate, f.id, z.id))) {
           console.log(`  ${f.name}: ${z.name} zeigt die Daten eines anderen Formats - weggelassen`);
+          kopien++;
           continue;
         }
         zeiten[z.id] = neu;
       }
       if (Object.keys(zeiten).length) archiv.formate[f.id] = zeiten;
+      // Nur Kopien bekommen: Dann war auch der alte Stand eine
+      else if (kopien) delete archiv.formate[f.id];
       console.log(`  ${f.name}: ${Object.entries(zeiten).map(([k, z]) => `${k} ${z.typen.length} Typen/${z.decks} Decks`).join(", ")}`);
     } catch (e) {
       console.log(`  ${f.name}: ${e.message} - bisheriger Stand bleibt`);
@@ -292,4 +302,4 @@ function fuerApp(archiv, finde) {
   return { formate, decks };
 }
 
-module.exports = { FORMATE, istKopie, leseZeitraeume, leseDecktypen, leseDeckzeilen, besteDecks, leseDeckliste, namensSucher, fuerApp, lade };
+module.exports = { FORMATE, istKopie, davor, leseZeitraeume, leseDecktypen, leseDeckzeilen, besteDecks, leseDeckliste, namensSucher, fuerApp, lade };

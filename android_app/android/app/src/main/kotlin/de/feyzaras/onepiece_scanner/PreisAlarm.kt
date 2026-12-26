@@ -30,6 +30,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
 
 /**
  * Preisalarm: meldet, wenn Karten der Sammlung deutlich teurer (oder guenstiger) werden.
@@ -40,6 +41,9 @@ import java.util.concurrent.TimeUnit
  * die Pruefung laedt prices.json (und bei gewaehlten Versionen versions.json), vergleicht
  * mit `stand.json` und schreibt, was auffiel, nach `meldungen.json`.
  *
+ * Jedes Kartenspiel hat seinen eigenen Alarm mit eigenen Dateien ([PreisAlarmSpiele]): One Piece
+ * direkt im Ordner, die anderen in `preisalarm/<kennung>/`. Ein Auftrag prueft alle.
+ *
  * Die Preise aendern sich einmal am Tag (GitHub Action). Mit ETag kostet eine Pruefung ohne
  * neuen Stand nur eine leere Antwort.
  */
@@ -47,16 +51,9 @@ object PreisAlarm {
     private const val CHANNEL = "de.feyzaras.onepiece_scanner/preisalarm"
     private const val KANAL_ID = "preisalarm"
     private const val ARBEIT = "preisalarm"
-    private const val MITTEILUNG_ID = 4201
     private const val ANFRAGE_ERLAUBNIS = 4202
 
     const val EXTRA_ZIEL = "ziel"
-    const val ZIEL_PREISE = "preisaenderungen"
-
-    private const val PREISE_URL =
-        "https://raw.githubusercontent.com/FeyzAras/onepiece-scanner/master/docs/data/prices.json"
-    private const val VERSIONEN_URL =
-        "https://raw.githubusercontent.com/FeyzAras/onepiece-scanner/master/docs/data/versions.json"
 
     private var channel: MethodChannel? = null
     private var activityRef: WeakReference<Activity>? = null
@@ -88,7 +85,7 @@ object PreisAlarm {
                     einstellungenOeffnen(activityRef?.get() ?: app)
                     result.success(null)
                 }
-                "probe" -> result.success(probe(app))
+                "probe" -> result.success(probe(app, PreisAlarmSpiele.finde(call.argument<String>("spiel"))))
                 "startZiel" -> {
                     result.success(startZiel)
                     startZiel = null
@@ -178,7 +175,12 @@ object PreisAlarm {
     fun planen(context: Context, an: Boolean) {
         val wm = WorkManager.getInstance(context)
         if (!an) {
-            wm.cancelUniqueWork(ARBEIT)
+            // Der Auftrag gilt fuer alle Spiele - weg darf er erst, wenn keins mehr den Alarm
+            // an hat. Die App schreibt die Einstellung in die Datei, bevor sie hier anruft.
+            val nochAn = PreisAlarmSpiele.alle.any { s ->
+                lesen(File(ordner(context, s), "beobachtung.json"))?.let { PreisAlarmLogik.einstellungen(it).an } == true
+            }
+            if (!nochAn) wm.cancelUniqueWork(ARBEIT)
             return
         }
         val auftrag = PeriodicWorkRequest.Builder(PreisAlarmWorker::class.java, 6, TimeUnit.HOURS)
@@ -191,9 +193,26 @@ object PreisAlarm {
 
     // ------------------------------------------------------------------ Pruefung
 
+    private fun ordner(context: Context, spiel: AlarmSpiel): File =
+        if (spiel.ordner.isEmpty()) ordner(context) else File(ordner(context), spiel.ordner)
+
     /** Wirft IOException, wenn das Netz fehlt - dann versucht WorkManager es spaeter erneut. */
     fun pruefen(context: Context) {
-        val dir = ordner(context)
+        var netz: IOException? = null
+        for (spiel in PreisAlarmSpiele.alle) {
+            try {
+                pruefen(context, spiel)
+            } catch (e: IOException) {
+                netz = e
+            } catch (e: Exception) {
+                // Eine kaputte Datei bei einem Spiel darf die anderen nicht aufhalten
+            }
+        }
+        netz?.let { throw it }
+    }
+
+    private fun pruefen(context: Context, spiel: AlarmSpiel) {
+        val dir = ordner(context, spiel)
         val beobachtung = lesen(File(dir, "beobachtung.json")) ?: return
         val einstellungen = PreisAlarmLogik.einstellungen(beobachtung)
         if (!einstellungen.an) return
@@ -206,7 +225,7 @@ object PreisAlarm {
         // jeden Fall gelesen, damit neue Karten ihren ersten Preis bekommen
         val bekannt = alterStand != null && alterStand.has("asOf") &&
             alterStand.optString("basis", "") == PreisAlarmLogik.basis(karten)
-        val abruf = holen(PREISE_URL, if (bekannt) alterStand.optString("etagPreise", "") else null)
+        val abruf = holen(spiel.preise, if (bekannt) alterStand.optString("etagPreise", "") else null)
         if (abruf.unveraendert) return
 
         val preiseJson = JSONObject(abruf.text ?: return)
@@ -219,8 +238,8 @@ object PreisAlarm {
             return
         }
 
-        val versionen = if (PreisAlarmLogik.brauchtVersionen(karten)) {
-            holen(VERSIONEN_URL, null).text?.let { JSONObject(it).optJSONObject("versionen") }
+        val versionen = if (spiel.versionen != null && PreisAlarmLogik.brauchtVersionen(karten)) {
+            holen(spiel.versionen, null).text?.let { JSONObject(it).optJSONObject("versionen") }
         } else {
             null
         }
@@ -238,7 +257,7 @@ object PreisAlarm {
         if (ergebnis.treffer.isEmpty()) return
         val meldungenDatei = File(dir, "meldungen.json")
         schreiben(meldungenDatei, PreisAlarmLogik.meldungen(lesen(meldungenDatei), ergebnis.treffer, asOf))
-        mitteilen(context, ergebnis.treffer)
+        mitteilen(context, spiel, ergebnis.treffer)
     }
 
     private class Abruf(val text: String?, val etag: String?, val unveraendert: Boolean)
@@ -253,7 +272,9 @@ object PreisAlarm {
             val code = verbindung.responseCode
             if (code == HttpURLConnection.HTTP_NOT_MODIFIED) return Abruf(null, etag, true)
             if (code != HttpURLConnection.HTTP_OK) throw IOException("HTTP $code")
-            val text = verbindung.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            // Die Dateien der neuen Spiele liegen gepackt auf dem Server
+            val strom = verbindung.inputStream.let { if (adresse.endsWith(".gz")) GZIPInputStream(it) else it }
+            val text = strom.bufferedReader(Charsets.UTF_8).use { it.readText() }
             return Abruf(text, verbindung.getHeaderField("ETag"), false)
         } finally {
             verbindung.disconnect()
@@ -286,12 +307,13 @@ object PreisAlarm {
         nm.createNotificationChannel(kanal)
     }
 
-    private fun bauer(context: Context): Notification.Builder {
+    private fun bauer(context: Context, spiel: AlarmSpiel): Notification.Builder {
         val oeffnen = Intent(context, MainActivity::class.java)
-            .putExtra(EXTRA_ZIEL, ZIEL_PREISE)
+            .putExtra(EXTRA_ZIEL, spiel.ziel)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        // Eigene Nummer je Spiel, sonst ueberschriebe die eine Mitteilung das Ziel der anderen
         val pending = PendingIntent.getActivity(
-            context, MITTEILUNG_ID, oeffnen,
+            context, spiel.mitteilung, oeffnen,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val bauer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -305,14 +327,15 @@ object PreisAlarm {
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            .setSubText(spiel.name)
     }
 
-    private fun mitteilen(context: Context, treffer: List<PreisAlarmLogik.Treffer>) {
+    private fun mitteilen(context: Context, spiel: AlarmSpiel, treffer: List<PreisAlarmLogik.Treffer>) {
         if (!erlaubt(context)) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         kanalAnlegen(context, nm)
         val text = PreisAlarmLogik.text(treffer)
-        val b = bauer(context)
+        val b = bauer(context, spiel)
             .setContentTitle(PreisAlarmLogik.titel(treffer))
             .setContentText(text)
         if (treffer.size > 1) {
@@ -323,18 +346,18 @@ object PreisAlarm {
         } else {
             b.setStyle(Notification.BigTextStyle().bigText(text))
         }
-        nm.notify(MITTEILUNG_ID, b.build())
+        nm.notify(spiel.mitteilung, b.build())
     }
 
     /** Beispiel-Mitteilung aus den Einstellungen. false, wenn keine erscheinen darf. */
-    private fun probe(context: Context): Boolean {
+    private fun probe(context: Context, spiel: AlarmSpiel): Boolean {
         if (!erlaubt(context)) return false
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
         kanalAnlegen(context, nm)
         val beispiel = PreisAlarmLogik.Treffer(
-            PreisAlarmLogik.Karte("OP17-040", "OP17-040", "Edward.Newgate", 2, null), 20, 270
+            PreisAlarmLogik.Karte(spiel.beispielNr, spiel.beispielNr, spiel.beispielName, 2, null), 20, 270
         )
-        val b = bauer(context)
+        val b = bauer(context, spiel)
             .setContentTitle("Probe: ${PreisAlarmLogik.titel(listOf(beispiel))}")
             .setContentText("So sieht ein Preisalarm aus – das ist nur ein Beispiel.")
             .setStyle(
@@ -342,7 +365,7 @@ object PreisAlarm {
                     "So sieht ein Preisalarm aus – das ist nur ein Beispiel.\n" + PreisAlarmLogik.zeile(beispiel)
                 )
             )
-        nm.notify(MITTEILUNG_ID, b.build())
+        nm.notify(spiel.mitteilung, b.build())
         return true
     }
 }

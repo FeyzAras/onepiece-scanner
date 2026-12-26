@@ -11,6 +11,7 @@ import 'line_chart.dart' show datumKurz;
 import 'preis_aenderungen.dart';
 import 'preis_alarm.dart';
 import 'price_history.dart';
+import 'spiel.dart';
 import 'widgets.dart';
 
 const _rot = Color(0xFFFF8A8A);
@@ -22,6 +23,7 @@ String mitVorzeichen(double betrag) => (betrag * 100).round() > 0 ? '+${formatEu
 /// ueber 1, 7 oder 30 Tage, mit frei waehlbarer Spanne. Dazu die Einstellungen des
 /// Preisalarms und was er zuletzt gemeldet hat.
 class PreisAenderungenSeite extends StatefulWidget {
+  final Spiel spiel;
   final List<CollectionEntry> sammlung;
   final HistoryStore historyStore;
   final int? Function(OpCard karte) wahlVon;
@@ -39,6 +41,7 @@ class PreisAenderungenSeite extends StatefulWidget {
 
   const PreisAenderungenSeite({
     super.key,
+    this.spiel = Spiel.onePiece,
     required this.sammlung,
     required this.historyStore,
     required this.wahlVon,
@@ -127,7 +130,13 @@ class _PreisAenderungenSeiteState extends State<PreisAenderungenSeite> {
   AenderungsBericht get _bericht {
     final h = _historien;
     if (h == null) return AenderungsBericht.leer;
-    return PreisAenderungen.berechnen(bestand: _bestand, historien: h, tage: _tage);
+    return PreisAenderungen.berechnen(
+      bestand: _bestand,
+      historien: h,
+      tage: _tage,
+      // Die falsch zugeordneten Preise von frueher gab es nur bei One Piece
+      fruehestens: widget.spiel.istOnePiece ? kPreiseVerlaesslichAb : '',
+    );
   }
 
   @override
@@ -250,7 +259,7 @@ class _PreisAenderungenSeiteState extends State<PreisAenderungenSeite> {
       backgroundColor: kSurface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (_) => PreisAlarmBlatt(start: _alarm),
+      builder: (_) => PreisAlarmBlatt(start: _alarm, spiel: widget.spiel),
     );
     if (neu == null || !mounted) return;
     setState(() => _alarm = neu);
@@ -473,7 +482,7 @@ class _PreisAenderungenSeiteState extends State<PreisAenderungenSeite> {
                       ),
                     ],
                   ),
-                  Text('${k.id} · ${k.motivName}${a.anzahl > 1 ? ' · ${a.anzahl}×' : ''}',
+                  Text('${k.spiel.istOnePiece ? '${k.id} · ${k.motivName}' : k.kurzzeile}${a.anzahl > 1 ? ' · ${a.anzahl}×' : ''}',
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: kDim)),
                   Text('${formatEuro(a.vorher)} → ${formatEuro(a.jetzt)}',
                       style: const TextStyle(fontSize: 11.5, color: Color(0xFFD7DBE0))),
@@ -504,7 +513,8 @@ class _PreisAenderungenSeiteState extends State<PreisAenderungenSeite> {
             'davor waren einige Preise falsch zugeordnet.',
       if (b.ohneVergleich > 0)
         '${b.ohneVergleich} Karte${b.ohneVergleich == 1 ? '' : 'n'} ohne Vergleichswert '
-            '(neu erschienen oder ohne Cardmarket-Preis).',
+            '(neu erschienen, ohne Cardmarket-Preis'
+            '${widget.spiel.verlaufAbCent > 0 ? ' oder unter ${formatEuro(widget.spiel.verlaufAbCent / 100)} – für so günstige Karten gibt es keinen Verlauf' : ''}).',
       if (_eigeneVersion > 0)
         '$_eigeneVersion Karte${_eigeneVersion == 1 ? '' : 'n'} mit selbst gewählter Cardmarket-Version '
             'fehl${_eigeneVersion == 1 ? 't' : 'en'} hier: Gespeichert ist nur der Verlauf der automatischen Version. '
@@ -713,8 +723,9 @@ class _SpannenBlattState extends State<_SpannenBlatt> {
 /// Einstellungen des Preisalarms. Gibt die neuen Einstellungen zurueck, oder null bei Abbruch.
 class PreisAlarmBlatt extends StatefulWidget {
   final PreisAlarmEinstellungen start;
+  final Spiel spiel;
 
-  const PreisAlarmBlatt({super.key, required this.start});
+  const PreisAlarmBlatt({super.key, required this.start, this.spiel = Spiel.onePiece});
 
   @override
   State<PreisAlarmBlatt> createState() => _PreisAlarmBlattState();
@@ -774,7 +785,8 @@ class _PreisAlarmBlattState extends State<PreisAlarmBlatt> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Preisalarm', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              Text(widget.spiel.istOnePiece ? 'Preisalarm' : 'Preisalarm für ${widget.spiel.kurz}',
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _an,
@@ -869,7 +881,7 @@ class _PreisAlarmBlattState extends State<PreisAlarmBlatt> {
               const SizedBox(height: 8),
               TextButton.icon(
                 onPressed: () async {
-                  final ok = await PreisAlarmKanal.probe();
+                  final ok = await PreisAlarmKanal.probe(spiel: widget.spiel);
                   if (!mounted) return;
                   setState(() => _erlaubt = ok);
                   if (!ok && !_an) await _einschalten(true);

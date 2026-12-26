@@ -1,0 +1,1481 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'anzahl_regler.dart';
+import 'app_update.dart';
+import 'ausgaben_wahl.dart';
+import 'card_matcher.dart';
+import 'card_model.dart';
+import 'card_versions.dart';
+import 'collection_export.dart';
+import 'collection_import.dart';
+import 'collection_store.dart';
+import 'collection_view.dart';
+import 'deck_model.dart';
+import 'decks_view.dart';
+import 'druck_karte.dart';
+import 'geloescht.dart';
+import 'geloescht_view.dart';
+import 'import_view.dart';
+import 'karten_details.dart';
+import 'karten_suche.dart';
+import 'karten_view.dart';
+import 'meta_model.dart';
+import 'my_decks.dart';
+import 'my_decks_view.dart';
+import 'overview_view.dart';
+import 'preis_aenderungen_view.dart';
+import 'preis_alarm.dart';
+import 'price_history.dart';
+import 'price_store.dart';
+import 'quellen_view.dart';
+import 'scanner_view.dart';
+import 'set_progress.dart';
+import 'spiel.dart';
+import 'spiel_daten.dart';
+import 'spiel_deck_teile.dart';
+import 'spiel_decks_view.dart';
+import 'spiel_einrichtung.dart';
+import 'spiel_matcher.dart';
+import 'spiel_meta.dart';
+import 'update_view.dart';
+import 'widgets.dart';
+import 'wishlist.dart';
+
+/// Ein geoeffnetes Spiel: Scanner, Sammlung, Karten, Uebersicht und Decks.
+///
+/// One Piece bringt Katalog und Decklisten in der App mit. Die anderen Spiele laden ihre Daten
+/// beim ersten Oeffnen ([SpielLager]) und haben einen [SpielKatalog]; daran unterscheidet
+/// diese Seite die beiden Wege.
+class HomePage extends StatefulWidget {
+  final Spiel spiel;
+
+  /// Version und Update-Hinweis der App. Null = ohne (Tests).
+  final AppUpdate? update;
+
+  /// Gleich die Preisaenderungen oeffnen - nach dem Antippen einer Mitteilung.
+  final bool preiseZeigen;
+
+  /// Woher die Daten kommen. Null = der uebliche Ort. Nur fuer Tests.
+  final SpielLager? lager;
+
+  const HomePage({super.key, this.spiel = Spiel.onePiece, this.update, this.preiseZeigen = false, this.lager});
+
+  @override
+  State<HomePage> createState() => HomePageState();
+}
+
+class HomePageState extends State<HomePage> {
+  int _tab = 0;
+
+  Spiel get spiel => widget.spiel;
+
+  /// Daten der Spiele ausser One Piece. Null bei One Piece.
+  late final SpielLager? _lager = spiel.istOnePiece ? null : (widget.lager ?? SpielLager(spiel));
+  SpielKatalog? _katalog;
+  SpielMeta? _spielMeta;
+  List<Precon>? _precons;
+
+  /// Fortschritt des ersten Downloads und warum er scheiterte.
+  ({int geladen, int gesamt})? _ladeStand;
+  String? _ladeFehler;
+
+  /// Neue Karten als Foil bzw. Reverse Holo aufnehmen (Schalter im Scanner).
+  bool _alsFoil = false;
+
+  CardMatcher? _matcher;
+  final List<CollectionEntry> _collection = [];
+  List<ScanFolder> _folders = const [];
+  String _activeFolderId = CollectionStore.defaultFolderId;
+
+  /// Vom Nutzer gewaehlte Cardmarket-Version je Karten-ID: die Produktnummer.
+  final Map<String, int> _versionWahl = {};
+
+  /// Wahl im alten Format (Listenplatz, bis v0.12), bis sie uebersetzt ist.
+  Map<String, int> _alteWahl = const {};
+
+  /// Alle Cardmarket-Versionen je Kartennummer, mit Ausgabe und Preis.
+  VersionsDaten? _versionen;
+  final VersionStore _versionStore = VersionStore();
+
+  /// Gespeicherte Scans, zu denen der mitgelieferte Katalog keine Karte kennt.
+  ///
+  /// Sie werden nicht angezeigt, aber unveraendert weitergeschrieben. Sonst wuerde
+  /// ein App-Update, das eine Karten-ID aendert, die betroffenen Karten beim naechsten
+  /// Speichern endgueltig loeschen - unbemerkt.
+  List<StoredScan> _unresolvedScans = const [];
+
+  /// Eintraege, die sich gar nicht lesen liessen. Ebenfalls nur durchreichen.
+  List<Map<String, dynamic>> _unreadableScans = const [];
+
+  /// true, wenn die gespeicherte Sammlung nicht gelesen werden konnte. Der Rohtext
+  /// liegt dann gesichert vor.
+  bool _loadFailed = false;
+
+  /// Tagesaktuelle Preise aus dem Repository. Null, solange nichts geladen wurde -
+  /// dann gelten die im Katalog mitgelieferten Preise.
+  LivePrices? _livePrices;
+
+  DeckData? _decks;
+  bool _decksLoading = true;
+
+  /// Ranglisten nach Siegquote (Limitless).
+  MetaDaten? _meta;
+  final MetaStore _metaStore = MetaStore();
+
+  /// Verlauf der entfernten Karten. Gespeichert wird er mit der Sammlung.
+  final GeloeschteKarten _geloescht = GeloeschteKarten();
+
+  /// Zuletzt gescannte Karte, ihr Ordner und seit wann - fuer die Leiste im Scanner.
+  ({OpCard card, String folderId, DateTime seit})? _zuletzt;
+
+  /// Set-Namen aus assets/sets.json, z.B. OP01 -> "Romance Dawn".
+  Map<String, SetInfo> _setInfos = const {};
+
+  /// Ein gemeinsamer Speicher fuer die Preisverlaeufe - Uebersicht und Kartendetails
+  /// teilen sich, was einmal geladen ist.
+  late final HistoryStore _historyStore = _lager?.historie ?? HistoryStore();
+
+  /// Gesuchte Karten. Speichert bei jeder echten Aenderung mit der Sammlung zusammen.
+  late final Wunschliste _wunschliste = Wunschliste(onAenderung: _persist);
+
+  /// Selbst gebaute Decks - ebenso.
+  late final MeineDecks _meineDecks = MeineDecks(onAenderung: _persist);
+
+  /// Erfuellt, sobald die Sammlung zum ersten Mal gelesen ist.
+  final Completer<void> _sammlungGeladen = Completer<void>();
+
+  /// Bei der Rueckkehr in die App: neue Meldungen des Preisalarms zaehlen.
+  late final AppLifecycleListener _lebenszyklus;
+
+  @override
+  void initState() {
+    super.initState();
+    _lebenszyklus = AppLifecycleListener(onResume: () => unawaited(_meldungenZaehlen()));
+    unawaited(spiel.istOnePiece ? _load() : _ladeSpiel());
+    unawaited(_alarmVorbereiten());
+  }
+
+  @override
+  void dispose() {
+    _lebenszyklus.dispose();
+    if (_beobachtungTimer?.isActive ?? false) {
+      // Zurueck zur Spielauswahl, bevor die Wartezeit um war - dann jetzt gleich
+      _beobachtungTimer!.cancel();
+      unawaited(_beobachtungSchreiben());
+    }
+    super.dispose();
+  }
+
+  /// Jede Aenderung laeuft ueber setState - danach stimmt der gezaehlte Besitz nicht mehr.
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _besitzJeMotivCache = null;
+  }
+
+  // ------------------------------------------------------------------- Preisalarm
+
+  late final PreisAlarmDateien _alarmDateien = PreisAlarmDateien.fuer(spiel);
+  PreisAlarmEinstellungen _alarm = const PreisAlarmEinstellungen();
+  Timer? _beobachtungTimer;
+  int _neueMeldungen = 0;
+  bool _preisSeiteOffen = false;
+
+  Future<void> _alarmVorbereiten() async {
+    await _sammlungGeladen.future;
+    try {
+      final e = await _alarmDateien.einstellungen();
+      if (!mounted) return;
+      setState(() => _alarm = e);
+      if (e.an) {
+        // Neu einplanen - nach einem App-Update oder wenn Android den Auftrag verworfen hat.
+        // Ein laufender Auftrag bleibt unberuehrt (KEEP).
+        await PreisAlarmKanal.planen(true);
+        _beobachtungVormerken();
+      }
+    } catch (_) {
+      // Ohne lesbare Einstellungen bleibt der Alarm aus
+    }
+    await _meldungenZaehlen();
+    if (widget.preiseZeigen) await preisaenderungenOeffnen();
+  }
+
+  Future<void> _meldungenZaehlen() async {
+    try {
+      final neu = PreisAlarmDateien.neue(await _alarmDateien.meldungen(), await _alarmDateien.gesehen());
+      if (mounted && neu != _neueMeldungen) setState(() => _neueMeldungen = neu);
+    } catch (_) {
+      // Zaehler bleibt, wie er ist
+    }
+  }
+
+  /// Schreibt die Karten fuer die Hintergrundpruefung - gesammelt, nicht nach jedem Scan.
+  void _beobachtungVormerken() {
+    if (!_alarm.an) return;
+    _beobachtungTimer?.cancel();
+    _beobachtungTimer = Timer(const Duration(seconds: 2), () => unawaited(_beobachtungSchreiben()));
+  }
+
+  Future<void> _beobachtungSchreiben() async {
+    try {
+      await _alarmDateien.beobachtungSchreiben(_alarm, PreisAlarmDateien.beobachtungAus(_collection, _versionWahl));
+    } catch (_) {
+      // Beim naechsten Speichern erneut
+    }
+  }
+
+  /// Vergleichsstand beim Einschalten: die Preise von heute, genau wie die App sie zeigt.
+  /// Ohne Tagespreise legt die erste Pruefung den Stand selbst fest.
+  Future<void> _standSetzen() async {
+    final live = _livePrices;
+    if (live == null) return;
+    final preise = <String, int>{};
+    final wahl = <String, int>{};
+    for (final e in _collection) {
+      final card = e.card;
+      if (preise.containsKey(card.id)) continue;
+      final w = _versionWahl[card.id];
+      final preis = (w == null ? null : _versionen?.produkt(card.baseId, w)?.preis) ?? live.byCardId[card.id];
+      if (preis == null || preis <= 0) continue;
+      preise[card.id] = (preis * 100).round();
+      if (w != null) wahl[card.id] = w;
+    }
+    await _alarmDateien.standSchreiben(live.asOf, preise, wahl: wahl);
+  }
+
+  Future<void> _alarmAendern(PreisAlarmEinstellungen neu) async {
+    final warAn = _alarm.an;
+    setState(() => _alarm = neu);
+    if (neu.an && !warAn) await _standSetzen();
+    _beobachtungTimer?.cancel();
+    // Auch beim Ausschalten schreiben: Die Pruefung liest "an" bei jedem Lauf
+    await _beobachtungSchreiben();
+    await PreisAlarmKanal.planen(neu.an);
+  }
+
+  Future<void> preisaenderungenOeffnen() async {
+    if (_preisSeiteOffen || !mounted || _matcher == null) return;
+    _preisSeiteOffen = true;
+    if (_tab != 1) setState(() => _tab = 1);
+    try {
+      await PreisAenderungenSeite.oeffnen(
+        context,
+        PreisAenderungenSeite(
+          spiel: spiel,
+          sammlung: List.of(_collection),
+          historyStore: _historyStore,
+          wahlVon: (k) => _versionWahl[k.id],
+          versionenVon: _versionenVon,
+          umgebung: _kartenUmgebung(),
+          alarm: _alarm,
+          onAlarmAendern: _alarmAendern,
+          dateien: _alarmDateien,
+        ),
+      );
+    } finally {
+      _preisSeiteOffen = false;
+    }
+    await _meldungenZaehlen();
+  }
+
+  // ------------------------------------------------------------------- Reiter "Karten"
+
+  /// Exemplare je Motiv (Karten-ID). Wird nach jeder Aenderung neu gezaehlt.
+  Map<String, int>? _besitzJeMotivCache;
+
+  Map<String, int> get _besitzJeMotiv {
+    final schonDa = _besitzJeMotivCache;
+    if (schonDa != null) return schonDa;
+    final zaehler = <String, int>{};
+    for (final e in _collection) {
+      zaehler[e.card.id] = (zaehler[e.card.id] ?? 0) + 1;
+    }
+    return _besitzJeMotivCache = zaehler;
+  }
+
+  /// Aendert sich mit Sammlung, Preisen und Versionswahl - der Reiter rechnet dann neu.
+  int get _datenStand => Object.hash(
+        Object.hashAllUnordered(_collection.map((e) => e.card.id)),
+        identityHashCode(_livePrices),
+        identityHashCode(_versionen),
+        Object.hashAllUnordered(_versionWahl.entries.map((e) => Object.hash(e.key, e.value))),
+        identityHashCode(_matcher),
+      );
+
+  KartenUmgebung _kartenUmgebung() => KartenUmgebung(
+        spiel: spiel,
+        sucheNach: switch (_katalog) {
+          null => null,
+          final katalog => (anfrage) {
+              final passt = katalog.pruefer(anfrage);
+              return (k) => passt(k as DruckKarte);
+            },
+        },
+        katalog: _matcher?.cards ?? const [],
+        motiveVon: (k) => _matcher?.variantsOf(k) ?? [k],
+        preisVon: _priceOf,
+        versionenVon: _versionenVon,
+        besitzVon: (k) => _besitzJeMotiv[k.id] ?? 0,
+        wahlVon: (k) => _versionWahl[k.id],
+        historyStore: _historyStore,
+        wunschliste: _wunschliste,
+        setInfos: _setInfos,
+        preisStand: _priceAsOf,
+        stand: _datenStand,
+        hinzufuegen: _matcher == null ? null : _ausKatalogHinzufuegen,
+      );
+
+  /// Aus den Kartendetails des Reiters "Karten": Anzahl und Ordner waehlen, dann aufnehmen.
+  Future<void> _ausKatalogHinzufuegen(OpCard karte) async {
+    final wahl = await anzahlUndOrdnerWaehlen(context, karte: karte, ordner: _folders, vorschlag: _activeFolderId);
+    if (wahl == null || !mounted) return;
+    _karteHinzufuegen(karte, wahl.anzahl, wahl.ordner);
+  }
+
+  // ------------------------------------------------------------------- Update
+
+  Future<void> _updateSuchen() async => widget.update?.suchen(
+        context,
+        melden: _melden,
+        vorInstallation: _persist,
+        sicherungAnbieten: _sicherungTeilen,
+      );
+
+  /// Sichert die vollstaendige Sammlung - auch aus dem Update-Dialog heraus, falls
+  /// Android das Update ablehnt.
+  Future<void> _sicherungTeilen() async {
+    try {
+      await CollectionExport.share(
+        entries: _collection,
+        priceOf: _priceOf,
+        choiceOf: (card) => _versionWahl[card.id],
+        folderName: (id) => _folders
+            .firstWhere((f) => f.id == id, orElse: () => const ScanFolder(id: '', name: '—'))
+            .name,
+        priceAsOf: _priceAsOf,
+        spiel: spiel,
+      );
+    } catch (e) {
+      _melden('Sicherung fehlgeschlagen: $e');
+    }
+  }
+
+  Future<void> _load() async {
+    final raw = await rootBundle.loadString('assets/cards.json');
+    final cards = (jsonDecode(raw) as List).cast<Map<String, dynamic>>().map(OpCard.fromJson).toList();
+    final matcher = CardMatcher(cards);
+    try {
+      _setInfos = SetInfo.parseAll(await rootBundle.loadString('assets/sets.json'));
+    } catch (_) {
+      // Ohne Namen zeigt die Uebersicht die Set-Codes - kein Grund zum Abbruch
+    }
+
+    final state = await _sammlungLaden(matcher);
+    if (state == null) return;
+
+    // Neben den Preisen, nicht danach: Bei schlechtem Empfang warten die bis zu einer Minute auf
+    // ihren Abruf - so lange stuende im Deck-Reiter ein Ladekreis, obwohl alles schon da ist
+    final decks = _loadDecks();
+    await _loadPrices();
+    await _loadVersionen();
+    _alteWahlUebersetzen(state.legacyPriceAmounts, matcher);
+    await decks;
+  }
+
+  /// Liest die gespeicherte Sammlung und loest sie gegen den Katalog auf. Null, wenn die Seite
+  /// inzwischen geschlossen wurde.
+  Future<CollectionState?> _sammlungLaden(CardMatcher matcher) async {
+    final state = await CollectionStore.load(spiel: spiel);
+    final restored = <CollectionEntry>[];
+    final unresolved = <StoredScan>[];
+    for (final s in state.scans) {
+      final card = matcher.byId(s.cardId);
+      if (card != null) {
+        restored.add(CollectionEntry(card: card, folderId: s.folderId, how: s.how, at: s.at));
+      } else {
+        // Katalog kennt diese ID nicht (mehr). Aufbewahren statt verwerfen.
+        unresolved.add(s);
+      }
+    }
+
+    if (!mounted) return null;
+    setState(() {
+      _matcher = matcher;
+      _folders = state.folders;
+      _activeFolderId = state.activeFolderId;
+      _unresolvedScans = unresolved;
+      _unreadableScans = state.unreadableScans;
+      _loadFailed = state.loadFailed;
+      _versionWahl
+        ..clear()
+        ..addAll(state.versionChoice);
+      _alteWahl = state.priceChoice;
+      _collection
+        ..clear()
+        ..addAll(restored);
+    });
+    if (!_sammlungGeladen.isCompleted) _sammlungGeladen.complete();
+    // Nach der Sammlung und ohne Speichervorgang - laden ist keine Aenderung
+    _wunschliste.laden(state.wishlist);
+    _meineDecks.laden(state.myDecks);
+    _geloescht.laden(state.deleted);
+    return state;
+  }
+
+  /// Nach dem Wiederherstellen einer Sicherung.
+  Future<void> _sammlungNeuLaden() async {
+    final matcher = _matcher;
+    if (spiel.istOnePiece || matcher == null) {
+      await _load();
+    } else {
+      await _sammlungLaden(matcher);
+    }
+  }
+
+  // ------------------------------------------------------------------- Laden der anderen Spiele
+
+  /// Oeffnet Magic, Pokémon, Lorcana oder Fusion World: Beim ersten Mal werden die Karten
+  /// geladen, danach liegen sie auf dem Geraet und der Abgleich laeuft im Hintergrund.
+  Future<void> _ladeSpiel({bool vonVorn = false}) async {
+    final lager = _lager!;
+    setState(() {
+      _ladeFehler = null;
+      _ladeStand = null;
+    });
+    if (vonVorn) await lager.verwerfen();
+    final erstesMal = !await lager.hatKatalog();
+    if (erstesMal) {
+      final ergebnis = await lager.abgleichen(fortschritt: (geladen, gesamt) {
+        if (mounted) setState(() => _ladeStand = (geladen: geladen, gesamt: gesamt));
+      });
+      if (!mounted) return;
+      if (!await lager.hatKatalog()) {
+        if (mounted) setState(() => _ladeFehler = ergebnis.fehler ?? 'Die Karten sind gerade nicht erreichbar.');
+        return;
+      }
+      if (mounted) setState(() => _ladeStand = null);
+    }
+    final katalog = await lager.katalog();
+    if (!mounted) return;
+    if (katalog == null) {
+      setState(() => _ladeFehler = 'Die gespeicherten Karten sind nicht lesbar. „Erneut versuchen" lädt sie neu. '
+          'Deine Sammlung bleibt davon unberührt.');
+      return;
+    }
+    _setInfos = SetInfo.ausKatalog(katalog);
+    _katalog = katalog;
+    if (await _sammlungLaden(SpielMatcher(katalog)) == null) return;
+    await _dateienLesen(const {SpielDatei.preise, SpielDatei.versionen, SpielDatei.meta, SpielDatei.precons});
+    if (erstesMal) {
+      if (mounted) setState(() => _decksLoading = false);
+    } else {
+      await _abgleichen();
+    }
+  }
+
+  /// Fragt nach neuen Daten und uebernimmt, was sich geaendert hat.
+  Future<void> _abgleichen() async {
+    if (mounted) setState(() => _decksLoading = true);
+    final ergebnis = await _lager!.abgleichen();
+    if (!mounted) return;
+    await _dateienLesen(ergebnis.neu);
+    if (!mounted) return;
+    setState(() => _decksLoading = false);
+    // Neue Karten nur, wenn gerade nichts darueber offen ist: Ein offener Deck-Editor haelt
+    // noch die alten. Sonst gelten sie beim naechsten Oeffnen des Spiels.
+    if (ergebnis.neu.contains(SpielDatei.katalog) && (ModalRoute.of(context)?.isCurrent ?? true)) {
+      final neu = await _lager.katalog();
+      if (neu != null && mounted) _katalogWechseln(neu);
+    }
+  }
+
+  Future<void> _dateienLesen(Set<SpielDatei> dateien) async {
+    final lager = _lager!;
+    final (preise, versionen, meta, precons) = await (
+      dateien.contains(SpielDatei.preise) ? lager.preise() : Future<LivePrices?>.value(),
+      dateien.contains(SpielDatei.versionen) ? lager.versionen() : Future<VersionsDaten?>.value(),
+      dateien.contains(SpielDatei.meta) ? lager.meta() : Future<SpielMeta?>.value(),
+      dateien.contains(SpielDatei.precons) ? lager.precons() : Future<List<Precon>?>.value(),
+    ).wait;
+    if (!mounted || (preise ?? versionen ?? meta ?? precons) == null) return;
+    setState(() {
+      _livePrices = preise ?? _livePrices;
+      _versionen = versionen ?? _versionen;
+      _spielMeta = meta ?? _spielMeta;
+      _precons = precons ?? _precons;
+    });
+  }
+
+  /// Tauscht den Katalog bei offenem Spiel aus. Die Karten der Sammlung zeigen auf Objekte des
+  /// alten Katalogs und werden ueber ihre ID neu gesucht.
+  void _katalogWechseln(SpielKatalog neu) {
+    final matcher = SpielMatcher(neu);
+    final bekannt = <CollectionEntry>[], unbekannt = <StoredScan>[];
+    for (final s in [..._collection.map((e) => e.toStored()), ..._unresolvedScans]) {
+      final card = matcher.byId(s.cardId);
+      card == null
+          ? unbekannt.add(s)
+          : bekannt.add(CollectionEntry(card: card, folderId: s.folderId, how: s.how, at: s.at));
+    }
+    // Zuvor unbekannte Karten stehen hinten - wieder nach Zeit ordnen, neueste zuerst
+    if (unbekannt.length != _unresolvedScans.length) bekannt.sort((a, b) => b.at.compareTo(a.at));
+    setState(() {
+      _katalog = neu;
+      _matcher = matcher;
+      _setInfos = SetInfo.ausKatalog(neu);
+      _collection
+        ..clear()
+        ..addAll(bekannt);
+      _unresolvedScans = unbekannt;
+      _zuletzt = null;
+    });
+  }
+
+  /// Versionen: zuerst der vorhandene Stand (zuletzt geladen oder mitgeliefert), dann im
+  /// Hintergrund der frische. Ohne Netz bleibt die App sofort benutzbar.
+  Future<void> _loadVersionen() async {
+    final vorhanden = await _versionStore.gespeichert() ?? await VersionStore.gebuendelt();
+    if (mounted && vorhanden != null) setState(() => _versionen = vorhanden);
+    unawaited(_versionStore.abrufen().then((frisch) {
+      if (mounted && frisch != null) setState(() => _versionen = frisch);
+    }));
+  }
+
+  Future<void> _loadPrices() async {
+    final cached = await PriceStore.loadCached();
+    if (mounted && cached != null) setState(() => _livePrices = cached);
+    final remote = await PriceStore.fetchRemote();
+    if (mounted && remote != null) setState(() => _livePrices = remote);
+  }
+
+  /// Uebersetzt fruehere Preiswahlen einmalig in Produktnummern.
+  ///
+  /// Bis v0.12 war die Wahl ein Platz in der aufsteigend sortierten Preisliste - der zeigte
+  /// auf eine andere Version, sobald sich zwei Versionen im Preis ueberholten. Ganz alte
+  /// Fassungen speicherten sogar einen Betrag. Beides wird hier zur Produktnummer.
+  void _alteWahlUebersetzen(Map<String, double> betraege, CardMatcher matcher) {
+    final versionen = _versionen;
+    if (versionen == null || (_alteWahl.isEmpty && betraege.isEmpty)) return;
+    _alteWahl.forEach((cardId, platz) {
+      final card = matcher.byId(cardId);
+      if (card == null || _versionWahl.containsKey(cardId)) return;
+      final produkt = produktZumAltenPlatz(versionen.von(card.baseId), platz);
+      if (produkt != null) _versionWahl[cardId] = produkt;
+    });
+    betraege.forEach((cardId, betrag) {
+      final card = matcher.byId(cardId);
+      if (card == null || _versionWahl.containsKey(cardId)) return;
+      final produkt = produktZumAltenBetrag(versionen.von(card.baseId), betrag);
+      if (produkt != null) _versionWahl[cardId] = produkt;
+    });
+    setState(() => _alteWahl = const {});
+    _persist();
+  }
+
+  Future<void> _loadDecks() async {
+    if (mounted) setState(() => _decksLoading = true);
+    // Erst der Stand ohne Netz (nur beim Start), dann frisch. Die Ranglisten sind klein und
+    // kommen zuerst - die Tierlist steht dann schon, waehrend die Decklisten noch laden.
+    if (_meta == null) {
+      final meta = await _metaStore.vorhanden();
+      if (mounted && meta != null) setState(() => _meta = meta);
+    }
+    if (_decks == null) {
+      final decks = await DeckStore.vorhanden();
+      if (mounted && decks != null) setState(() => _decks = decks);
+    }
+    final (meta, decks) = await (_metaStore.abrufen(), DeckStore.fetchRemote()).wait;
+    if (!mounted) return;
+    setState(() {
+      if (meta != null) _meta = meta;
+      if (decks != null) _decks = decks;
+      _decksLoading = false;
+    });
+  }
+
+  Future<void> _persist() async {
+    // Vor dem Laden waere der Stand leer - und wuerde die gespeicherte Sammlung ueberschreiben
+    if (!_sammlungGeladen.isCompleted) return;
+    await CollectionStore.save(spiel: spiel, CollectionState(
+      folders: _folders,
+      activeFolderId: _activeFolderId,
+      // Die nicht aufloesbaren Eintraege muessen mit, sonst loescht sie der
+      // naechste Speichervorgang endgueltig.
+      scans: [..._collection.map((e) => e.toStored()), ..._unresolvedScans],
+      versionChoice: _versionWahl,
+      priceChoice: _alteWahl,
+      unreadableScans: _unreadableScans,
+      wishlist: _wunschliste.eintraege,
+      myDecks: _meineDecks.decks,
+      deleted: _geloescht.karten,
+    ));
+    // Der Preisalarm soll dieselben Karten pruefen, die hier liegen
+    _beobachtungVormerken();
+  }
+
+  /// Alle Cardmarket-Versionen dieser Kartennummer, guenstigste zuerst.
+  List<KartenVersion> _versionenVon(OpCard card) => _versionen?.von(card.baseId) ?? const [];
+
+  /// Geltender Einzelpreis, in dieser Reihenfolge:
+  /// vom Nutzer gewaehlte Version -> tagesaktueller Preis -> Preis aus dem Katalog.
+  double _priceOf(OpCard card) {
+    final wahl = _versionWahl[card.id];
+    if (wahl != null) {
+      final version = _versionen?.produkt(card.baseId, wahl);
+      if (version != null) return version.preis;
+    }
+    return _livePrices?.byCardId[card.id] ?? card.price?.amount ?? 0;
+  }
+
+  /// Stand der geltenden Preisdaten.
+  String get _priceAsOf => _livePrices?.asOf ?? '';
+
+  /// Merkt sich eine Version fuer diese Karte - oder bei null wieder die automatische.
+  void _waehleVersion(OpCard card, KartenVersion? version) {
+    setState(() {
+      if (version == null) {
+        _versionWahl.remove(card.id);
+      } else {
+        _versionWahl[card.id] = version.idProduct;
+      }
+    });
+    _persist();
+    _melden(version == null
+        ? '${card.name}: Preis wieder automatisch'
+        : '${card.name}: ${version.ausgabe} · ${formatEuro(version.preis)}');
+  }
+
+  ScanFolder get _activeFolder => _folders.firstWhere(
+        (f) => f.id == _activeFolderId,
+        orElse: () => const ScanFolder(
+          id: CollectionStore.defaultFolderId,
+          name: CollectionStore.defaultFolderName,
+        ),
+      );
+
+  void _onScanned(MatchResult result) {
+    var card = result.card;
+    // Glanz erkennt die Kamera nicht - den Schalter setzt der Nutzer
+    if (_alsFoil && card is DruckKarte) card = _katalog?.foilVon(card) ?? card;
+    final jetzt = DateTime.now();
+    setState(() {
+      _collection.insert(0, CollectionEntry(card: card, folderId: _activeFolderId, how: result.how, at: jetzt));
+      _zuletzt = (card: card, folderId: _activeFolderId, seit: jetzt);
+    });
+    _persist();
+    _vonWunschlisteStreichen(card);
+  }
+
+  /// Gesuchte Karte gefunden? Dann von der Wunschliste streichen.
+  void _vonWunschlisteStreichen(OpCard card) {
+    final gestrichen = _wunschliste.abhaken(card);
+    if (gestrichen == null) {
+      _andereAusgabeGesucht(card);
+      return;
+    }
+    final rest = _wunschliste.anzahl(gestrichen);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('★ Von der Wunschliste: ${card.name}'
+          '${rest > 0 ? ' — noch $rest gesucht' : ''}'),
+      duration: const Duration(seconds: 3),
+    ));
+  }
+
+  /// Dieselbe Karte steht in einer anderen Ausgabe auf der Wunschliste. Fuers Deck reicht jede,
+  /// fuers Set nicht - das weiss nur der Nutzer.
+  void _andereAusgabeGesucht(OpCard card) {
+    final katalog = _katalog;
+    if (katalog == null || !spiel.vieleAusgaben) return;
+    final gesucht = _wunschliste.eintraege.keys.where((id) => katalog.karte(id)?.gruppe == card.gruppe).firstOrNull;
+    if (gesucht == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('${card.name} steht als ${katalog.karte(gesucht)!.set.name} auf deiner Wunschliste. Zählt diese Ausgabe?'),
+      duration: const Duration(seconds: 6),
+      persist: false,
+      action: SnackBarAction(
+        label: 'Streichen',
+        onPressed: () => _wunschliste.setzen(gesucht, _wunschliste.anzahl(gesucht) - 1),
+      ),
+    ));
+  }
+
+  /// Plus im Scanner und im Kartenblatt: ein weiteres Exemplar derselben Karte.
+  void _einsDazu(OpCard card, String folderId) {
+    setState(() => _collection.insert(
+        0, CollectionEntry(card: card, folderId: folderId, how: 'manual', at: DateTime.now())));
+    _persist();
+    _vonWunschlisteStreichen(card);
+  }
+
+  /// Exemplare der zuletzt gescannten Karte in ihrem Ordner, neueste zuerst.
+  List<CollectionEntry> get _zuletztExemplare {
+    final z = _zuletzt;
+    if (z == null) return const [];
+    return _collection.where((e) => e.card.id == z.card.id && e.folderId == z.folderId).toList();
+  }
+
+  Widget? _zuletztLeiste() {
+    final z = _zuletzt;
+    final exemplare = _zuletztExemplare;
+    if (z == null || exemplare.isEmpty) return null;
+    return ZuletztGescannt(
+      karte: z.card,
+      anzahl: exemplare.length,
+      onPlus: () => _einsDazu(z.card, z.folderId),
+      // Solange noch eine da ist, reicht das Plus daneben als "Rückgängig"
+      onMinus: () => _entfernen([exemplare.first], melden: exemplare.length == 1),
+      onSchliessen: () => setState(() => _zuletzt = null),
+      onAusgabe: switch (z.card) {
+        final DruckKarte k when spiel.vieleAusgaben && (k.karte.drucke.length > 1 || k.fassungen == 3) =>
+          () => unawaited(_zuletztAusgabeWaehlen(k)),
+        _ => null,
+      },
+    );
+  }
+
+  /// Der Scanner kennt die Karte, aber nicht immer die Ausgabe - hier laesst sie sich
+  /// berichtigen. Umgestellt wird, was seit diesem Scan dazukam, aeltere Exemplare nicht.
+  Future<void> _zuletztAusgabeWaehlen(DruckKarte karte) async {
+    final neu = await AusgabenWahl.zeigen(
+      context,
+      karte: karte,
+      preisVon: _priceOf,
+      besitzVon: (k) => _besitzJeMotiv[k.id] ?? 0,
+      foilVon: (d) => _katalog?.foilVon(d),
+    );
+    final z = _zuletzt;
+    if (neu == null || neu.id == karte.id || z == null || !mounted) return;
+    _switchArtwork(_zuletztExemplare.where((e) => !e.at.isBefore(z.seit)).toList(), neu);
+    setState(() => _zuletzt = (card: neu, folderId: z.folderId, seit: z.seit));
+  }
+
+  /// Suche oeffnen und Karten von Hand aufnehmen.
+  Future<void> _karteSuchen() async {
+    final matcher = _matcher;
+    if (matcher == null) return;
+    await KarteHinzufuegenSeite.oeffnen(
+      context,
+      spiel: spiel,
+      spielKatalog: spiel.vieleAusgaben ? _katalog : null,
+      besitzVon: (k) => _besitzJeMotiv[k.id] ?? 0,
+      katalog: matcher.cards,
+      ordner: _folders,
+      aktiverOrdner: _activeFolderId,
+      preisVon: _priceOf,
+      onHinzufuegen: _karteHinzufuegen,
+    );
+  }
+
+  /// Nimmt eine Karte von Hand auf - wie ein Scan, nur ohne Kamera: Sie landet vorn in der
+  /// Sammlung, und eine gesuchte Karte wird von der Wunschliste gestrichen. "Rueckgaengig"
+  /// nimmt beides zurueck.
+  void _karteHinzufuegen(OpCard card, int anzahl, String folderId) {
+    final jetzt = DateTime.now();
+    final neu = [
+      for (var i = 0; i < anzahl; i++) CollectionEntry(card: card, folderId: folderId, how: 'manual', at: jetzt),
+    ];
+    final wunschVorher = Map.of(_wunschliste.eintraege);
+    setState(() => _collection.insertAll(0, neu));
+    for (var i = 0; i < anzahl; i++) {
+      if (_wunschliste.abhaken(card) == null) break;
+    }
+    _persist();
+
+    if (!mounted) return;
+    final ordnerName = _folders.firstWhere((f) => f.id == folderId, orElse: () => _activeFolder).name;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('$anzahl× ${card.name} (${_ausgabeText(card)}) in „$ordnerName"'),
+      duration: const Duration(seconds: 5),
+      persist: false, // sonst bleibt ein Hinweis mit Knopf stehen, bis man ihn wegwischt
+      action: SnackBarAction(
+        label: 'Rückgängig',
+        onPressed: () {
+          setState(() => _collection.removeWhere((e) => neu.any((n) => identical(n, e))));
+          for (final id in {card.id, card.baseId}) {
+            _wunschliste.setzen(id, wunschVorher[id] ?? 0);
+          }
+          _persist();
+        },
+      ),
+    ));
+  }
+
+  /// "Parallele" bei One Piece, "NEO-266 Foil" bei Magic.
+  String _ausgabeText(OpCard card) =>
+      spiel.vieleAusgaben ? '${card.baseId}${card.foil ? ' ${card.motivName}' : ''}' : card.motivName;
+
+  /// Mehrere Karten auf einmal vormerken, mit Rueckmeldung.
+  void _aufWunschliste(Map<String, int> karten) {
+    final neu = _wunschliste.hinzufuegen(karten);
+    _melden(neu == 0
+        ? 'Diese Karten stehen schon auf der Wunschliste.'
+        : '$neu Karte(n) auf die Wunschliste gesetzt.');
+  }
+
+  // ------------------------------------------------------------------- Entfernen und Zurueckholen
+
+  /// Entfernt genau diese Exemplare, merkt sie im Verlauf und bietet "Rückgängig" an.
+  void _entfernen(List<CollectionEntry> eintraege, {bool melden = true}) {
+    final menge = Set<CollectionEntry>.identity()..addAll(eintraege);
+    final weg = _collection.where(menge.contains).toList();
+    if (weg.isEmpty) return;
+    late final List<GeloeschteKarte> gemerkt;
+    setState(() {
+      _collection.removeWhere(menge.contains);
+      gemerkt = _imVerlaufMerken(weg);
+    });
+    _persist();
+    if (!melden) return;
+    final namen = weg.map((e) => e.card.id).toSet();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(namen.length == 1
+            ? '${weg.length}× ${weg.first.card.name} entfernt'
+            : '${weg.length} Karten entfernt'),
+        duration: const Duration(seconds: 6),
+        persist: false,
+        action: SnackBarAction(label: 'Rückgängig', onPressed: () => _zurueckholen(gemerkt)),
+      ));
+  }
+
+  List<GeloeschteKarte> _imVerlaufMerken(List<CollectionEntry> weg) => _geloescht.aufnehmen(
+        weg.map((e) => e.toStored()),
+        (id) => _folders.where((f) => f.id == id).firstOrNull?.name ?? '',
+      );
+
+  /// Holt geloeschte Karten zurueck, jede an ihren alten Platz und in ihren alten Ordner.
+  void _zurueckholen(List<GeloeschteKarte> karten) {
+    final matcher = _matcher;
+    if (matcher == null || karten.isEmpty) return;
+    final plan = wiederherstellungsPlan(
+      karten,
+      _folders,
+      ausweichOrdner: _folders.any((f) => f.id == _activeFolderId) ? _activeFolderId : _folders.first.id,
+    );
+    final bekannt = <CollectionEntry>[];
+    final unbekannt = <StoredScan>[];
+    for (final s in plan.scans) {
+      final card = matcher.byId(s.cardId);
+      card == null
+          ? unbekannt.add(s)
+          : bekannt.add(CollectionEntry(card: card, folderId: s.folderId, how: s.how, at: s.at));
+    }
+    setState(() {
+      _folders = plan.ordner;
+      nachZeitEinsetzen(_collection, bekannt, (e) => e.at);
+      // Im Katalog fehlende IDs gehen nicht verloren - wie beim Laden
+      _unresolvedScans = [..._unresolvedScans, ...unbekannt];
+      _geloescht.entnehmen(karten);
+    });
+    _persist();
+    _melden(karten.length == 1 ? '1 Karte zurückgeholt.' : '${karten.length} Karten zurückgeholt.');
+  }
+
+  Future<void> _geloeschteOeffnen() => GeloeschtSeite.oeffnen(
+        context,
+        GeloeschtSeite(
+          geloescht: _geloescht,
+          karteVon: (id) => _matcher?.byId(id),
+          onWiederherstellen: _zurueckholen,
+          onLeeren: () {
+            setState(_geloescht.leeren);
+            _persist();
+          },
+        ),
+      );
+
+  /// Stellt die angegebenen Exemplare auf ein anderes Motiv um.
+  ///
+  /// [wahlZuruecksetzen]: Der Nutzer hat eine Version gewaehlt, die automatisch zu diesem
+  /// Motiv gehoert - eine fruehere eigene Wahl fuer das Motiv gilt dann nicht mehr.
+  void _switchArtwork(List<CollectionEntry> entries, OpCard replacement, {bool wahlZuruecksetzen = false}) {
+    var umgestellt = 0;
+    setState(() {
+      for (final entry in entries) {
+        final index = _collection.indexOf(entry);
+        if (index == -1) continue;
+        _collection[index] = CollectionEntry(card: replacement, folderId: entry.folderId, how: entry.how, at: entry.at);
+        umgestellt++;
+      }
+      if (wahlZuruecksetzen) _versionWahl.remove(replacement.id);
+    });
+    if (umgestellt == 0) return;
+    _persist();
+    final motiv = replacement.produkt == null
+        ? replacement.motivName
+        : '${_ausgabeText(replacement)} · ${replacement.produkt}';
+    _melden(umgestellt == 1 ? '${spiel.vieleAusgaben ? 'Ausgabe' : 'Motiv'} gewechselt: $motiv' : '$umgestellt Exemplare umgestellt: $motiv');
+  }
+
+  // ------------------------------------------------------------------- Import
+
+  Future<void> _import() async {
+    final matcher = _matcher;
+    if (matcher == null) return;
+
+    final sicherungVom = await CollectionStore.backupTime(spiel: spiel);
+    if (!mounted) return;
+
+    final plan = await showImportSheet(
+      context,
+      matcher: matcher,
+      folders: _folders,
+      activeFolderId: _activeFolderId,
+      priceOf: _priceOf,
+      sicherungVom: sicherungVom,
+      onKarteSuchen: _karteSuchen,
+      // Damit eine Cardmarket-Datei ihre Produktnummern der richtigen Version zuordnet
+      versionen: _versionen,
+      katalog: _katalog,
+      onRueckgaengig: () async {
+        if (await CollectionStore.restoreBackup(spiel: spiel)) {
+          await _sammlungNeuLaden();
+          _melden('Der letzte Import wurde rückgängig gemacht.');
+        }
+      },
+    );
+    if (plan == null) return;
+    await _importAnwenden(plan);
+  }
+
+  /// Schreibt einen bestaetigten Import in die Sammlung.
+  ///
+  /// Vorher wird immer der bisherige Stand gesichert - ein Fehlgriff ist damit
+  /// umkehrbar, solange kein zweiter Import hinterherkommt.
+  Future<void> _importAnwenden(ImportPlan plan) async {
+    final r = plan.result;
+
+    // Vollstaendige Wiederherstellung: der gespeicherte Zustand wird woertlich
+    // zurueckgeschrieben, samt Ordnern, Preisauswahl und unbekannten Eintraegen.
+    if (r.format == ImportFormat.sicherung &&
+        plan.modus == ImportMode.ersetzen &&
+        r.sicherungRoh != null) {
+      final ok = await CollectionStore.importRaw(r.sicherungRoh!, spiel: spiel);
+      if (!ok) {
+        _melden('Die Sicherung ließ sich nicht einspielen — es wurde nichts verändert.');
+        return;
+      }
+      await _sammlungNeuLaden();
+      _melden('Sammlung wiederhergestellt: ${r.kartenAnzahl} Karten.', rueckgaengig: true);
+      return;
+    }
+
+    await CollectionStore.backupNow(spiel: spiel);
+
+    final folders = [..._folders];
+    var naechsteId = DateTime.now().millisecondsSinceEpoch;
+    String neueOrdnerId() => '${naechsteId++}';
+
+    // Zielordner bestimmen
+    String? festesZiel;
+    if (plan.ziel == ImportZiel.aktiverOrdner) {
+      festesZiel = plan.ordnerId ?? _activeFolderId;
+    } else if (plan.ziel == ImportZiel.neuerOrdner) {
+      final name = (plan.neuerName ?? '').trim();
+      final vorhanden = folders.where((f) => f.name.toLowerCase() == name.toLowerCase());
+      if (vorhanden.isNotEmpty) {
+        festesZiel = vorhanden.first.id;
+      } else {
+        festesZiel = neueOrdnerId();
+        folders.add(ScanFolder(id: festesZiel, name: name.isEmpty ? 'Import' : name));
+      }
+    }
+
+    /// Ordner einer Zeile - bei "aus der Datei" ueber ID, sonst ueber den Namen.
+    String ordnerFuer(ImportRow z) {
+      if (festesZiel != null) return festesZiel;
+      final id = z.ordnerId;
+      if (id != null && folders.any((f) => f.id == id)) return id;
+      final name = z.ordnerName?.trim();
+      if (name != null && name.isNotEmpty) {
+        final treffer = folders.where((f) => f.name.toLowerCase() == name.toLowerCase());
+        if (treffer.isNotEmpty) return treffer.first.id;
+        final neu = id ?? neueOrdnerId();
+        folders.add(ScanFolder(id: neu, name: name));
+        return neu;
+      }
+      return _activeFolderId;
+    }
+
+    // Was soll am Ende wo liegen
+    final zuSchreiben = <({OpCard card, String folder, int anzahl})>[];
+    final zielOrdner = <String>{};
+    for (final z in r.treffer) {
+      final ordner = ordnerFuer(z);
+      zielOrdner.add(ordner);
+      zuSchreiben.add((card: z.card!, folder: ordner, anzahl: z.anzahl));
+    }
+
+    final neu = [..._collection];
+
+    if (plan.modus == ImportMode.ersetzen) {
+      neu.removeWhere((e) => zielOrdner.contains(e.folderId));
+    }
+
+    // Bestand je (Karte, Ordner) - fuer "auffuellen"
+    final bestand = <String, int>{};
+    for (final e in neu) {
+      final k = '${e.card.id}\u0000${e.folderId}';
+      bestand[k] = (bestand[k] ?? 0) + 1;
+    }
+
+    final jetzt = DateTime.now();
+    var geschrieben = 0;
+    var gekappt = false;
+
+    for (final s in zuSchreiben) {
+      final k = '${s.card.id}\u0000${s.folder}';
+      var wieviele = s.anzahl;
+      if (plan.modus == ImportMode.auffuellen) {
+        wieviele = s.anzahl - (bestand[k] ?? 0);
+        if (wieviele <= 0) continue;
+      }
+      for (var i = 0; i < wieviele; i++) {
+        if (geschrieben >= CollectionImport.maxGesamt) {
+          gekappt = true;
+          break;
+        }
+        neu.add(CollectionEntry(card: s.card, folderId: s.folder, how: 'import', at: jetzt));
+        geschrieben++;
+      }
+      bestand[k] = (bestand[k] ?? 0) + wieviele;
+      if (gekappt) break;
+    }
+
+    // Neueste zuerst, wie es die Sammlung auch sonst haelt
+    neu.sort((a, b) => b.at.compareTo(a.at));
+
+    // Versionswahl aus der Datei: Cardmarket-Produktnummer oder Spalte "Preiswahl". Nur, was
+    // es fuer diese Nummer wirklich gibt und nicht ohnehin automatisch gilt - eine Wahl aus
+    // alten Dateien (bis v0.12 ein Listenplatz) faellt so von selbst heraus.
+    final wahlen = <String, int>{};
+    final versionen = _versionen;
+    if (versionen != null) {
+      for (final z in r.treffer) {
+        final w = z.preiswahl, card = z.card;
+        if (w == null || card == null) continue;
+        final v = versionen.produkt(card.baseId, w);
+        if (v != null && !v.istStandardFuer(card)) wahlen[card.id] = w;
+      }
+    }
+
+    setState(() {
+      _folders = folders;
+      _collection
+        ..clear()
+        ..addAll(neu);
+      _versionWahl.addAll(wahlen);
+      if (festesZiel != null && folders.any((f) => f.id == festesZiel)) {
+        _activeFolderId = festesZiel;
+      }
+    });
+    await _persist();
+
+    final nichtZugeordnet = r.fehler.length;
+    _melden(
+      '$geschrieben Karten übernommen'
+      '${wahlen.isNotEmpty ? ', ${wahlen.length} mit eigener Cardmarket-Version' : ''}'
+      '${nichtZugeordnet > 0 ? ', $nichtZugeordnet Zeilen nicht zugeordnet' : ''}'
+      '${gekappt ? ' (bei ${CollectionImport.maxGesamt} abgebrochen)' : ''}.',
+      rueckgaengig: true,
+    );
+  }
+
+  void _melden(String text, {bool rueckgaengig = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(text),
+      duration: Duration(seconds: rueckgaengig ? 8 : 4),
+      persist: false,
+      action: rueckgaengig
+          ? SnackBarAction(
+              label: 'Rückgängig',
+              onPressed: () async {
+                if (await CollectionStore.restoreBackup(spiel: spiel)) {
+                  await _sammlungNeuLaden();
+                  _melden('Der Import wurde rückgängig gemacht.');
+                }
+              },
+            )
+          : null,
+    ));
+  }
+
+  /// Wie oft jede Spielkarte in der Sammlung liegt, Motiv und Ausgabe egal. Bei One Piece ist
+  /// der Schluessel die Kartennummer.
+  ///
+  /// Einmal je Aufbau gezaehlt statt je Abfrage: Der Deck-Reiter fragt fuer rund 5.000
+  /// Turnierdecks mit je 15 bis 20 Karten - bei 1.000 gesammelten Karten waren das ueber
+  /// 80 Millionen Vergleiche bei jedem Aufbau, also auch nach jedem einzelnen Scan.
+  Map<String, int> _besitzZaehlen() {
+    final zaehler = <String, int>{};
+    for (final e in _collection) {
+      final gruppe = e.card.gruppe;
+      zaehler[gruppe] = (zaehler[gruppe] ?? 0) + 1;
+    }
+    return zaehler;
+  }
+
+  OpCard? _cardOf(String baseId) {
+    final matcher = _matcher;
+    if (matcher == null) return null;
+    return matcher.byId(baseId) ?? matcher.byId('$baseId-ALT');
+  }
+
+  Future<void> _manageFolders() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: kSurface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx2, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Ordner', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+                const SizedBox(height: 4),
+                const Text('Neu gescannte Karten landen im ausgewählten Ordner.',
+                    style: TextStyle(color: kDim, fontSize: 12.5)),
+                const SizedBox(height: 14),
+                for (final folder in _folders)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      folder.id == _activeFolderId ? Icons.folder : Icons.folder_outlined,
+                      color: folder.id == _activeFolderId ? kGold : kDim,
+                    ),
+                    title: Text(folder.name, style: const TextStyle(fontSize: 14.5)),
+                    subtitle: Text('${_collection.where((e) => e.folderId == folder.id).length} Karten',
+                        style: const TextStyle(color: kDim, fontSize: 12)),
+                    trailing: _folders.length > 1
+                        ? IconButton(
+                            icon: const Icon(Icons.delete_outline, size: 19, color: kDim),
+                            onPressed: () async {
+                              final ok = await _confirmDeleteFolder(folder);
+                              if (ok) setSheetState(() {});
+                            },
+                          )
+                        : null,
+                    onTap: () {
+                      setState(() => _activeFolderId = folder.id);
+                      _persist();
+                      Navigator.pop(ctx2);
+                    },
+                  ),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: () async {
+                    final created = await _createFolder();
+                    if (created) setSheetState(() {});
+                  },
+                  icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                  label: const Text('Neuen Ordner anlegen'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _createFolder() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kSurface,
+        title: const Text('Neuer Ordner'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'z. B. Tauschkarten'),
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Anlegen'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.isEmpty) return false;
+    final folder = ScanFolder(id: DateTime.now().millisecondsSinceEpoch.toString(), name: name);
+    setState(() {
+      _folders = [..._folders, folder];
+      _activeFolderId = folder.id;
+    });
+    await _persist();
+    return true;
+  }
+
+  Future<bool> _confirmDeleteFolder(ScanFolder folder) async {
+    final count = _collection.where((e) => e.folderId == folder.id).length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kSurface,
+        title: Text('„${folder.name}" löschen?'),
+        content: Text(count == 0
+            ? 'Der Ordner ist leer.'
+            : 'Die $count Karten darin werden ebenfalls entfernt. '
+                'Du findest sie danach unter „Gelöschte Karten" und kannst sie zurückholen.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Löschen')),
+        ],
+      ),
+    );
+    if (ok != true) return false;
+    setState(() {
+      // Vor dem Loeschen des Ordners merken - danach ist sein Name weg
+      _imVerlaufMerken(_collection.where((e) => e.folderId == folder.id).toList());
+      _collection.removeWhere((e) => e.folderId == folder.id);
+      _folders = _folders.where((f) => f.id != folder.id).toList();
+      if (_activeFolderId == folder.id) _activeFolderId = _folders.first.id;
+    });
+    await _persist();
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bereit = spiel.istOnePiece || (_katalog != null && _matcher != null);
+    return Scaffold(
+      body: Column(
+        children: [
+          _spielLeiste(),
+          Expanded(
+            // Den Platz der Statusleiste nimmt schon die Zeile oben ein
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: bereit
+                  ? Builder(builder: _inhalt)
+                  : SpielEinrichtung(
+                      spiel: spiel,
+                      stand: _ladeStand,
+                      fehler: _ladeFehler,
+                      onErneut: () => unawaited(_ladeSpiel(vonVorn: true)),
+                    ),
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: bereit ? _reiterLeiste() : null,
+    );
+  }
+
+  /// Schmale Zeile ueber allem: welches Spiel offen ist, und der Weg zurueck zur Auswahl.
+  Widget _spielLeiste() => Material(
+        color: kSurface,
+        child: SafeArea(
+          bottom: false,
+          child: InkWell(
+            onTap: () => Navigator.of(context).maybePop(),
+            child: SizedBox(
+              height: 38,
+              child: Row(
+                children: [
+                  const SizedBox(width: 8),
+                  const Icon(Icons.chevron_left, size: 22, color: kDim),
+                  const SizedBox(width: 2),
+                  Icon(spiel.zeichen, size: 18, color: spiel.farbe),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(spiel.kurz,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                  ),
+                  const Text('Spiel wechseln', style: TextStyle(fontSize: 12, color: kDim)),
+                  const SizedBox(width: 14),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+  /// Decks der anderen Spiele: Ranglisten, Precons, eigene Decks.
+  Widget _spielDecks(SpielKatalog katalog, Map<String, int> besitz) => SpielDecksView(
+        umgebung: SpielDeckUmgebung(
+          katalog: katalog,
+          decks: _meineDecks,
+          besitz: (k) => besitz[k.gruppe] ?? 0,
+          besitzStand: _datenStand,
+          preisVon: _priceOf,
+          aufWunschliste: _aufWunschliste,
+          meta: _spielMeta,
+          precons: _precons,
+          laedt: _decksLoading,
+          onAktualisieren: () => unawaited(_abgleichen()),
+        ),
+      );
+
+  Widget _inhalt(BuildContext context) {
+    final besitz = _besitzZaehlen();
+    int besitzVon(String baseId) => besitz[baseId.toUpperCase()] ?? 0;
+    final katalog = _katalog;
+    final update = widget.update;
+    return Stack(
+        children: [
+          IndexedStack(
+            index: _tab,
+            children: [
+              ScannerView(
+                spiel: spiel,
+                foilAn: _alsFoil,
+                onFoil: spiel.foilName == null ? null : (an) => setState(() => _alsFoil = an),
+                matcher: _matcher,
+                // Die Kamera laeuft nur, solange der Reiter sichtbar ist. Vorher lief sie im
+                // IndexedStack immer weiter - und nahm Karten auf, waehrend man die Sammlung
+                // ansah und das Handy ueber dem Tisch hielt.
+                aktiv: _tab == 0,
+                activeFolderName: _activeFolder.name,
+                onScanned: _onScanned,
+                onPickFolder: _manageFolders,
+                onKarteSuchen: _karteSuchen,
+                leiste: _zuletztLeiste(),
+              ),
+              CollectionView(
+                spiel: spiel,
+                entries: _collection,
+                folders: _folders,
+                loadFailed: _loadFailed,
+                onEntfernen: _entfernen,
+                onEinsDazu: _einsDazu,
+                onGeloeschte: () => unawaited(_geloeschteOeffnen()),
+                geloeschteAnzahl: _geloescht.anzahl,
+                onSwitchArtwork: _switchArtwork,
+                variantsOf: (card) => _matcher?.variantsOf(card) ?? [card],
+                onManageFolders: _manageFolders,
+                onImport: _import,
+                onKarteSuchen: _karteSuchen,
+                onCheckUpdate: () => unawaited(_updateSuchen()),
+                appVersion: update?.version ?? '',
+                priceOf: _priceOf,
+                versionenVon: _versionenVon,
+                wahlVon: (card) => _versionWahl[card.id],
+                onWaehleVersion: _waehleVersion,
+                priceAsOf: _priceAsOf,
+                historyStore: _historyStore,
+                wunschliste: _wunschliste,
+                onPreisaenderungen: _matcher == null ? null : () => unawaited(preisaenderungenOeffnen()),
+                neueMeldungen: _neueMeldungen,
+              ),
+              KartenView(umgebung: _kartenUmgebung(), aktiv: _tab == 2),
+              OverviewView(
+                spiel: spiel,
+                fuss: QuellenZeile(spiel: spiel),
+                entries: _collection,
+                katalog: _matcher?.cards ?? const [],
+                priceOf: _priceOf,
+                setInfos: _setInfos,
+                historyStore: _historyStore,
+                aktiv: _tab == 3,
+                wunschliste: _wunschliste,
+                karteVon: (id) => _matcher?.byId(id),
+                aufWunschliste: _aufWunschliste,
+              ),
+              if (katalog != null)
+                _spielDecks(katalog, besitz)
+              else
+                DecksView(
+                  data: _decks,
+                  meta: _meta,
+                  loading: _decksLoading,
+                  ownedCount: besitzVon,
+                  cardOf: _cardOf,
+                  aufWunschliste: _aufWunschliste,
+                  umgebung: DeckUmgebung(
+                    decks: _meineDecks,
+                    matcher: _matcher,
+                    besitzZurNummer: besitzVon,
+                    aufWunschliste: _aufWunschliste,
+                  ),
+                  onRefresh: _loadDecks,
+                ),
+            ],
+          ),
+          // Schwebt ueber der Navigationsleiste, nicht im Layoutfluss: Die Ansichten
+          // berechnen ihre Kopfzeilen selbst, ein eingeschobener Streifen wuerde sie
+          // verschieben und die Kamera stauchen.
+          if (update != null)
+            ListenableBuilder(
+              listenable: update,
+              builder: (context, _) => switch (update.hinweis) {
+                null => const SizedBox.shrink(),
+                final info => Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 10,
+                    child: UpdateBanner(
+                      info: info,
+                      onAnsehen: () =>
+                          update.zeigen(context, vorInstallation: _persist, sicherungAnbieten: _sicherungTeilen),
+                      onSchliessen: update.hinweisAusblenden,
+                    ),
+                  ),
+              },
+            ),
+        ],
+    );
+  }
+
+  Widget _reiterLeiste() => NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        backgroundColor: kSurface,
+        indicatorColor: kAccent,
+        height: 62,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.qr_code_scanner_outlined),
+            selectedIcon: Icon(Icons.qr_code_scanner, color: Colors.white),
+            label: 'Scannen',
+          ),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: _collection.isNotEmpty,
+              label: Text('${_collection.length}'),
+              backgroundColor: kGold,
+              textColor: const Color(0xFF241A00),
+              child: const Icon(Icons.grid_view_outlined),
+            ),
+            selectedIcon: const Icon(Icons.grid_view, color: Colors.white),
+            label: 'Sammlung',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.manage_search),
+            selectedIcon: Icon(Icons.manage_search, color: Colors.white),
+            label: 'Karten',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.insights_outlined),
+            selectedIcon: Icon(Icons.insights, color: Colors.white),
+            label: 'Übersicht',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.style_outlined),
+            selectedIcon: Icon(Icons.style, color: Colors.white),
+            label: 'Decks',
+          ),
+        ],
+        // Reihenfolge der Ziele = Reihenfolge im IndexedStack oben
+      );
+}

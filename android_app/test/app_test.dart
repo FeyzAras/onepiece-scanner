@@ -11,7 +11,7 @@ import 'package:onepiece_scanner/meta_view.dart';
 import 'package:onepiece_scanner/scanner_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Die ganze App mit echtem Katalog: was in main.dart zusammenlaeuft - entfernen, rueckgaengig,
+/// Die ganze App mit echtem Katalog: was in home_page.dart zusammenlaeuft - entfernen, rueckgaengig,
 /// scannen mit Plus, Ordner loeschen und zurueckholen. Geprueft wird auch der gespeicherte Stand.
 void main() {
   int ms(int tag) => DateTime(2026, 12, tag).millisecondsSinceEpoch;
@@ -41,7 +41,12 @@ void main() {
         'scans': scans,
       }),
     });
-    await tester.pumpWidget(const OpScannerApp());
+    await tester.pumpWidget(const TcgScannerApp());
+    await tester.pump(const Duration(milliseconds: 300));
+    // Zuerst kommt die Auswahl des Kartenspiels
+    await tester.tap(find.byKey(const ValueKey('spiel-op')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     // Katalog, Versionen und Decklisten kommen aus den echten Dateien - das braucht echte Zeit
     for (var i = 0; i < 200; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));

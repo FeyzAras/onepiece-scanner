@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'collection_view.dart';
+import 'spiel.dart';
 
 /// Einstellungen des Preisalarms.
 class PreisAlarmEinstellungen {
@@ -120,6 +121,13 @@ class PreisAlarmDateien {
 
   PreisAlarmDateien({Future<Directory> Function()? ordner}) : _ordner = ordner ?? _standardOrdner;
 
+  /// Jedes Spiel hat seinen eigenen Alarm. One Piece liegt direkt im Ordner, wie seit der
+  /// ersten Fassung, die anderen darin in einem Unterordner mit ihrer Kennung.
+  factory PreisAlarmDateien.fuer(Spiel spiel) => spiel.istOnePiece
+      ? PreisAlarmDateien()
+      : PreisAlarmDateien(
+          ordner: () async => Directory('${(await _standardOrdner()).path}${Platform.pathSeparator}${spiel.id}'));
+
   /// Derselbe Ordner wie auf der Android-Seite (`filesDir/preisalarm`). Erst die
   /// Android-Seite fragen - dann kann der Pfad gar nicht auseinanderlaufen.
   static Future<Directory> _standardOrdner() async {
@@ -227,8 +235,15 @@ class PreisAlarmDateien {
 class PreisAlarmKanal {
   static const _kanal = MethodChannel('de.feyzaras.onepiece_scanner/preisalarm');
 
-  /// Ziel einer angetippten Preisalarm-Mitteilung (PreisAlarm.ZIEL_PREISE).
+  /// Ziel einer angetippten Preisalarm-Mitteilung (PreisAlarm.ZIEL_PREISE), bei den anderen
+  /// Spielen mit Kennung: "preisaenderungen:mtg".
   static const zielPreise = 'preisaenderungen';
+
+  /// Das Spiel, zu dem ein Ziel gehoert. Null, wenn die App das Ziel nicht kennt.
+  static Spiel? spielZumZiel(String ziel) {
+    if (ziel == zielPreise) return Spiel.onePiece;
+    return ziel.startsWith('$zielPreise:') ? Spiel.finde(ziel.substring(zielPreise.length + 1)) : null;
+  }
 
   static Future<T?> _rufen<T>(String methode, [Object? argumente]) async {
     try {
@@ -242,7 +257,9 @@ class PreisAlarmKanal {
 
   static Future<String?> ordner() => _rufen<String>('ordner');
 
-  /// Hintergrundpruefung einplanen (alle 6 Stunden, nur mit Netz) oder abbestellen.
+  /// Hintergrundpruefung einplanen (alle 6 Stunden, nur mit Netz) oder abbestellen. Es ist
+  /// ein Auftrag fuer alle Spiele: Abbestellt wird er erst, wenn kein Spiel mehr den Alarm an
+  /// hat - das entscheidet die Android-Seite anhand der Dateien.
   static Future<void> planen(bool an) => _rufen<void>('planen', {'an': an});
 
   /// Duerfen Mitteilungen erscheinen?
@@ -254,8 +271,8 @@ class PreisAlarmKanal {
   /// Oeffnet die Mitteilungs-Einstellungen der App.
   static Future<void> einstellungenOeffnen() => _rufen<void>('einstellungen');
 
-  /// Zeigt eine Beispiel-Mitteilung. false, wenn sie nicht erscheinen darf.
-  static Future<bool> probe() async => await _rufen<bool>('probe') ?? false;
+  /// Zeigt eine Beispiel-Mitteilung fuer [spiel]. false, wenn sie nicht erscheinen darf.
+  static Future<bool> probe({Spiel spiel = Spiel.onePiece}) async => await _rufen<bool>('probe', {'spiel': spiel.id}) ?? false;
 
   /// Wurde die App ueber eine Mitteilung geoeffnet? Dann das Ziel, einmalig.
   static Future<String?> startZiel() => _rufen<String>('startZiel');
