@@ -18,17 +18,19 @@
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
+const M = require("./meta");
 
 const SITEMAP = "https://onepiecetopdecks.com/wp-sitemap-posts-page-1.xml";
 const OUT = path.join(__dirname, "..", "docs", "data", "decks.json");
 const PAUSE_MS = 2500; // Pause zwischen zwei Seitenabrufen
 const MAX_JE_ARCHETYP = 5; // wie viele Listen je Deckname und Set behalten werden
+const MAX_NEUESTES_SET = 25; // im neuesten Set je Format - dort sucht man ein Deck zum Bauen
+const MAX_LEADER = 40; // so viele Zeilen der Rangliste je Set und Format
 
 /** "10/4/2026" -> vergleichbarer Zahlenwert. Unlesbares Datum wird zu 0 (sortiert nach hinten). */
 function datumWert(roh) {
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((roh ?? "").trim());
-  if (!m) return 0;
-  return Number(m[3]) * 10000 + Number(m[1]) * 100 + Number(m[2]);
+  const tag = M.tagAus(roh);
+  return tag === null ? 0 : Number(tag.replaceAll("-", ""));
 }
 
 // Kurios, aber reproduzierbar: Die kurze Plattform-Kennung wird durchgelassen, eine
@@ -57,14 +59,22 @@ function decodeEntities(s) {
     .replace(/&nbsp;/g, " ");
 }
 
-/** Leitet Format und Set aus der Adresse der Seite ab. */
+/**
+ * Leitet Format und Set aus der Adresse der Seite ab.
+ *
+ * Seit EB05/OP18 fasst die Quelle zwei Sets auf einer Seite zusammen ("english-eb05op18-…").
+ * Dann nennt [doppelt] beide, und main() teilt die Decks auf. Bis v0.16.1 wurde das nicht
+ * erkannt: Alle Decks des neuesten Sets standen unter "?".
+ */
 function describe(url) {
   const slug = url.replace(/\/$/, "").split("/").pop();
   const japanisch = /^(jp|japan|japanese)[-_]/.test(slug);
-  // Erstes vorkommendes Set-Kuerzel, z.B. "op-14" oder "op17" oder "eb-02"
-  const m = /\b(op|eb|prb)[-_ ]?(\d{1,2})\b/i.exec(slug);
-  const set = m ? `${m[1].toUpperCase()}${m[2].padStart(2, "0")}` : "?";
-  return { format: japanisch ? "Japanisch" : "Englisch", set, slug };
+  return {
+    format: japanisch ? "Japanisch" : "Englisch",
+    set: M.setAusName(slug) ?? "?",
+    doppelt: M.doppelSet(slug),
+    slug,
+  };
 }
 
 /** "1nOP09-062a4nOP17-113" -> [{ id: 'OP09-062', qty: 1 }, ...] */
@@ -133,6 +143,54 @@ function discoverPages() {
   );
 }
 
+/** Behaelt je Set, Format und Deckname die neuesten Listen. [sortiert]: neueste zuerst. */
+function waehleAus(sortiert, neuestesSet) {
+  const proArchetyp = new Map();
+  const auswahl = [];
+  for (const deck of sortiert) {
+    const key = `${deck.set}|${deck.format}|${deck.name}`;
+    const n = proArchetyp.get(key) ?? 0;
+    if (n >= (deck.set === neuestesSet[deck.format] ? MAX_NEUESTES_SET : MAX_JE_ARCHETYP)) continue;
+    proArchetyp.set(key, n + 1);
+    auswahl.push(deck);
+  }
+  return { auswahl, archetypen: proArchetyp.size };
+}
+
+/**
+ * Nummern aller Leader aus dem Katalog. Bei einzelnen Decks fehlt in der Quelle die
+ * Leader-Zeile, dann steht dort eine gewoehnliche Figur - die gehoert nicht in die Rangliste.
+ */
+function leaderNummern() {
+  const karten = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "docs", "data", "cards.json"), "utf8"));
+  return new Set(karten.filter((k) => k.cardType === "LEADER").map((k) => k.baseId));
+}
+
+/** Rangliste der Leader je Set und Format, neuestes zuerst. */
+function baueRanglisten(decks, leader) {
+  const gruppen = new Map();
+  for (const d of decks) {
+    if (d.set === "?" || !leader.has(d.leaderId)) continue;
+    const key = `${d.set}|${d.format}`;
+    if (!gruppen.has(key)) gruppen.set(key, []);
+    gruppen.get(key).push(d);
+  }
+  return [...gruppen.values()]
+    .map((g) => {
+      const tage = g.map((d) => M.tagAus(d.date)).filter(Boolean).sort();
+      return {
+        s: g[0].set,
+        f: g[0].format === "Japanisch" ? "jp" : "en",
+        von: tage[0] ?? null,
+        bis: tage.at(-1) ?? null,
+        n: g.length,
+        t: new Set(g.map((d) => `${d.date}|${d.tournament}|${d.host}`)).size,
+        r: M.ranglisteNachPlatzierung(g).slice(0, MAX_LEADER),
+      };
+    })
+    .sort((a, b) => (b.bis ?? "").localeCompare(a.bis ?? "") || a.f.localeCompare(b.f));
+}
+
 async function main() {
   process.stdout.write("Seitenliste aus der Sitemap holen … ");
   let pages;
@@ -158,7 +216,8 @@ async function main() {
       console.log(`  ${source.slug}: FEHLER ${e.message.slice(0, 60)}`);
       continue;
     }
-    const decks = parseRows(html, source);
+    let decks = parseRows(html, source);
+    if (source.doppelt) decks = M.teileSets(decks, source.doppelt);
     if (decks.length === 0) {
       leer++;
       console.log(`  ${source.slug}: 0 Decks (${Math.round(html.length / 1024)} KB)`);
@@ -186,21 +245,25 @@ async function main() {
   // derselbe Deckname taucht pro Set bis zu 120-mal mit leicht abweichenden Listen auf.
   // Je Archetyp bleiben die neuesten Eintraege. Das haelt alle Archetypen und 96 % der
   // Kartenabdeckung, senkt die Datei aber von 4 MB auf gut 1,5 MB - wichtig, weil die
-  // App sie aufs Handy laedt.
-  const proArchetyp = new Map();
-  const auswahl = [];
+  // App sie aufs Handy laedt. Nur das neueste Set je Format behaelt mehr.
   const sortiert = [...all].sort((a, b) => datumWert(b.date) - datumWert(a.date));
-  for (const deck of sortiert) {
-    const key = `${deck.set}|${deck.format}|${deck.name}`;
-    const n = proArchetyp.get(key) ?? 0;
-    if (n >= MAX_JE_ARCHETYP) continue;
-    proArchetyp.set(key, n + 1);
-    auswahl.push(deck);
-  }
+  const neuestesSet = {};
+  for (const deck of sortiert) neuestesSet[deck.format] ??= deck.set;
+  const { auswahl, archetypen } = waehleAus(sortiert, neuestesSet);
   console.log(
-    `\nAus ${all.length} Decks ausgewaehlt: ${auswahl.length} ` +
-      `(${proArchetyp.size} Archetypen, hoechstens ${MAX_JE_ARCHETYP} je Archetyp)`,
+    `\nAus ${all.length} Decks ausgewaehlt: ${auswahl.length} (${archetypen} Archetypen, hoechstens ` +
+      `${MAX_JE_ARCHETYP} je Archetyp, im neuesten Set ${MAX_NEUESTES_SET})`,
   );
+
+  // Rangliste der Leader aus ALLEN Decks, nicht aus der gekuerzten Auswahl - sonst haette
+  // jeder haeufige Archetyp gleich viele
+  const ranglisten = baueRanglisten(all, leaderNummern());
+  for (const r of ranglisten.slice(0, 2)) {
+    console.log(
+      `Rangliste ${r.s} ${r.f}: ${r.n} Decks aus ${r.t} Turnieren - ` +
+        r.r.slice(0, 6).map((l) => `${l.st} ${l.l} ${(l.w * 100).toFixed(1)} %`).join(", "),
+    );
+  }
 
   // Kompaktes Format: kurze Schluessel, Kartenliste als Zeichenkette "4xOP17-113 4xOP17-107 …"
   // statt als Liste von Objekten - spart gegenueber ausgeschriebenem JSON rund die Haelfte.
@@ -223,6 +286,8 @@ async function main() {
       f: d.format === "Japanisch" ? "jp" : "en",
       c: d.cards.map((c) => `${c.qty}x${c.id}`).join(" "),
     })),
+    // Seit v0.17.0; aeltere App-Fassungen uebergehen den Schluessel
+    ranglisten,
   };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(payload), "utf8");
@@ -236,4 +301,6 @@ async function main() {
   console.log(`             ${OUT} (${mb} MB)`);
 }
 
-main();
+module.exports = { describe, parseRows, waehleAus, baueRanglisten, MAX_JE_ARCHETYP, MAX_NEUESTES_SET };
+
+if (require.main === module) main();

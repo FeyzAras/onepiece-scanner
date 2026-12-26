@@ -2,6 +2,7 @@
 //   data/cards.normalized.json -> docs/data/cards.json        (Web-App)
 //                              -> android_app/assets/cards.json (Android-App)
 //   docs/data/decks.json       -> android_app/assets/decks.json
+//   docs/data/meta.json        -> android_app/assets/meta.json  (Ranglisten nach Siegquote)
 //   data/sets.json             -> android_app/assets/sets.json  (Set-Namen fuer die Uebersicht)
 //   docs/data/versions.json    -> android_app/assets/versions.json (Cardmarket-Versionen, Rueckfall ohne Netz)
 //
@@ -16,6 +17,7 @@ const copies = [
   { from: "data/cards.normalized.json", to: "docs/data/cards.json" },
   { from: "data/cards.normalized.json", to: "android_app/assets/cards.json" },
   { from: "docs/data/decks.json", to: "android_app/assets/decks.json" },
+  { from: "docs/data/meta.json", to: "android_app/assets/meta.json" },
   { from: "data/sets.json", to: "android_app/assets/sets.json" },
   { from: "docs/data/versions.json", to: "android_app/assets/versions.json" },
 ];

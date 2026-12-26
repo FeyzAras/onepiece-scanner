@@ -1,10 +1,13 @@
-name: Decklisten aktualisieren
+name: Decklisten und Meta aktualisieren
 
-# Holt einmal taeglich die aktuellen Turnierdecks von onepiecetopdecks.com und
-# committet sie, falls sich etwas geaendert hat. Die App laedt die Datei direkt aus
-# dem Repository - neue Decks kommen also ohne App-Update an.
+# Holt einmal taeglich die aktuellen Turnierdecks von onepiecetopdecks.com und die
+# Turnierergebnisse von Limitless und committet sie, falls sich etwas geaendert hat. Die App
+# laedt die Dateien direkt aus dem Repository - neue Decks kommen also ohne App-Update an.
 #
-# Die robots.txt der Quelle erlaubt automatisierte Zugriffe; es wird eine Seite pro Lauf geladen.
+# onepiecetopdecks.com: Die robots.txt erlaubt automatisierte Zugriffe; zwischen den Seiten
+# liegen 2,5 Sekunden Pause.
+# Limitless: oeffentliche Schnittstelle (docs.limitlesstcg.com/developer.html), hoechstens
+# 50 Anfragen in 5 Minuten; jedes Turnier wird nur einmal geholt.
 
 on:
   schedule:
@@ -24,17 +27,33 @@ jobs:
         with:
           node-version: "22"
 
+      # Die beiden Quellen sind unabhaengig: Faellt eine aus, soll die andere trotzdem
+      # aktualisiert werden. Der letzte Schritt meldet den Ausfall.
       - name: Decklisten holen
+        id: decks
+        continue-on-error: true
         run: node scripts/fetch-decks.js
+
+      - name: Turnierergebnisse holen
+        id: meta
+        continue-on-error: true
+        run: node scripts/fetch-meta.js
 
       - name: Aenderungen committen
         run: |
-          if git diff --quiet docs/data/decks.json; then
+          git add docs/data/decks.json docs/data/meta.json docs/data/limitless-archiv.json
+          if git diff --cached --quiet; then
             echo "Keine Aenderungen."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/data/decks.json
-          git commit -m "Decklisten aktualisiert ($(date -u +%Y-%m-%d))"
+          git commit -m "Decklisten und Meta aktualisiert ($(date -u +%Y-%m-%d))"
+          git pull --rebase
           git push
+
+      - name: Ausfall melden
+        if: steps.decks.outcome == 'failure' || steps.meta.outcome == 'failure'
+        run: |
+          echo "Decklisten: ${{ steps.decks.outcome }}, Turnierergebnisse: ${{ steps.meta.outcome }}"
+          exit 1
