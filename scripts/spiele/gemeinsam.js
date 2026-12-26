@@ -18,6 +18,13 @@ const KENNUNG = "card-catalog-tool/1.0";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Was in diesem Lauf nicht zu holen war. Der Lauf endet damit rot (lauf.js), statt still. */
+const ausfaelle = [];
+function ausfall(text) {
+  ausfaelle.push(text);
+  console.log(`  AUSFALL ${text}`);
+}
+
 /**
  * Holt eine Adresse als Buffer. Bei 429 und 5xx bis zu zwei weitere Versuche mit Pause -
  * sagt der Server mit Retry-After, wie lange, gilt das.
@@ -41,7 +48,9 @@ async function hole(url, { headers = {}, methode = "GET", body, sekunden = 120, 
       if (wartezeit > 0) fehler.warten = Math.min(wartezeit, 600) * 1000;
     } catch (e) {
       if (e.status && e.status !== 429 && e.status < 500) throw e;
-      fehler = e;
+      // "fetch failed" allein sagt nichts - der Grund steckt eine Ebene tiefer
+      const grund = e.cause?.code || e.cause?.errors?.[0]?.code || e.cause?.message;
+      fehler = grund ? new Error(`${e.message} (${grund}) bei ${new URL(url).host}`) : e;
     }
   }
   throw fehler;
@@ -234,6 +243,8 @@ class Tabelle {
 module.exports = {
   KENNUNG,
   sleep,
+  ausfaelle,
+  ausfall,
   hole,
   holeText,
   holeJson,

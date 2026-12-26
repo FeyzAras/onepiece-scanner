@@ -86,6 +86,7 @@ async function lade(vorher, { katalog, hoechstens = 900 }) {
       }
     }),
   );
+  if (fehler) G.ausfall(`Precons: ${fehler} Decks nicht geladen - neuer Versuch beim naechsten Lauf`);
   console.log(`  Precons: ${liste.length} Decks, ${offen.length} neu geholt`);
   const decks = liste.map((d) => archiv.decks[d.fileName]).filter(Boolean);
   return { archiv, decks };

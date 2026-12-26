@@ -203,7 +203,7 @@ async function lade() {
   const [gz, atomicGz, sets] = await Promise.all([
     G.hole(adresse, { sekunden: 300 }),
     G.hole("https://mtgjson.com/api/v5/AtomicCards.json.gz", { sekunden: 300 }).catch((e) => {
-      console.warn(`  Ohne deutsche Namen: ${e.message}`);
+      G.ausfall(`Deutsche Namen: ${e.message}`);
       return null;
     }),
     G.holeJson("https://api.scryfall.com/sets", { headers: { Accept: "application/json" } }),

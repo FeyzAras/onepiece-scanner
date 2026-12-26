@@ -57,6 +57,16 @@ function mitAusgaben(katalog, cm) {
   return katalog;
 }
 
+/**
+ * Deutsche Namen kommen aus einer eigenen Datei. War die heute nicht zu holen, gelten die
+ * bisherigen weiter - sonst faende die App bis zum naechsten Lauf keine deutsche Karte.
+ */
+function mitAltenNamen(katalog, vorher) {
+  const alt = new Map((vorher?.gruppen || []).filter((g) => g[1]).map((g) => [g[0], g[1]]));
+  for (const g of katalog.gruppen) if (!g[1] && alt.has(g[0])) g[1] = alt.get(g[0]);
+  return katalog;
+}
+
 async function karten(id, spiel, ordner, alt) {
   const cm = await G.ladeCardmarket(spiel.idCardmarket);
   const vorher = G.leseGz(path.join(alt, "katalog.json.gz"));
@@ -71,12 +81,12 @@ async function karten(id, spiel, ordner, alt) {
       ({ katalog, preise, versionen } = await spiel.lade(cm, vorher));
       pruefe(katalog);
     } else {
-      katalog = pruefe(await spiel.lade());
+      katalog = mitAltenNamen(pruefe(await spiel.lade()), vorher);
     }
     mitAusgaben(katalog, cm);
   } catch (e) {
     if (!vorher) throw e;
-    console.log(`  Katalog: ${e.message} - bisheriger Stand bleibt`);
+    G.ausfall(`Katalog: ${e.message} - bisheriger Stand bleibt`);
     katalog = vorher;
     preise = versionen = undefined;
   }
@@ -210,11 +220,12 @@ async function main() {
     console.log(`${id}: ${Object.entries(s.dateien).map(([f, d]) => `${f} ${Math.round(d.groesse / 1024)} KB`).join(", ")}`);
   }
   // Ein Ausfall soll sichtbar sein, das Veroeffentlichen aber nicht verhindern (siehe Workflow)
-  if (fehler) process.exitCode = 2;
+  if (G.ausfaelle.length) console.log(`\nAusgefallen:\n  ${G.ausfaelle.join("\n  ")}`);
+  if (fehler || G.ausfaelle.length) process.exitCode = 2;
   if (!Object.keys(index.spiele).length) process.exitCode = 1;
 }
 
-module.exports = { argumente, mitAusgaben, meta, ergaenze, verzeichnis };
+module.exports = { argumente, mitAusgaben, mitAltenNamen, meta, ergaenze, verzeichnis };
 
 if (require.main === module) {
   main().catch((e) => {

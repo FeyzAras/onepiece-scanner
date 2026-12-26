@@ -5,6 +5,7 @@
 // Lorcana: Dort laeuft seit Ende 2025 kein groesseres Turnier mehr. Die App zeigt die Daten
 // trotzdem, aber mit ihrem Datum. Fusion World: Limitless kennt weder Decktypen noch Listen.
 
+const G = require("./gemeinsam");
 const M = require("../meta");
 const limitless = require("../fetch-meta");
 
@@ -106,7 +107,7 @@ async function lade(archiv, { spiel, katalog, heute, hole = limitless.hole }) {
       console.log(`  Limitless ${f.name}: ${neu.length} neue Turniere`);
     }
   } catch (e) {
-    console.log(`  Limitless: ${e.message} - bisheriger Stand bleibt`);
+    G.ausfall(`Limitless: ${e.message} - bisheriger Stand bleibt`);
   }
   const laengste = Math.max(...cfg.formate.map((f) => f.tage));
   for (const [id, t] of Object.entries(archiv.turniere)) {

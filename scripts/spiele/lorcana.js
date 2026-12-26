@@ -116,7 +116,7 @@ async function lade() {
   const [en, de] = await Promise.all([
     G.holeJson("https://lorcanajson.org/files/current/en/allCards.json"),
     G.holeJson("https://lorcanajson.org/files/current/de/allCards.json").catch((e) => {
-      console.warn(`  Ohne deutsche Namen: ${e.message}`);
+      G.ausfall(`Deutsche Namen: ${e.message}`);
       return null;
     }),
   ]);

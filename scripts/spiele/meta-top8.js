@@ -13,6 +13,7 @@ const { stufeFuer, STUFEN_ANTEIL } = require("../meta");
 
 const SEITE = "https://mtgtop8.com";
 const ABSTAND_MS = 5000;
+const TAGESMENGE = "Tagesmenge erreicht"; // gewollt, kein Ausfall
 
 /** Reihenfolge = Reihenfolge in der App. [kommandeur]: eigene Uebersicht je Kommandeur. */
 const FORMATE = [
@@ -165,7 +166,7 @@ async function lade(archiv, { katalog, heute, hoechstensAbrufe = 260, hole = G.h
   let abrufe = 0;
   let zuletzt = 0;
   const seite = async (pfad) => {
-    if (abrufe >= hoechstensAbrufe) throw new Error("Tagesmenge erreicht");
+    if (abrufe >= hoechstensAbrufe) throw new Error(TAGESMENGE);
     const pause = zuletzt + abstand - Date.now();
     if (pause > 0) await G.sleep(pause);
     zuletzt = Date.now();
@@ -203,7 +204,7 @@ async function lade(archiv, { katalog, heute, hoechstensAbrufe = 260, hole = G.h
       else if (kopien) delete archiv.formate[f.id];
       console.log(`  ${f.name}: ${Object.entries(zeiten).map(([k, z]) => `${k} ${z.typen.length} Typen/${z.decks} Decks`).join(", ")}`);
     } catch (e) {
-      console.log(`  ${f.name}: ${e.message} - bisheriger Stand bleibt`);
+      G.ausfall(`MTGTop8 ${f.name}: ${e.message} - bisheriger Stand bleibt`);
     }
   }
 
@@ -233,7 +234,8 @@ async function lade(archiv, { katalog, heute, hoechstensAbrufe = 260, hole = G.h
       }
     }
   } catch (e) {
-    console.log(`  Decklisten: ${e.message} - Rest beim naechsten Lauf`);
+    if (e.message === TAGESMENGE) console.log(`  Decklisten: ${e.message} - Rest beim naechsten Lauf`);
+    else G.ausfall(`MTGTop8 Decklisten: ${e.message} - Rest beim naechsten Lauf`);
   }
 
   // Aufraeumen: Decks, auf die kein Decktyp mehr zeigt, und Decktypen, die lange fehlen

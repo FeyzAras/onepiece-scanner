@@ -63,7 +63,7 @@ async function lade(archiv, { heute }) {
       Object.assign(archiv, rangliste(await hole()), { stand: heute });
       console.log(`  Playgroup: ${archiv.liste.length} Kommandeure ab ${MIN_SPIELE} Spielen, Mittel ${(archiv.mittel * 100).toFixed(1)} %`);
     } catch (e) {
-      console.log(`  Playgroup: ${e.message} - bisheriger Stand bleibt`);
+      G.ausfall(`Playgroup: ${e.message} - bisheriger Stand bleibt`);
     }
   }
   if (!archiv.liste?.length) return [];

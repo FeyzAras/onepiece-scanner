@@ -174,7 +174,7 @@ cd android_app
 flutter pub get
 flutter test                        # 502 Tests, laufen ohne Gerät
 (cd android && ./gradlew :app:testDebugUnitTest)  # 20 Kotlin-Tests des Preisalarms
-npm run test:data                   # 85 Tests der Datenaufbereitung (aus dem Hauptordner)
+npm run test:data                   # 88 Tests der Datenaufbereitung (aus dem Hauptordner)
 flutter build apk --release --split-per-abi
 # Ergebnis: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```

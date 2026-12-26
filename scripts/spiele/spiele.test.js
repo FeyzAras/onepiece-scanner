@@ -421,6 +421,44 @@ test("Verlauf: Kein Dateiname ist unter Windows reserviert, Sets ohne Preis blei
   assert.equal(G.setDerDatei("fremd.json"), null);
 });
 
+test("Lauf: Ohne die Datei mit den deutschen Namen gelten die bisherigen", () => {
+  const k = lauf.mitAltenNamen({ gruppen: [["Sol Ring", 0], ["Island", "Insel"], ["Neu", 0]] }, { gruppen: [["Sol Ring", "Sonnenring"], ["Island", "Eiland"]] });
+  assert.deepEqual(k.gruppen.map((g) => g[1]), ["Sonnenring", "Insel", 0]);
+  assert.deepEqual(lauf.mitAltenNamen({ gruppen: [["A", 0]] }, null).gruppen, [["A", 0]]);
+});
+
+test("Ausfall einer Ranglisten-Quelle: gemeldet, und der alte Stand bleibt", async () => {
+  const heute = new Date().toISOString().slice(0, 10);
+  const kaputt = async () => {
+    throw new Error("fetch failed (ETIMEDOUT)");
+  };
+  const katalog = { sets: [], gruppen: [], karten: {} };
+  G.ausfaelle.length = 0;
+  try {
+    const turnier = { d: heute, s: "STANDARD", b: [] };
+    const lt = { turniere: { t1: turnier }, namen: {} };
+    await LT.lade(lt, { spiel: "lor", katalog, heute, hole: kaputt }).catch(() => {});
+    assert.deepEqual(lt.turniere.t1, turnier);
+    const t8 = { formate: { MO: { "2m": { meta: "1", typen: [{ a: "7", n: "Boros", w: 0.1, g: "AGGRO" }], decks: 5, stand: heute } } } };
+    await T8.lade(t8, { katalog, heute, hole: kaputt, abstand: 0 });
+    assert.equal(t8.formate.MO["2m"].decks, 5);
+    assert.equal(G.ausfaelle.filter((x) => x.startsWith("Limitless: fetch failed")).length, 1);
+    assert.ok(G.ausfaelle.some((x) => x.startsWith("MTGTop8 Modern: fetch failed")));
+    assert.ok(G.ausfaelle.some((x) => x.startsWith("MTGTop8 Decklisten: fetch failed")));
+    // Die eigene Obergrenze ist kein Ausfall
+    G.ausfaelle.length = 0;
+    await T8.lade(t8, { katalog, heute, hoechstensAbrufe: 0, hole: kaputt, abstand: 0 });
+    assert.deepEqual(G.ausfaelle.filter((x) => /Decklisten/.test(x)), []);
+  } finally {
+    G.ausfaelle.length = 0;
+  }
+});
+
+test("Abruf: Der Grund eines Verbindungsfehlers steht in der Meldung", async () => {
+  // Port 1 auf diesem Rechner: Dort hoert niemand
+  await assert.rejects(G.hole("http://127.0.0.1:1/x", { versuche: 1 }), /\(.+\) bei 127\.0\.0\.1/);
+});
+
 test("Lauf: Was heute fehlt, kommt aus dem letzten Stand; das Verzeichnis nennt Pruefsummen", () => {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "spiele-"));
   try {

@@ -418,12 +418,15 @@ Aufbau des Katalogs — Listen statt Objekte, das halbiert die Größe:
 | `karten[SET][j]` | Nummer, Spielkarte, Seltenheit, Bild, Fassungen (1 normal, 2 Foil), Produktnummer, Produktnummer Foil, Cardmarket-Pfad, kleines Bild, Motivname |
 
 Fällt eine Quelle aus, bleibt ihr alter Stand stehen, der Rest wird veröffentlicht und der Lauf endet
-rot. Zu wenige Karten (`MINDESTENS`) gelten als Ausfall.
+rot; am Ende des Protokolls steht unter „Ausgefallen", was fehlte und warum (`G.ausfall`). Zu wenige
+Karten (`MINDESTENS`) gelten als Ausfall. Fehlt nur die Datei mit den deutschen Namen, gelten die
+bisherigen weiter.
 
 ```bash
 npm run data:spiele                                              # alles, nach data/spiele
 node scripts/spiele/lauf.js --ziel <ordner> --vorher <alter Stand> --spiele pkm --ohne-meta
 gh workflow run update-spiele.yml                                # auf GitHub
+gh workflow run update-spiele.yml -f spiele=lor                  # nur Lorcana
 ```
 
 MTGTop8 bittet um 5 Sekunden Abstand. Mit höchstens 260 Abrufen je Lauf sind das bis zu 25 Minuten;
