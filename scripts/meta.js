@@ -258,6 +258,9 @@ function gewicht(turnier, veranstalter) {
   return /\b(regionals?|treasure|TC|nationals?|area ?qualifiers?|championships?|finals?|worlds?)\b/i.test(t) ? 3 : 1;
 }
 
+/** Punkte eines Decks: Platz mal Gewicht des Turniers. */
+const deckPunkte = (d) => punkteFuer(platzAus(d.placement)) * gewicht(d.tournament, d.host);
+
 /** Rangliste nach Platzierungspunkten. [decks]: {leaderId, placement, tournament, host}. */
 function ranglisteNachPlatzierung(decks) {
   const je = new Map();
@@ -265,7 +268,7 @@ function ranglisteNachPlatzierung(decks) {
   for (const d of decks) {
     if (!LEADER_RE.test(d.leaderId ?? "")) continue;
     const platz = platzAus(d.placement);
-    const p = punkteFuer(platz) * gewicht(d.tournament, d.host);
+    const p = deckPunkte(d);
     if (!je.has(d.leaderId)) je.set(d.leaderId, { n: 0, p: 0, erste: 0, top8: 0 });
     const e = je.get(d.leaderId);
     e.n++;
@@ -308,5 +311,6 @@ module.exports = {
   limitlessSets,
   platzAus,
   punkteFuer,
+  deckPunkte,
   ranglisteNachPlatzierung,
 };

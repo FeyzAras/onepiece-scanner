@@ -158,19 +158,21 @@ function waehleAus(sortiert, neuestesSet) {
 }
 
 /**
- * Nummern aller Leader aus dem Katalog. Bei einzelnen Decks fehlt in der Quelle die
+ * Nummern, die laut Katalog KEINE Leader sind. Bei einzelnen Decks fehlt in der Quelle die
  * Leader-Zeile, dann steht dort eine gewoehnliche Figur - die gehoert nicht in die Rangliste.
+ *
+ * Bewusst so herum: Ein Leader aus einem ganz neuen Produkt fehlt im Katalog noch (so ST-37
+ * und ST-38 im Dezember 2026), wird aber schon gespielt. Er soll in der Rangliste stehen.
  */
-function leaderNummern() {
-  const karten = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "docs", "data", "cards.json"), "utf8"));
-  return new Set(karten.filter((k) => k.cardType === "LEADER").map((k) => k.baseId));
+function keineLeader(karten) {
+  return new Set(karten.filter((k) => k.cardType !== "LEADER").map((k) => k.baseId));
 }
 
 /** Rangliste der Leader je Set und Format, neuestes zuerst. */
-function baueRanglisten(decks, leader) {
+function baueRanglisten(decks, ausgeschlossen) {
   const gruppen = new Map();
   for (const d of decks) {
-    if (d.set === "?" || !leader.has(d.leaderId)) continue;
+    if (d.set === "?" || !d.leaderId || ausgeschlossen.has(d.leaderId)) continue;
     const key = `${d.set}|${d.format}`;
     if (!gruppen.has(key)) gruppen.set(key, []);
     gruppen.get(key).push(d);
@@ -257,7 +259,8 @@ async function main() {
 
   // Rangliste der Leader aus ALLEN Decks, nicht aus der gekuerzten Auswahl - sonst haette
   // jeder haeufige Archetyp gleich viele
-  const ranglisten = baueRanglisten(all, leaderNummern());
+  const katalog = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "docs", "data", "cards.json"), "utf8"));
+  const ranglisten = baueRanglisten(all, keineLeader(katalog));
   for (const r of ranglisten.slice(0, 2)) {
     console.log(
       `Rangliste ${r.s} ${r.f}: ${r.n} Decks aus ${r.t} Turnieren - ` +
@@ -273,19 +276,24 @@ async function main() {
       name: "onepiecetopdecks.com",
       urls: [{ set: "alle", title: "Deck-Listen", url: "https://onepiecetopdecks.com/deck-list/" }],
     },
-    decks: auswahl.map((d) => ({
-      n: d.name,
-      l: d.leaderId,
-      d: d.date,
-      r: d.region,
-      p: d.player,
-      pl: d.placement,
-      t: d.tournament,
-      h: d.host,
-      s: d.set,
-      f: d.format === "Japanisch" ? "jp" : "en",
-      c: d.cards.map((c) => `${c.qty}x${c.id}`).join(" "),
-    })),
+    decks: auswahl.map((d) => {
+      const punkte = M.deckPunkte(d);
+      return {
+        n: d.name,
+        l: d.leaderId,
+        d: d.date,
+        r: d.region,
+        p: d.player,
+        pl: d.placement,
+        t: d.tournament,
+        h: d.host,
+        s: d.set,
+        f: d.format === "Japanisch" ? "jp" : "en",
+        // Platzierungspunkte: danach ordnet die App die Listen eines Leaders. Fehlt = 1.
+        ...(punkte > 1 ? { w: punkte } : {}),
+        c: d.cards.map((c) => `${c.qty}x${c.id}`).join(" "),
+      };
+    }),
     // Seit v0.17.0; aeltere App-Fassungen uebergehen den Schluessel
     ranglisten,
   };
@@ -301,6 +309,6 @@ async function main() {
   console.log(`             ${OUT} (${mb} MB)`);
 }
 
-module.exports = { describe, parseRows, waehleAus, baueRanglisten, MAX_JE_ARCHETYP, MAX_NEUESTES_SET };
+module.exports = { describe, parseRows, waehleAus, keineLeader, baueRanglisten, MAX_JE_ARCHETYP, MAX_NEUESTES_SET };
 
 if (require.main === module) main();

@@ -84,7 +84,10 @@ function schreibe(datei, inhalt) {
 }
 
 async function main() {
-  const archiv = leseJson(ARCHIV, { turniere: {} }).turniere ?? {};
+  const gespeichert = leseJson(ARCHIV, {});
+  const archiv = gespeichert.turniere ?? {};
+  // Leader-Namen aus der Quelle: Die App kennt neue Leader erst mit dem naechsten App-Update
+  const namen = gespeichert.namen ?? {};
   const vorher = Object.keys(archiv).length;
 
   const liste = await hole("/tournaments?game=OP&limit=500");
@@ -106,6 +109,9 @@ async function main() {
         continue;
       }
       archiv[t.id] = eintrag;
+      for (const s of ergebnis) {
+        if (s.deck?.name && M.LEADER_RE.test(s.deck.id ?? "")) namen[s.deck.id] = s.deck.name;
+      }
       console.log(`  ${eintrag.d} ${eintrag.s} ${eintrag.n}: ${eintrag.z} Spieler, ${partien.length} Partien`);
     } catch (e) {
       fehler++;
@@ -127,7 +133,9 @@ async function main() {
   const zeilen = Object.keys(archiv)
     .sort((a, b) => archiv[a].d.localeCompare(archiv[b].d) || a.localeCompare(b))
     .map((id) => `${JSON.stringify(id)}:${JSON.stringify(archiv[id])}`);
-  schreibe(ARCHIV, `{"turniere":{\n${zeilen.join(",\n")}\n}}\n`);
+  const alleNamen = Object.fromEntries(Object.entries(namen).sort(([a], [b]) => a.localeCompare(b)));
+  schreibe(ARCHIV, `{"namen":${JSON.stringify(alleNamen)},\n"turniere":{\n${zeilen.join(",\n")}\n}}\n`);
+  const gezeigt = new Set(sets.flatMap((s) => s.leader.map((l) => l.l)));
 
   schreibe(
     OUT,
@@ -135,6 +143,7 @@ async function main() {
       stand: new Date().toISOString().slice(0, 10),
       quelle: { name: "Limitless", url: "https://play.limitlesstcg.com/tournaments/completed?game=OP" },
       minPartien: M.MIN_PARTIEN,
+      namen: Object.fromEntries(Object.entries(alleNamen).filter(([id]) => gezeigt.has(id))),
       sets,
     }),
   );
