@@ -7,6 +7,7 @@ import 'collection_export.dart';
 import 'collection_store.dart';
 import 'collection_view.dart';
 import 'datei_ablage.dart';
+import 'spiel.dart';
 import 'widgets.dart';
 
 enum ExportAktion { speichern, teilen, kopieren }
@@ -40,18 +41,21 @@ ExportInhalt exportInhalt({
   String priceAsOf = '',
   String? sicherungRoh,
   DateTime? am,
+  Spiel spiel = Spiel.onePiece,
 }) {
   final name = CollectionExport.dateiname(
     format,
     ordnerName: format == ExportFormat.sicherung ? null : ordnerName,
     am: am,
+    spiel: spiel,
   );
   switch (format) {
     case ExportFormat.cardmarket:
-      final text = CollectionExport.buildCardmarketCsv(entries: eintraege, priceOf: preisVon, versionVon: versionVon);
+      final text = CollectionExport.buildCardmarketCsv(
+          entries: eintraege, priceOf: preisVon, versionVon: versionVon, spiel: spiel);
       return ExportInhalt(name: name, mime: format.mime, bytes: DateiAblage.bytes(text), text: text, karten: eintraege.length);
     case ExportFormat.wunschliste:
-      final text = CollectionExport.buildWunschliste(eintraege);
+      final text = CollectionExport.buildWunschliste(eintraege, spiel: spiel);
       return ExportInhalt(name: name, mime: format.mime, bytes: DateiAblage.bytes(text), text: text, karten: eintraege.length);
     case ExportFormat.tabelle:
       final text = CollectionExport.buildCsv(
@@ -60,6 +64,7 @@ ExportInhalt exportInhalt({
         folderName: ordnerNameVon,
         choiceOf: wahlVon,
         priceAsOf: priceAsOf,
+        spiel: spiel,
       );
       // Mit BOM, sonst zeigt Excel die Umlaute falsch an
       return ExportInhalt(
@@ -83,6 +88,7 @@ Future<void> zeigeExportBlatt(
   required int? Function(OpCard card) wahlVon,
   required KartenVersion? Function(OpCard card) versionVon,
   String priceAsOf = '',
+  Spiel spiel = Spiel.onePiece,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   final wahl = await showModalBottomSheet<({ExportFormat format, String? ordnerId, ExportAktion aktion})>(
@@ -90,7 +96,7 @@ Future<void> zeigeExportBlatt(
     backgroundColor: kSurface,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-    builder: (_) => _ExportBlatt(eintraege: eintraege, ordner: ordner, ordnerVorwahl: ordnerVorwahl),
+    builder: (_) => _ExportBlatt(eintraege: eintraege, ordner: ordner, ordnerVorwahl: ordnerVorwahl, spiel: spiel),
   );
   if (wahl == null) return;
 
@@ -104,7 +110,7 @@ Future<void> zeigeExportBlatt(
   try {
     String? roh;
     if (format == ExportFormat.sicherung) {
-      roh = await CollectionStore.exportRaw();
+      roh = await CollectionStore.exportRaw(spiel: spiel);
       if (roh == null || roh.isEmpty) {
         messenger.showSnackBar(const SnackBar(content: Text('Es gibt noch keine gespeicherte Sammlung zum Sichern.')));
         return;
@@ -120,6 +126,7 @@ Future<void> zeigeExportBlatt(
       ordnerName: ordnerId == null ? null : ordnerNameVon(ordnerId),
       priceAsOf: priceAsOf,
       sicherungRoh: roh,
+      spiel: spiel,
     );
 
     switch (wahl.aktion) {
@@ -130,7 +137,7 @@ Future<void> zeigeExportBlatt(
           duration: const Duration(seconds: 5),
         ));
       case ExportAktion.teilen:
-        await DateiAblage.teilen(name: inhalt.name, mime: inhalt.mime, inhalt: inhalt.bytes, text: _teilText(format, inhalt));
+        await DateiAblage.teilen(name: inhalt.name, mime: inhalt.mime, inhalt: inhalt.bytes, text: _teilText(format, inhalt, spiel));
       case ExportAktion.speichern:
         final gespeichert = await DateiAblage.inDownloads(name: inhalt.name, mime: inhalt.mime, inhalt: inhalt.bytes);
         if (gespeichert == null) {
@@ -139,7 +146,7 @@ Future<void> zeigeExportBlatt(
             content: Text('Direktes Speichern geht erst ab Android 10 – wähle im Teilen-Dialog, wohin die Datei soll.'),
             duration: Duration(seconds: 5),
           ));
-          await DateiAblage.teilen(name: inhalt.name, mime: inhalt.mime, inhalt: inhalt.bytes, text: _teilText(format, inhalt));
+          await DateiAblage.teilen(name: inhalt.name, mime: inhalt.mime, inhalt: inhalt.bytes, text: _teilText(format, inhalt, spiel));
           return;
         }
         messenger.showSnackBar(SnackBar(
@@ -166,19 +173,20 @@ Future<void> zeigeExportBlatt(
 
 int _zeilen(String text) => text.isEmpty ? 0 : '\n'.allMatches(text.trimRight()).length + 1;
 
-String _teilText(ExportFormat format, ExportInhalt inhalt) => switch (format) {
-      ExportFormat.cardmarket => 'One Piece Sammlung für Cardmarket: ${inhalt.karten} Karten.',
+String _teilText(ExportFormat format, ExportInhalt inhalt, Spiel spiel) => switch (format) {
+      ExportFormat.cardmarket => '${spiel.kurz} Sammlung für Cardmarket: ${inhalt.karten} Karten.',
       ExportFormat.wunschliste => inhalt.text,
-      ExportFormat.tabelle => 'One Piece Sammlung: ${inhalt.karten} Karten.',
-      ExportFormat.sicherung => 'Sicherung der One Piece Sammlung – zum Wiedereinlesen in die App.',
+      ExportFormat.tabelle => '${spiel.kurz} Sammlung: ${inhalt.karten} Karten.',
+      ExportFormat.sicherung => 'Sicherung der ${spiel.kurz} Sammlung – zum Wiedereinlesen in die App.',
     };
 
 class _ExportBlatt extends StatefulWidget {
   final List<CollectionEntry> eintraege;
   final List<ScanFolder> ordner;
   final String? ordnerVorwahl;
+  final Spiel spiel;
 
-  const _ExportBlatt({required this.eintraege, required this.ordner, this.ordnerVorwahl});
+  const _ExportBlatt({required this.eintraege, required this.ordner, this.ordnerVorwahl, required this.spiel});
 
   @override
   State<_ExportBlatt> createState() => _ExportBlattState();
@@ -246,7 +254,7 @@ class _ExportBlattState extends State<_ExportBlatt> {
                         contentPadding: EdgeInsets.zero,
                         activeColor: kGold,
                         title: Text(f.label, style: const TextStyle(fontSize: 14)),
-                        subtitle: Text(f.beschreibung, style: const TextStyle(fontSize: 11.5, color: kDim, height: 1.3)),
+                        subtitle: Text(f.beschreibungFuer(widget.spiel), style: const TextStyle(fontSize: 11.5, color: kDim, height: 1.3)),
                       ),
                   ],
                 ),

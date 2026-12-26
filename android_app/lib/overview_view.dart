@@ -5,6 +5,7 @@ import 'collection_view.dart';
 import 'line_chart.dart';
 import 'price_history.dart';
 import 'set_progress.dart';
+import 'spiel.dart';
 import 'widgets.dart';
 import 'wishlist.dart';
 import 'wishlist_view.dart';
@@ -29,8 +30,15 @@ class OverviewView extends StatefulWidget {
   /// Mehrere Karten vormerken, mit Rueckmeldung (liegt in main.dart).
   final void Function(Map<String, int> karten) aufWunschliste;
 
+  final Spiel spiel;
+
+  /// Ganz unten, z.B. woher die Daten stammen.
+  final Widget? fuss;
+
   const OverviewView({
     super.key,
+    this.spiel = Spiel.onePiece,
+    this.fuss,
     required this.entries,
     required this.katalog,
     required this.priceOf,
@@ -84,7 +92,13 @@ class _OverviewViewState extends State<OverviewView> {
     final ids = widget.entries.map((e) => e.card.id).toList();
     final codes = ids.map((id) => id.split('-').first).toSet();
     final historien = await widget.historyStore.ladenMehrere(codes, erzwingen: neu);
-    final verlauf = WertVerlauf.berechnen(kartenIds: ids, historien: historien);
+    final verlauf = WertVerlauf.berechnen(
+      kartenIds: ids,
+      historien: historien,
+      preisHeute: widget.spiel.verlaufAbCent == 0
+          ? null
+          : (id) => switch (widget.karteVon(id)) { null => 0, final k => widget.priceOf(k) },
+    );
 
     if (!mounted) return;
     setState(() {
@@ -95,6 +109,8 @@ class _OverviewViewState extends State<OverviewView> {
   }
 
   List<SetFortschritt> get _fortschritt {
+    // Im Hintergrund nicht rechnen - nach jedem Scan waeren das bei Magic 100.000 Karten
+    if (!widget.aktiv) return _sets ?? const [];
     final signatur = Object.hash(_signatur, widget.katalog.length);
     if (_sets == null || _setsFuer != signatur) {
       _sets = SetProgress.berechnen(
@@ -125,6 +141,7 @@ class _OverviewViewState extends State<OverviewView> {
           _wertKarte(),
           const SizedBox(height: 12),
           WunschlistenKarte(
+            spiel: widget.spiel,
             wunschliste: widget.wunschliste,
             karteVon: widget.karteVon,
             preisVon: widget.priceOf,
@@ -144,9 +161,9 @@ class _OverviewViewState extends State<OverviewView> {
             ],
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Gezählt werden Grundkarten; Alt-Arts stehen jeweils daneben.',
-            style: TextStyle(fontSize: 11, color: kDim),
+          Text(
+            'Gezählt werden Grundkarten; ${widget.spiel.extraWort} stehen jeweils daneben.',
+            style: const TextStyle(fontSize: 11, color: kDim),
           ),
           const SizedBox(height: 10),
           for (final s in angefangen) _setZeile(s),
@@ -155,7 +172,18 @@ class _OverviewViewState extends State<OverviewView> {
               padding: EdgeInsets.symmetric(vertical: 12),
               child: Text('Noch keine Karten gescannt.', style: TextStyle(color: kDim)),
             ),
-          if (sets.length > angefangen.length)
+          if (sets.length > angefangen.length && sets.length > 80)
+            // So viele Zeilen auf einmal aufzubauen dauert - eigene Seite mit Suche
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('Weitere Sets (${sets.length - angefangen.length})',
+                  style: const TextStyle(fontSize: 13, color: kDim)),
+              trailing: const Icon(Icons.chevron_right, color: kDim),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => _AlleSetsSeite(sets: sets.where((s) => !s.angefangen).toList(), zeile: _setZeile),
+              )),
+            )
+          else if (sets.length > angefangen.length)
             Theme(
               data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
@@ -165,6 +193,7 @@ class _OverviewViewState extends State<OverviewView> {
                 children: [for (final s in sets.where((s) => !s.angefangen)) _setZeile(s)],
               ),
             ),
+          if (widget.fuss != null) ...[const SizedBox(height: 18), widget.fuss!],
         ],
       ),
     );
@@ -217,8 +246,11 @@ class _OverviewViewState extends State<OverviewView> {
           Text(
             _ohneNetz
                 ? 'Ohne Internet — der Verlauf erscheint, sobald eine Verbindung besteht.'
-                : 'Was deine heutigen Karten an jedem Tag wert waren. Gerechnet mit der '
-                    'automatisch zugeordneten Druckvariante.',
+                : widget.spiel.verlaufAbCent == 0
+                    ? 'Was deine heutigen Karten an jedem Tag wert waren. Gerechnet mit der '
+                        'automatisch zugeordneten Druckvariante.'
+                    : 'Was deine heutigen Karten an jedem Tag wert waren. Karten, die nie über '
+                        '${widget.spiel.verlaufAbCent} Cent lagen, zählen mit dem heutigen Preis.',
             style: const TextStyle(fontSize: 10.5, color: kDim, height: 1.35),
           ),
           if (verlauf != null && verlauf.length >= 2) _werteListe(verlauf),
@@ -287,6 +319,7 @@ class _OverviewViewState extends State<OverviewView> {
       onTap: () => Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => SetDetailView(
           fortschritt: s,
+          spiel: widget.spiel,
           priceOf: widget.priceOf,
           wunschliste: widget.wunschliste,
           aufWunschliste: widget.aufWunschliste,
@@ -322,7 +355,7 @@ class _OverviewViewState extends State<OverviewView> {
             Row(
               children: [
                 Text(
-                  s.altGesamt > 0 ? 'Alt-Arts ${s.altBesessen} von ${s.altGesamt}' : '',
+                  s.altGesamt > 0 ? '${widget.spiel.extraWort} ${s.altBesessen} von ${s.altGesamt}' : '',
                   style: const TextStyle(fontSize: 11, color: kDim),
                 ),
                 const Spacer(),
@@ -340,8 +373,64 @@ class _OverviewViewState extends State<OverviewView> {
   }
 }
 
+/// Noch nicht angefangene Sets, wenn es sehr viele sind (Magic, Pokémon).
+class _AlleSetsSeite extends StatefulWidget {
+  final List<SetFortschritt> sets;
+  final Widget Function(SetFortschritt s) zeile;
+
+  const _AlleSetsSeite({required this.sets, required this.zeile});
+
+  @override
+  State<_AlleSetsSeite> createState() => _AlleSetsSeiteState();
+}
+
+class _AlleSetsSeiteState extends State<_AlleSetsSeite> {
+  String _suche = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final w = _suche.trim().toLowerCase();
+    final sets = w.isEmpty
+        ? widget.sets
+        : [
+            for (final s in widget.sets)
+              if (s.code.toLowerCase().contains(w) || s.anzeigename.toLowerCase().contains(w)) s,
+          ];
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(backgroundColor: kSurface, title: const Text('Weitere Sets', style: TextStyle(fontSize: 17))),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+            child: TextField(
+              onChanged: (v) => setState(() => _suche = v),
+              decoration: InputDecoration(
+                hintText: 'Set oder Kürzel suchen …',
+                prefixIcon: const Icon(Icons.search, size: 19, color: kDim),
+                filled: true,
+                fillColor: kRow,
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
+              itemCount: sets.length,
+              itemBuilder: (_, i) => widget.zeile(sets[i]),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Ein Set im Detail: was fehlt, und was es kostet.
 class SetDetailView extends StatelessWidget {
+  final Spiel spiel;
   final SetFortschritt fortschritt;
   final double Function(OpCard card) priceOf;
   final Wunschliste wunschliste;
@@ -349,6 +438,7 @@ class SetDetailView extends StatelessWidget {
 
   const SetDetailView({
     super.key,
+    this.spiel = Spiel.onePiece,
     required this.fortschritt,
     required this.priceOf,
     required this.wunschliste,
@@ -364,8 +454,17 @@ class SetDetailView extends StatelessWidget {
         backgroundColor: kSurface,
         title: Text('${s.code} · ${s.anzeigename}', style: const TextStyle(fontSize: 16)),
       ),
-      body: ListView(
+      // Zeilen erst beim Scrollen aufbauen - ein Magic-Set hat leicht 300 fehlende Karten
+      body: ListView.builder(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+        itemCount: s.komplett ? 1 : 1 + s.fehlend.length,
+        itemBuilder: (context, i) => i == 0 ? _kopf(s) : _karteZeile(context, s.fehlend[i - 1]),
+      ),
+    );
+  }
+
+  Widget _kopf(SetFortschritt s) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
@@ -379,7 +478,7 @@ class SetDetailView extends StatelessWidget {
           FortschrittsBalken(anteil: s.anteil, komplett: s.komplett, hoehe: 8),
           const SizedBox(height: 8),
           if (s.altGesamt > 0)
-            Text('Alt-Arts: ${s.altBesessen} von ${s.altGesamt}', style: const TextStyle(color: kDim, fontSize: 12.5)),
+            Text('${spiel.extraWort}: ${s.altBesessen} von ${s.altGesamt}', style: const TextStyle(color: kDim, fontSize: 12.5)),
           const SizedBox(height: 18),
           if (s.komplett)
             const Row(
@@ -420,12 +519,9 @@ class SetDetailView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            for (final karte in s.fehlend) _karteZeile(context, karte),
           ],
         ],
-      ),
-    );
-  }
+      );
 
   Widget _karteZeile(BuildContext context, OpCard karte) {
     final preis = priceOf(karte);
@@ -442,7 +538,8 @@ class SetDetailView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(karte.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
-                  Text('${karte.id} · ${karte.rarity}', style: const TextStyle(fontSize: 11, color: kDim)),
+                  Text('${karte.id} · ${spiel.istOnePiece ? karte.rarity : spiel.seltenheitKurz(karte.rarity)}',
+                      style: const TextStyle(fontSize: 11, color: kDim)),
                 ],
               ),
             ),

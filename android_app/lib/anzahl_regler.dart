@@ -67,6 +67,10 @@ class ZuletztGescannt extends StatelessWidget {
   final VoidCallback onMinus;
   final VoidCallback onSchliessen;
 
+  /// Andere Ausgabe derselben Karte waehlen - fuer Spiele, in denen sich die Ausgabe nicht
+  /// immer von der Karte ablesen laesst. Null = kein Knopf.
+  final VoidCallback? onAusgabe;
+
   const ZuletztGescannt({
     super.key,
     required this.karte,
@@ -74,6 +78,7 @@ class ZuletztGescannt extends StatelessWidget {
     required this.onPlus,
     required this.onMinus,
     required this.onSchliessen,
+    this.onAusgabe,
   });
 
   @override
@@ -99,8 +104,33 @@ class ZuletztGescannt extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                Text('${karte.baseId} · ${karte.motivName}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: kDim)),
+                if (onAusgabe == null)
+                  Text('${karte.baseId} · ${karte.motivName}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: kDim))
+                else
+                  Tooltip(
+                    message: 'Andere Ausgabe wählen',
+                    child: InkWell(
+                      onTap: onAusgabe,
+                      borderRadius: BorderRadius.circular(6),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                [karte.baseId, if (karte.foil) karte.motivName, karte.produkt ?? ''].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11, color: kGold),
+                              ),
+                            ),
+                            const Icon(Icons.arrow_drop_down, size: 18, color: kGold),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

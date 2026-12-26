@@ -214,7 +214,7 @@ async function main() {
   if (!Object.keys(index.spiele).length) process.exitCode = 1;
 }
 
-module.exports = { argumente, mitAusgaben, ergaenze, verzeichnis };
+module.exports = { argumente, mitAusgaben, meta, ergaenze, verzeichnis };
 
 if (require.main === module) {
   main().catch((e) => {

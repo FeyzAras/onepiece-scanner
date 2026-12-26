@@ -39,10 +39,12 @@ class CardImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final height = width * 88 / 63;
     final placeholder = Container(width: width, height: height, color: const Color(0xFF2B313A));
-    final image = card.img == null
+    // In Listen reicht das kleine Bild - bei Magic ein Zehntel der Datenmenge
+    final url = width <= 130 ? card.imgKlein ?? card.img : card.img;
+    final image = url == null
         ? placeholder
         : CachedNetworkImage(
-            imageUrl: card.img!,
+            imageUrl: url,
             width: width,
             height: height,
             fit: BoxFit.cover,

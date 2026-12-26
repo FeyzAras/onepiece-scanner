@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import 'card_model.dart';
 import 'card_versions.dart';
+import 'druck_karte.dart';
+import 'spiel.dart';
 import 'widgets.dart';
 
 /// Links auf Cardmarket: die Angebote einer Version, nur von Verkaeufern aus Deutschland.
@@ -16,6 +18,8 @@ import 'widgets.dart';
 /// `/Products?idProduct=` aus v0.16.0 fuehrte bei One Piece auf die Anmeldung. Ist die Seite
 /// einer Version nicht sicher bekannt, oeffnet der Knopf die Uebersicht aller Versionen der
 /// Karte - geraten wird nicht. Ohne bekannte Version bleibt die Suche nach der Nummer.
+///
+/// Die anderen Spiele haben eigene Wege, siehe [zielFuerDruck].
 class CardmarketLink {
   static const _kanal = MethodChannel('de.feyzaras.onepiece_scanner/links');
 
@@ -23,21 +27,38 @@ class CardmarketLink {
   static const deutschland = 7;
 
   static const _host = 'www.cardmarket.com';
-  static const _spiel = '/de/OnePiece';
+  static String _pfad(Spiel spiel) => '/de/${spiel.cardmarket}';
 
   /// Produktseite einer Version, nur Angebote von Verkaeufern aus Deutschland.
-  static String angebote(String ausgabePfad, String produktPfad) => Uri.https(
+  static String angebote(String ausgabePfad, String produktPfad, {Spiel spiel = Spiel.onePiece, bool foil = false}) =>
+      Uri.https(
         _host,
-        '$_spiel/Products/Singles/$ausgabePfad/$produktPfad',
-        {'sellerCountry': '$deutschland'},
+        '${_pfad(spiel)}/Products/Singles/$ausgabePfad/$produktPfad',
+        {'sellerCountry': '$deutschland', if (foil) 'isFoil': 'Y'},
+      ).toString();
+
+  /// Kurzadresse eines Produkts. Cardmarket leitet sie bei Magic auf die Produktseite um; bei
+  /// One Piece fuehrte sie auf die Anmeldung - nur verwenden, wo sie belegt ist.
+  static String produkt(int idProduct, {required Spiel spiel, bool foil = false}) => Uri.https(
+        _host,
+        '${_pfad(spiel)}/Products',
+        {'idProduct': '$idProduct', 'sellerCountry': '$deutschland', if (foil) 'isFoil': 'Y'},
+      ).toString();
+
+  /// Karten einer Ausgabe, deren Name so lautet.
+  static String inAusgabe(int idExpansion, String name, {required Spiel spiel}) => Uri.https(
+        _host,
+        '${_pfad(spiel)}/Products/Singles',
+        {'idExpansion': '$idExpansion', 'searchString': name},
       ).toString();
 
   /// Uebersicht aller Versionen einer Karte - [kartenPfad] ohne V-Zusatz.
-  static String versionen(String kartenPfad) => Uri.https(_host, '$_spiel/Cards/$kartenPfad/Versions').toString();
+  static String versionen(String kartenPfad, {Spiel spiel = Spiel.onePiece}) =>
+      Uri.https(_host, '${_pfad(spiel)}/Cards/$kartenPfad/Versions').toString();
 
-  /// Suche nach einer Kartennummer, wenn keine Version bekannt ist.
-  static String suche(String nummer) =>
-      Uri.https(_host, '$_spiel/Products/Search', {'searchString': nummer}).toString();
+  /// Suche nach einer Kartennummer oder einem Namen, wenn keine Version bekannt ist.
+  static String suche(String nummer, {Spiel spiel = Spiel.onePiece}) =>
+      Uri.https(_host, '${_pfad(spiel)}/Products/Search', {'searchString': nummer}).toString();
 
   /// Oeffnet die Adresse als Browser-Tab ueber der App. false, wenn es keinen Browser gibt.
   static Future<bool> oeffnen(String url) async {
@@ -56,6 +77,9 @@ enum CardmarketSeite {
 
   /// Alle Versionen der Karte - die Seite der Version selbst ist nicht sicher bekannt.
   versionen,
+
+  /// Karten dieses Namens in der richtigen Ausgabe.
+  inAusgabe,
 
   /// Die Suche nach der Kartennummer - keine Version bekannt.
   suche,
@@ -89,13 +113,35 @@ KartenVersion? versionFuer(OpCard karte, List<KartenVersion> versionen, {int? wa
 /// Wohin der Link zu einer Version fuehrt: auf ihre Produktseite, wenn Ausgabe und V-Nummer
 /// sicher bekannt sind, sonst auf die Versions-Uebersicht der Karte. Ohne Version oder ohne
 /// Adressteile (Datenstand vor v0.16.1) auf die Suche nach [nummer].
-CardmarketZiel zielFuer(String nummer, KartenVersion? version) {
+CardmarketZiel zielFuer(String nummer, KartenVersion? version, {Spiel spiel = Spiel.onePiece}) {
   final ausgabe = version?.ausgabePfad, produkt = version?.produktPfad, karte = version?.kartenPfad;
   if (ausgabe != null && produkt != null) {
-    return (url: CardmarketLink.angebote(ausgabe, produkt), seite: CardmarketSeite.angebote);
+    return (url: CardmarketLink.angebote(ausgabe, produkt, spiel: spiel), seite: CardmarketSeite.angebote);
   }
-  if (karte != null) return (url: CardmarketLink.versionen(karte), seite: CardmarketSeite.versionen);
-  return (url: CardmarketLink.suche(nummer), seite: CardmarketSeite.suche);
+  if (karte != null) return (url: CardmarketLink.versionen(karte, spiel: spiel), seite: CardmarketSeite.versionen);
+  return (url: CardmarketLink.suche(nummer, spiel: spiel), seite: CardmarketSeite.suche);
+}
+
+/// Wohin der Link bei Magic, Pokémon und Lorcana fuehrt. Dort ist jeder Druck ein eigenes
+/// Produkt, eine Versionswahl gibt es nicht:
+///
+/// * Lorcana: LorcanaJSON nennt die genaue Adresse der Produktseite.
+/// * Magic: die Kurzadresse mit der Produktnummer; Cardmarket leitet sie auf die Seite um.
+/// * Pokémon: Ob die Kurzadresse dort geht, ist nicht belegt. Deshalb die Trefferliste in der
+///   richtigen Ausgabe.
+CardmarketZiel zielFuerDruck(DruckKarte k) {
+  final spiel = k.spiel;
+  final pfad = k.cardmarketPfad?.split('/');
+  if (pfad != null && pfad.length == 2) {
+    return (url: CardmarketLink.angebote(pfad[0], pfad[1], spiel: spiel, foil: k.foil), seite: CardmarketSeite.angebote);
+  }
+  if (spiel.id == Spiel.magic.id && k.idProduct != 0) {
+    return (url: CardmarketLink.produkt(k.idProduct, spiel: spiel, foil: k.foil), seite: CardmarketSeite.angebote);
+  }
+  if (spiel.id == Spiel.pokemon.id && k.set.idExpansion != 0) {
+    return (url: CardmarketLink.inAusgabe(k.set.idExpansion, k.name, spiel: spiel), seite: CardmarketSeite.inAusgabe);
+  }
+  return (url: CardmarketLink.suche(k.name, spiel: spiel), seite: CardmarketSeite.suche);
 }
 
 /// Oeffnet eine Cardmarket-Adresse. Klappt das nicht, bietet ein Dialog die Adresse zum
@@ -141,13 +187,15 @@ class CardmarketAngebote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final version = versionFuer(karte, versionen, wahl: wahl);
-    final ziel = zielFuer(karte.baseId, version);
+    final k = karte;
+    final version = versionFuer(k, versionen, wahl: wahl);
+    final ziel = k is DruckKarte && k.spiel.vieleAusgaben ? zielFuerDruck(k) : zielFuer(k.baseId, version, spiel: k.spiel);
+    final ausgabe = version?.ausgabe ?? (k is DruckKarte ? k.set.name : null);
     final (symbol, text, zeile) = switch (ziel.seite) {
       CardmarketSeite.angebote => (
           Icons.storefront_outlined,
           'Angebote aus Deutschland',
-          ['Cardmarket', 'Verkäufer aus Deutschland', ?version?.ausgabe].join(' · '),
+          ['Cardmarket', 'Verkäufer aus Deutschland', ?ausgabe].join(' · '),
         ),
       CardmarketSeite.versionen => (
           Icons.layers_outlined,
@@ -155,10 +203,16 @@ class CardmarketAngebote extends StatelessWidget {
           'Seite dieser Version nicht sicher bekannt – dort die Version '
               '${version == null ? '' : 'aus ${version.ausgabe} '}wählen',
         ),
+      CardmarketSeite.inAusgabe => (
+          Icons.storefront_outlined,
+          'Auf Cardmarket ansehen',
+          'Öffnet „${karte.name}" in $ausgabe – dort die Karte antippen',
+        ),
       CardmarketSeite.suche => (
           Icons.search,
           'Auf Cardmarket suchen',
-          'Keine Cardmarket-Version bekannt – öffnet die Suche nach ${karte.baseId}',
+          'Keine Cardmarket-Version bekannt – öffnet die Suche nach '
+              '${karte.spiel.vieleAusgaben ? '„${karte.name}"' : karte.baseId}',
         ),
     };
     return Padding(
@@ -187,12 +241,13 @@ class AngeboteSymbol extends StatelessWidget {
 
   /// Kartennummer, fuer die Suche bei einem Datenstand ohne Adressteile.
   final String nummer;
+  final Spiel spiel;
 
-  const AngeboteSymbol({super.key, required this.version, required this.nummer});
+  const AngeboteSymbol({super.key, required this.version, required this.nummer, this.spiel = Spiel.onePiece});
 
   @override
   Widget build(BuildContext context) {
-    final ziel = zielFuer(nummer, version);
+    final ziel = zielFuer(nummer, version, spiel: spiel);
     return IconButton(
       onPressed: () => cardmarketOeffnen(context, ziel.url),
       icon: const Icon(Icons.open_in_new, size: 16),
@@ -200,7 +255,7 @@ class AngeboteSymbol extends StatelessWidget {
       tooltip: switch (ziel.seite) {
         CardmarketSeite.angebote => 'Angebote dieser Version aus Deutschland',
         CardmarketSeite.versionen => 'Alle Versionen auf Cardmarket – Seite dieser Version nicht sicher bekannt',
-        CardmarketSeite.suche => 'Auf Cardmarket nach $nummer suchen',
+        CardmarketSeite.inAusgabe || CardmarketSeite.suche => 'Auf Cardmarket nach $nummer suchen',
       },
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints.tightFor(width: 40, height: 34),

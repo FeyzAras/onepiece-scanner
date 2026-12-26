@@ -8,6 +8,8 @@ import 'card_versions.dart';
 import 'collection_import.dart';
 import 'collection_store.dart';
 import 'csv_reader.dart';
+import 'druck_karte.dart';
+import 'spiel.dart';
 import 'widgets.dart';
 
 /// Wohin die eingelesenen Karten sollen.
@@ -54,6 +56,7 @@ Future<ImportPlan?> showImportSheet(
   required Future<void> Function() onRueckgaengig,
   VoidCallback? onKarteSuchen,
   VersionsDaten? versionen,
+  SpielKatalog? katalog,
 }) {
   return showModalBottomSheet<ImportPlan>(
     context: context,
@@ -71,6 +74,7 @@ Future<ImportPlan?> showImportSheet(
       onRueckgaengig: onRueckgaengig,
       onKarteSuchen: onKarteSuchen,
       versionen: versionen,
+      katalog: katalog,
     ),
   );
 }
@@ -87,7 +91,11 @@ class _ImportSheet extends StatefulWidget {
   /// Fuer Cardmarket-Dateien: Produktnummer -> Version und Motiv.
   final VersionsDaten? versionen;
 
+  /// Katalog eines der anderen Spiele. Null = One Piece.
+  final SpielKatalog? katalog;
+
   const _ImportSheet({
+    this.katalog,
     required this.matcher,
     required this.folders,
     required this.activeFolderId,
@@ -105,6 +113,8 @@ class _ImportSheet extends StatefulWidget {
 class _ImportSheetState extends State<_ImportSheet> {
   final TextEditingController _text = TextEditingController();
   final TextEditingController _ordnerName = TextEditingController();
+
+  Spiel get _spiel => widget.katalog?.spiel ?? Spiel.onePiece;
 
   ImportResult? _ergebnis;
   String? _quelle; // Dateiname, nur zur Anzeige
@@ -165,7 +175,13 @@ class _ImportSheetState extends State<_ImportSheet> {
   void _ausTextfeld() => _auswerten(_text.text, quelle: 'eingefügter Text');
 
   void _auswerten(String text, {required String quelle, ImportFormat? alsFormat}) {
-    final ergebnis = CollectionImport.read(text, matcher: widget.matcher, alsFormat: alsFormat, versionen: widget.versionen);
+    final ergebnis = CollectionImport.read(
+      text,
+      matcher: widget.matcher,
+      alsFormat: alsFormat,
+      versionen: widget.versionen,
+      katalog: widget.katalog,
+    );
     setState(() {
       _laeuft = false;
       _fehler = null;
@@ -215,10 +231,13 @@ class _ImportSheetState extends State<_ImportSheet> {
             const Text('Liste einlesen',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
-            const Text(
-              'Sicherungsdatei, eigener CSV-Export, Deckliste oder einfach eine '
-              'Nummer je Zeile — das Format wird selbst erkannt.',
-              style: TextStyle(fontSize: 12, color: kDim, height: 1.35),
+            Text(
+              _spiel.vieleAusgaben
+                  ? 'Sicherungsdatei, CSV mit Kartennamen (auch aus anderen Apps oder von Cardmarket), '
+                      'Deckliste oder einfach ein Name je Zeile — das Format wird selbst erkannt.'
+                  : 'Sicherungsdatei, eigener CSV-Export, Deckliste oder einfach eine '
+                      'Nummer je Zeile — das Format wird selbst erkannt.',
+              style: const TextStyle(fontSize: 12, color: kDim, height: 1.35),
             ),
             const SizedBox(height: 14),
             if (_ergebnis == null) ..._quelleWaehlen() else ..._vorschau(_ergebnis!),
@@ -286,12 +305,12 @@ class _ImportSheetState extends State<_ImportSheet> {
           maxLines: 8,
           onChanged: (_) => setState(() {}),
           style: const TextStyle(fontSize: 13, fontFamily: 'monospace'),
-          decoration: const InputDecoration(
-            hintText: '4xOP01-001\n2xST01-002\nOP09-004\n…',
-            hintStyle: TextStyle(fontSize: 13, color: kDim),
+          decoration: InputDecoration(
+            hintText: _spiel.importBeispiel,
+            hintStyle: const TextStyle(fontSize: 13, color: kDim),
             filled: true,
             fillColor: kRow,
-            border: OutlineInputBorder(borderSide: BorderSide.none),
+            border: const OutlineInputBorder(borderSide: BorderSide.none),
           ),
         ),
         const SizedBox(height: 10),

@@ -19,7 +19,9 @@ const GLAETTUNG = 100; // so viele gedachte durchschnittliche Spiele zaehlen mit
 const STUFEN = [["S", 0.42], ["A", 0.37], ["B", 0.325], ["C", 0.28]];
 
 function rangliste(eintraege) {
-  const gewertet = eintraege.filter((c) => c.id > 0 && c.game_played_count >= MIN_SPIELE);
+  // Bei frisch erschienenen Kommandeuren zaehlt Playgroup Siege manchmal schneller als Partien
+  // (2026-12-26: 143 Siege in 142 Partien) - solche Eintraege sind nicht zu gebrauchen
+  const gewertet = eintraege.filter((c) => c.id > 0 && c.game_played_count >= MIN_SPIELE && c.game_win_count <= c.game_played_count);
   const spiele = gewertet.reduce((s, c) => s + c.game_played_count, 0);
   const siege = gewertet.reduce((s, c) => s + c.game_win_count, 0);
   const mittel = spiele ? siege / spiele : 0.33;

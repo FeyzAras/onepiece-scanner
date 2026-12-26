@@ -304,6 +304,14 @@ test("MTGTop8: Auswahl der Beispieldecks und Textlisten", () => {
   assert.equal(finde("Gibt es nicht"), null);
 });
 
+test("MTGTop8: Uebersicht eines anderen Formats wird erkannt", () => {
+  const z = (decks, ...w) => ({ decks, typen: w.map((x, i) => ({ a: String(i), n: `T${i}`, w: x })) });
+  assert.equal(T8.istKopie(z(3012, 0.1, 0.08), [undefined, z(3012, 0.1, 0.08)]), true);
+  assert.equal(T8.istKopie(z(196, 0.1, 0.08), [z(3012, 0.1, 0.08)]), false);
+  assert.equal(T8.istKopie(z(3012, 0.1, 0.07), [z(3012, 0.1, 0.08)]), false);
+  assert.equal(T8.istKopie(z(5, 1), [z(5, 1)]), false); // ein einziger Decktyp beweist nichts
+});
+
 test("MTGTop8: Bei Commander steht der Kommandeur im Sideboard der Textliste", () => {
   const archiv = {
     formate: { cEDH: { "2m": { meta: "263", stand: "2026-12-26", decks: 10, typen: [{ a: "1", n: "Kinnan", w: 0.1, g: null }] } } },
@@ -318,7 +326,7 @@ test("MTGTop8: Bei Commander steht der Kommandeur im Sideboard der Textliste", (
 
 test("Playgroup: zu wenige Spiele zaehlen nicht, die Quote wird zur Mitte gezogen", () => {
   const c = (id, name, spiele, siege) => ({ id, name, game_played_count: spiele, game_win_count: siege, global_elo: 1500, pilot_count: 3, playgroup_url: `https://playgroup.gg/commanders/${id}` });
-  const { liste, mittel } = PG.rangliste([c(1, "Viel", 10000, 4500), c(2, "Wenig", 100, 60), c(3, "Kaum", 20, 20), c(-2, "Guest Commander", 5000, 1), c(4, "Schwach", 5000, 1000)]);
+  const { liste, mittel } = PG.rangliste([c(1, "Viel", 10000, 4500), c(2, "Wenig", 100, 60), c(3, "Kaum", 20, 20), c(-2, "Guest Commander", 5000, 1), c(4, "Schwach", 5000, 1000), c(5, "Verzaehlt", 142, 143)]);
   assert.deepEqual(liste.map((x) => x.n), ["Wenig", "Viel", "Schwach"]);
   assert.ok(liste[0].w < 0.55 && liste[0].w > mittel);
   assert.equal(liste[1].st, "S");

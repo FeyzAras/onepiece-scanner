@@ -1,4 +1,5 @@
 import 'card_model.dart';
+import 'druck_karte.dart';
 import 'image_hash.dart';
 
 /// Ergebnis eines Erkennungsversuchs.
@@ -19,10 +20,33 @@ class MatchResult {
   /// Wie sicher die Artwork-Entscheidung war.
   final ArtworkPick artwork;
 
-  const MatchResult(this.card, this.nameConfirmed, this.variants, this.artwork);
+  /// false, wenn nur die Spielkarte feststeht, nicht aber ihre Ausgabe - etwa bei Magic, wenn
+  /// der Name gelesen wurde und die kleine Zeile unten nicht. Der Scanner sieht dann laenger
+  /// hin, bevor er die wahrscheinlichste Ausgabe nimmt.
+  final bool sicher;
 
-  String get how => nameConfirmed ? 'number+name' : 'number';
+  /// Je hoeher, desto mehr passt zusammen. Nur zum Vergleich zweier Treffer derselben Karte.
+  final int punkte;
+
+  const MatchResult(
+    this.card,
+    this.nameConfirmed,
+    this.variants,
+    this.artwork, {
+    this.sicher = true,
+    this.punkte = 0,
+  });
+
+  String get how => !sicher
+      ? 'name'
+      : nameConfirmed
+          ? 'number+name'
+          : 'number';
   bool get hasVariants => variants.length > 1;
+
+  /// Was der Scanner mehrmals lesen muss: die Karte - oder die Spielkarte, solange ihre
+  /// Ausgabe von Bild zu Bild wechseln kann.
+  String get schluessel => card is DruckKarte ? card.gruppe : card.id;
 }
 
 enum ArtworkPick {
@@ -43,7 +67,10 @@ class MatchOutcome {
   final MatchResult? match;
   final String? nameOnlyHint;
 
-  const MatchOutcome({this.match, this.nameOnlyHint});
+  /// Fertiger Hinweis statt "… erkannt", z.B. bei einer Karte aus einem anderen Spiel.
+  final String? hinweis;
+
+  const MatchOutcome({this.match, this.nameOnlyHint, this.hinweis});
 
   bool get hasMatch => match != null;
 }
@@ -138,6 +165,10 @@ class CardMatcher {
   OpCard? byId(String id) => _byId[id.toUpperCase()];
 
   List<OpCard> variantsOf(OpCard card) => _byBaseId[card.baseId.toUpperCase()] ?? [card];
+
+  /// Alle Ausgaben derselben Spielkarte. Bei One Piece traegt jede dieselbe Nummer - das sind
+  /// also dieselben Karten wie [variantsOf].
+  List<OpCard> ausgabenVon(OpCard card) => variantsOf(card);
 
   /// [cameraHash] ist der Bild-Fingerabdruck des aktuellen Kamerabildes. Er entscheidet,
   /// welches Artwork gemeint ist, wenn es zu einer Nummer mehrere gibt.

@@ -1,3 +1,5 @@
+import 'spiel.dart';
+
 /// Wie sicher der Preis der tatsaechlich vorliegenden Druckvariante zugeordnet ist.
 ///
 /// Cardmarket fuehrt pro Kartennummer mehrere Produkte (Originaldruck, Alt-Art,
@@ -143,9 +145,37 @@ class OpCard {
   /// Farbe(n) fuer die Anzeige: "Red" oder "Red/Green".
   String get color => colors.join('/');
 
-  /// Welches Sammelkartenspiel. Aktuell nur One Piece, aber die Sammlung
-  /// gruppiert bereits danach, damit weitere Spiele spaeter dazupassen.
-  String get game => 'One Piece Card Game';
+  /// Zu welchem Sammelkartenspiel die Karte gehoert. Diese Klasse ist die One-Piece-Karte;
+  /// die Karten der anderen Spiele sind [DruckKarte]n (druck_karte.dart).
+  Spiel get spiel => Spiel.onePiece;
+
+  String get game => spiel.name;
+
+  /// Schluessel der Spielkarte, zu der dieser Druck gehoert. Bei One Piece ist das die
+  /// Kartennummer; bei Magic tragen alle Ausgaben von "Sol Ring" denselben Schluessel.
+  String get gruppe => baseId.toUpperCase();
+
+  /// Deutscher Name, wenn er sich vom englischen unterscheidet.
+  String? get nameDe => null;
+
+  /// Kleines Bild fuer Listen. Wo es keins gibt, das grosse.
+  String? get imgKlein => img;
+
+  /// Kartenart zum Anzeigen, ausgeschrieben: "Legendary Creature — Elf Druid".
+  String get typText => cardType;
+
+  /// Foil- oder Reverse-Holo-Fassung eines Drucks.
+  bool get foil => false;
+
+  /// Gehoert nicht zum Grundset: Parallelen, geheime Karten, Sonderdrucke. Ein Set gilt auch
+  /// ohne sie als komplett.
+  bool get zusatz => alt;
+
+  /// Cardmarkets Produktnummer, soweit der Katalog sie kennt.
+  int? get produktNr => price?.idProduct;
+
+  /// Platz im Katalog in Album-Reihenfolge, oder -1, wenn er sich aus der Nummer ergibt.
+  int get ordnung => -1;
 
   /// Set-Kuerzel aus der Kartennummer, z.B. 'OP17' aus 'OP17-113'.
   String get setCode {
@@ -219,6 +249,20 @@ class OpCard {
     final einzeln = j['color'];
     return einzeln is String && einzeln.isNotEmpty ? [einzeln] : const [];
   }
+}
+
+/// Fertige Textzeilen fuer Listen.
+extension KartenZeilen on OpCard {
+  /// "OP01-001 · Parallele · SR", bei Spielen mit vielen Ausgaben ohne das nichtssagende
+  /// "Normal": "NEO-266 · R".
+  String get kurzzeile => [
+        baseId,
+        if (!spiel.vieleAusgaben || motivName != 'Normal') motivName,
+        if (rarity.isNotEmpty) spiel.seltenheitKurz(rarity),
+      ].join(' · ');
+
+  /// Farben ausgeschrieben: "Rot/Grün".
+  String get farbText => colors.map(spiel.farbName).join('/');
 }
 
 /// Platz eines Motivs: Nummer -> 0, Nummer-ALT -> 1, Nummer-ALTk -> k; -1 sonst.

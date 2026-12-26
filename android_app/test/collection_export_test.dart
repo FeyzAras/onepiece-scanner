@@ -128,7 +128,7 @@ void main() {
         folderName: (_) => 'Meine Sammlung',
         priceAsOf: '2026-11-12',
       );
-      expect(zeilen(inhalt).first, startsWith('# One Piece Scanner'));
+      expect(zeilen(inhalt).first, startsWith('# TCG Scanner – Sammlung One Piece'));
       expect(zeilen(inhalt).first, contains('2026-11-12'));
     });
   });

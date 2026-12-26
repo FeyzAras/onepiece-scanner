@@ -13,7 +13,14 @@ import 'deck_model.dart';
 class MeinDeck {
   final String id;
   final String name;
+  /// Leader, bei Magic der Commander.
   final String? leaderId;
+
+  /// Zweiter Commander (Magic, "Partner" oder Hintergrund).
+  final String? partnerId;
+
+  /// Spielformat, z.B. "commander" oder "standard" (DeckFormat.id). Null bei One Piece.
+  final String? format;
   final Map<String, int> karten;
   final DateTime geaendert;
 
@@ -21,17 +28,29 @@ class MeinDeck {
     required this.id,
     required this.name,
     this.leaderId,
+    this.partnerId,
+    this.format,
     this.karten = const {},
     required this.geaendert,
   });
 
   int get anzahl => karten.values.fold(0, (s, n) => s + n);
 
-  MeinDeck kopieMit({String? name, String? leaderId, bool ohneLeader = false, Map<String, int>? karten}) =>
+  MeinDeck kopieMit({
+    String? name,
+    String? leaderId,
+    bool ohneLeader = false,
+    String? partnerId,
+    bool ohnePartner = false,
+    String? format,
+    Map<String, int>? karten,
+  }) =>
       MeinDeck(
         id: id,
         name: name ?? this.name,
         leaderId: ohneLeader ? null : (leaderId ?? this.leaderId),
+        partnerId: ohnePartner ? null : (partnerId ?? this.partnerId),
+        format: format ?? this.format,
         karten: karten ?? this.karten,
         geaendert: DateTime.now(),
       );
@@ -40,6 +59,8 @@ class MeinDeck {
         'id': id,
         'name': name,
         if (leaderId != null) 'leader': leaderId,
+        if (partnerId != null) 'partner': partnerId,
+        if (format != null) 'format': format,
         'cards': karten,
         'at': geaendert.millisecondsSinceEpoch,
       };
@@ -59,6 +80,8 @@ class MeinDeck {
       id: id,
       name: j['name'] is String && (j['name'] as String).isNotEmpty ? j['name'] as String : 'Deck',
       leaderId: j['leader'] is String ? j['leader'] as String : null,
+      partnerId: j['partner'] is String ? j['partner'] as String : null,
+      format: j['format'] is String ? j['format'] as String : null,
       karten: karten,
       geaendert: DateTime.fromMillisecondsSinceEpoch((j['at'] as num?)?.toInt() ?? 0),
     );
@@ -89,13 +112,27 @@ class MeineDecks extends ChangeNotifier {
   }
 
   /// Legt ein Deck an und gibt seine ID zurueck.
-  String anlegen({required String name, String? leaderId, Map<String, int> karten = const {}}) {
+  String anlegen({
+    required String name,
+    String? leaderId,
+    String? partnerId,
+    String? format,
+    Map<String, int> karten = const {},
+  }) {
     var id = DateTime.now().microsecondsSinceEpoch.toString();
     while (deck(id) != null) {
       id = '${id}x';
     }
     _decks = [
-      MeinDeck(id: id, name: name, leaderId: leaderId, karten: {...karten}, geaendert: DateTime.now()),
+      MeinDeck(
+        id: id,
+        name: name,
+        leaderId: leaderId,
+        partnerId: partnerId,
+        format: format,
+        karten: {...karten},
+        geaendert: DateTime.now(),
+      ),
       ..._decks,
     ];
     _geaendert();

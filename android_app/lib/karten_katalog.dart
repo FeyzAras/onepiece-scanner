@@ -1,5 +1,7 @@
 import 'card_model.dart';
+import 'druck_karte.dart';
 import 'karten_suche.dart';
+import 'spiel.dart';
 
 /// Sortierung im Reiter "Karten" - angelehnt an Cardmarkets Kartenliste.
 enum KatalogSortierung { nummer, preisAuf, preisAb, nameAuf, nameAb, seltenheit }
@@ -34,6 +36,17 @@ extension MotivFilterLabel on MotivFilter {
         MotivFilter.normal => 'Nur Normal',
         MotivFilter.alternativ => 'Parallelen & SP',
       };
+
+  /// Bei Magic, Pokémon und Lorcana gibt es keine Parallelen, dafuer viele Ausgaben je Karte.
+  String labelFuer(Spiel spiel) => !spiel.vieleAusgaben
+      ? (this == MotivFilter.alternativ && !spiel.istOnePiece ? 'Nur Parallelen' : label)
+      : switch (this) {
+          MotivFilter.alle => 'Alle Ausgaben',
+          _ => 'Jede Karte einmal',
+        };
+
+  static List<MotivFilter> fuer(Spiel spiel) =>
+      spiel.vieleAusgaben ? const [MotivFilter.alle, MotivFilter.normal] : MotivFilter.values;
 }
 
 enum BesitzFilter { alle, besessen, fehlend }
@@ -163,6 +176,10 @@ class KartenKatalog {
 
   /// Nummernfolge wie im Sammelalbum: Set, Kartennummer, Motiv.
   static int nummernVergleich(OpCard a, OpCard b) {
+    if (a.ordnung >= 0 && b.ordnung >= 0) {
+      final o = a.ordnung.compareTo(b.ordnung);
+      return o != 0 ? o : a.motivIndex.compareTo(b.motivIndex);
+    }
     final s = _setVergleich(a.setCode, b.setCode);
     if (s != 0) return s;
     final n = a.baseId.compareTo(b.baseId);
@@ -170,8 +187,10 @@ class KartenKatalog {
   }
 
   /// Set-Codes des Katalogs, neueste zuerst innerhalb jeder Gruppe (OP18, OP17 ... EB05 ...).
+  /// Die Kataloge der anderen Spiele sind schon sortiert.
   static List<String> setCodes(Iterable<OpCard> katalog) {
     final codes = katalog.map((k) => k.setCode).toSet().toList();
+    if (katalog.isNotEmpty && katalog.first.ordnung >= 0) return codes;
     codes.sort((a, b) {
       final x = setSchluessel(a), y = setSchluessel(b);
       final g = x.$1.compareTo(y.$1);
@@ -185,13 +204,19 @@ class KartenKatalog {
   /// Karten ohne Preis stehen bei der Preissortierung in beiden Richtungen am Ende - wie
   /// bei Cardmarket, wo Artikel ohne Angebot nach hinten rutschen. Mit einer Preisspanne
   /// fallen sie heraus, sie haben ja keinen Preis in der Spanne.
+  ///
+  /// [sucht] prueft die Suchanfrage - fuer die grossen Kataloge [SpielKatalog.pruefer].
   static List<OpCard> anwenden(
     List<OpCard> katalog,
     KatalogFilter f,
     KatalogSortierung sortierung, {
     required double Function(OpCard card) preisVon,
     required int Function(OpCard card) besitzVon,
+    bool Function(OpCard card)? sucht,
   }) {
+    final passtZurSuche = sucht ?? (OpCard k) => KartenSuche.passt(k, f.suche);
+    final jeKarteEinmal =
+        f.motive == MotivFilter.normal && katalog.isNotEmpty && katalog.first.spiel.vieleAusgaben ? <SpielKarte>{} : null;
     final preise = <OpCard, double>{};
     double preis(OpCard k) => preise[k] ??= preisVon(k);
 
@@ -199,9 +224,12 @@ class KartenKatalog {
     for (final k in katalog) {
       if (f.set != null && !imSet(k, f.set!)) continue;
       if (f.seltenheiten.isNotEmpty && !f.seltenheiten.contains(k.rarity)) continue;
-      if (f.farben.isNotEmpty && !k.colors.any(f.farben.contains)) continue;
+      if (f.farben.isNotEmpty &&
+          !(k.colors.isEmpty ? f.farben.contains(Spiel.farblos) : k.colors.any(f.farben.contains))) {
+        continue;
+      }
       if (f.typen.isNotEmpty && !f.typen.contains(k.cardType.toUpperCase())) continue;
-      if (f.motive == MotivFilter.normal && k.alt) continue;
+      if (jeKarteEinmal == null && f.motive == MotivFilter.normal && k.alt) continue;
       if (f.motive == MotivFilter.alternativ && !k.alt) continue;
       if (f.besitz != BesitzFilter.alle) {
         final hat = besitzVon(k) > 0;
@@ -216,7 +244,9 @@ class KartenKatalog {
         if (f.preisVon != null && cent < (f.preisVon! * 100).round()) continue;
         if (f.preisBis != null && cent > (f.preisBis! * 100).round()) continue;
       }
-      if (!KartenSuche.passt(k, f.suche)) continue;
+      if (!passtZurSuche(k)) continue;
+      // Der Katalog beginnt mit dem neuesten Set - die erste Ausgabe ist die neueste
+      if (jeKarteEinmal != null && k is DruckKarte && !jeKarteEinmal.add(k.karte)) continue;
       treffer.add(k);
     }
 
@@ -227,17 +257,25 @@ class KartenKatalog {
       return c != 0 ? c : nummernVergleich(a, b);
     }
 
+    // Einmal je Karte statt zweimal je Vergleich - bei 100.000 Karten der Unterschied zwischen
+    // sofort und sekundenlang
+    final namen = <OpCard, String>{};
+    String name(OpCard k) => namen[k] ??= k.name.toLowerCase();
+
     /// Bei gleichem Namen bleibt es in beiden Richtungen bei der Nummernfolge.
     int nachName(OpCard a, OpCard b, {bool auf = true}) {
-      final c = auf
-          ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
-          : b.name.toLowerCase().compareTo(a.name.toLowerCase());
+      final c = auf ? name(a).compareTo(name(b)) : name(b).compareTo(name(a));
       return c != 0 ? c : nummernVergleich(a, b);
     }
 
+    final raenge = <String, int>{};
+    int rang(OpCard k) => raenge[k.rarity] ??=
+        k.spiel.istOnePiece ? seltenheitsRang(k.rarity) : k.spiel.seltenheitsRang(k.rarity);
+
     switch (sortierung) {
       case KatalogSortierung.nummer:
-        treffer.sort(nummernVergleich);
+        // Die Kataloge der anderen Spiele stehen schon in dieser Reihenfolge
+        if (treffer.isNotEmpty && treffer.first.ordnung < 0) treffer.sort(nummernVergleich);
       case KatalogSortierung.preisAuf:
         treffer.sort((a, b) => nachPreis(a, b, auf: true));
       case KatalogSortierung.preisAb:
@@ -248,7 +286,7 @@ class KartenKatalog {
         treffer.sort((a, b) => nachName(a, b, auf: false));
       case KatalogSortierung.seltenheit:
         treffer.sort((a, b) {
-          final r = seltenheitsRang(a.rarity).compareTo(seltenheitsRang(b.rarity));
+          final r = rang(a).compareTo(rang(b));
           if (r != 0) return r;
           // Gleiche Seltenheit: Parallelen vor Normalversionen, dann die teurere zuerst
           if (a.alt != b.alt) return a.alt ? -1 : 1;
@@ -258,32 +296,15 @@ class KartenKatalog {
     return treffer;
   }
 
-  /// Deutsche Namen fuer Farben und Typen des Katalogs.
-  static const farbNamen = {
-    'Red': 'Rot',
-    'Green': 'Grün',
-    'Blue': 'Blau',
-    'Purple': 'Lila',
-    'Black': 'Schwarz',
-    'Yellow': 'Gelb',
-  };
-
-  static const typNamen = {
-    'LEADER': 'Leader',
-    'CHARACTER': 'Charakter',
-    'EVENT': 'Event',
-    'STAGE': 'Stage',
-  };
-
-  static const _anzeigeFolge = ['C', 'UC', 'R', 'SR', 'SEC', 'L', 'SP CARD', 'TR', 'P'];
-
   /// Seltenheiten in der gewohnten Reihenfolge (C, UC, R, SR, SEC, L, SP, TR, P), nur die
   /// im Katalog vorkommenden; unbekannte hinten.
   static List<String> seltenheiten(Iterable<OpCard> katalog) {
+    if (katalog.isEmpty) return const [];
+    final folge = katalog.first.spiel.seltenheiten.keys.toList();
     final vorhanden = katalog.map((k) => k.rarity).where((r) => r.isNotEmpty).toSet().toList();
     int platz(String r) {
-      final i = _anzeigeFolge.indexOf(r.toUpperCase());
-      return i < 0 ? _anzeigeFolge.length : i;
+      final i = folge.indexOf(r);
+      return i < 0 ? folge.length : i;
     }
 
     vorhanden.sort((a, b) {
@@ -292,7 +313,4 @@ class KartenKatalog {
     });
     return vorhanden;
   }
-
-  /// Seltenheit fuer die Anzeige: "SP CARD" -> "SP".
-  static String seltenheitKurz(String rarity) => rarity.toUpperCase() == 'SP CARD' ? 'SP' : rarity;
 }

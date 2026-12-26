@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 
+import 'dart:async';
+
+import 'ausgaben_wahl.dart';
 import 'card_model.dart';
 import 'collection_store.dart';
+import 'druck_karte.dart';
+import 'spiel.dart';
 import 'widgets.dart';
 
 /// Karten im Katalog finden - nach Name, Nummer, Set, Seltenheit, Produkt oder Motiv.
@@ -81,12 +86,21 @@ class KarteHinzufuegenSeite extends StatefulWidget {
   final List<ScanFolder> ordner;
   final String aktiverOrdner;
   final double Function(OpCard card) preisVon;
+  final Spiel spiel;
+
+  /// Fuer Spiele mit vielen Ausgaben: Die Liste zeigt jede Karte einmal, und nach dem Antippen
+  /// waehlt man die Ausgabe. Null = jedes Motiv steht einzeln da, wie bei One Piece.
+  final SpielKatalog? spielKatalog;
+  final int Function(OpCard card)? besitzVon;
 
   /// Nimmt [anzahl] Exemplare in [ordnerId] auf.
   final void Function(OpCard karte, int anzahl, String ordnerId) onHinzufuegen;
 
   const KarteHinzufuegenSeite({
     super.key,
+    this.spiel = Spiel.onePiece,
+    this.spielKatalog,
+    this.besitzVon,
     required this.katalog,
     required this.ordner,
     required this.aktiverOrdner,
@@ -96,6 +110,9 @@ class KarteHinzufuegenSeite extends StatefulWidget {
 
   static Future<void> oeffnen(
     BuildContext context, {
+    Spiel spiel = Spiel.onePiece,
+    SpielKatalog? spielKatalog,
+    int Function(OpCard card)? besitzVon,
     required List<OpCard> katalog,
     required List<ScanFolder> ordner,
     required String aktiverOrdner,
@@ -104,6 +121,9 @@ class KarteHinzufuegenSeite extends StatefulWidget {
   }) =>
       Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => KarteHinzufuegenSeite(
+          spiel: spiel,
+          spielKatalog: spielKatalog,
+          besitzVon: besitzVon,
           katalog: katalog,
           ordner: ordner,
           aktiverOrdner: aktiverOrdner,
@@ -122,9 +142,40 @@ class _KarteHinzufuegenSeiteState extends State<KarteHinzufuegenSeite> {
       ? widget.aktiverOrdner
       : (widget.ordner.isEmpty ? CollectionStore.defaultFolderId : widget.ordner.first.id);
 
+  Timer? _verzoegerung;
+
+  @override
+  void dispose() {
+    _verzoegerung?.cancel();
+    super.dispose();
+  }
+
+  /// One Piece rechnet sofort. Bei 34.000 Magic-Karten wartet die Suche eine kurze Tipp-Pause ab.
+  void _anfrageGeaendert(String v) {
+    if (widget.spielKatalog == null) {
+      setState(() => _anfrage = v);
+      return;
+    }
+    _verzoegerung?.cancel();
+    _verzoegerung = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) setState(() => _anfrage = v);
+    });
+  }
+
+  String? _gesuchtFuer;
+  List<OpCard> _gefunden = const [];
+
+  List<OpCard> get _treffer {
+    if (_gesuchtFuer != _anfrage) {
+      _gesuchtFuer = _anfrage;
+      _gefunden = widget.spielKatalog?.suchen(_anfrage) ?? KartenSuche.suchen(widget.katalog, _anfrage);
+    }
+    return _gefunden;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final treffer = KartenSuche.suchen(widget.katalog, _anfrage);
+    final treffer = _treffer;
     return Scaffold(
       backgroundColor: kBg,
       appBar: AppBar(
@@ -137,9 +188,9 @@ class _KarteHinzufuegenSeiteState extends State<KarteHinzufuegenSeite> {
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
             child: TextField(
               autofocus: true,
-              onChanged: (v) => setState(() => _anfrage = v),
+              onChanged: _anfrageGeaendert,
               decoration: InputDecoration(
-                hintText: 'Name, Nummer oder Set – z. B. „newgate sp"',
+                hintText: widget.spiel.sucheKurz,
                 prefixIcon: const Icon(Icons.search, size: 19, color: kDim),
                 filled: true,
                 fillColor: kRow,
@@ -149,14 +200,12 @@ class _KarteHinzufuegenSeiteState extends State<KarteHinzufuegenSeite> {
             ),
           ),
           if (_anfrage.trim().isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
+            Padding(
+              padding: const EdgeInsets.all(24),
               child: Text(
-                'Suche nach Name („Edward Newgate"), Nummer („OP17-040") oder Set („OP18"). '
-                'Mehrere Wörter grenzen ein: „newgate sp", „zoro parallele". '
-                'Jedes Motiv steht mit Bild da – tippe auf das, das deine Karte zeigt.',
+                widget.spiel.sucheHilfe,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: kDim, fontSize: 13, height: 1.5),
+                style: const TextStyle(color: kDim, fontSize: 13, height: 1.5),
               ),
             )
           else if (treffer.isEmpty)
@@ -190,6 +239,7 @@ class _KarteHinzufuegenSeiteState extends State<KarteHinzufuegenSeite> {
 
   Widget _zeile(OpCard k) {
     final preis = widget.preisVon(k);
+    final ausgaben = widget.spielKatalog != null && k is DruckKarte ? k.karte.drucke.length : 1;
     return InkWell(
       onTap: () => _hinzufuegen(k),
       borderRadius: BorderRadius.circular(10),
@@ -204,9 +254,14 @@ class _KarteHinzufuegenSeiteState extends State<KarteHinzufuegenSeite> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(k.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                  Text('${k.baseId} · ${k.motivName} · ${k.rarity}',
-                      style: const TextStyle(fontSize: 11.5, color: kDim)),
-                  if (k.produkt != null)
+                  if (k.nameDe != null)
+                    Text(k.nameDe!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: kDim)),
+                  if (widget.spielKatalog == null)
+                    Text('${k.baseId} · ${k.motivName} · ${k.rarity}', style: const TextStyle(fontSize: 11.5, color: kDim))
+                  else
+                    Text('${k.typText}${ausgaben > 1 ? ' · $ausgaben Ausgaben' : ' · ${k.baseId}'}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: kDim)),
+                  if (k.produkt != null && ausgaben == 1)
                     Text(k.produkt!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: kDim)),
                 ],
               ),
@@ -223,7 +278,20 @@ class _KarteHinzufuegenSeiteState extends State<KarteHinzufuegenSeite> {
 
   /// Anzahl und Ordner waehlen, dann aufnehmen. Die Seite bleibt offen - wer mehrere Karten
   /// von Hand eintraegt, sucht gleich die naechste.
-  Future<void> _hinzufuegen(OpCard k) async {
+  Future<void> _hinzufuegen(OpCard gesucht) async {
+    var k = gesucht;
+    final spielKatalog = widget.spielKatalog;
+    if (spielKatalog != null && k is DruckKarte && (k.karte.drucke.length > 1 || k.fassungen == 3)) {
+      final ausgabe = await AusgabenWahl.zeigen(
+        context,
+        karte: k,
+        preisVon: widget.preisVon,
+        besitzVon: widget.besitzVon ?? (_) => 0,
+        foilVon: spielKatalog.foilVon,
+      );
+      if (ausgabe == null || !mounted) return;
+      k = ausgabe;
+    }
     final wahl = await anzahlUndOrdnerWaehlen(context, karte: k, ordner: widget.ordner, vorschlag: _ordner);
     if (wahl == null || !mounted) return;
     setState(() => _ordner = wahl.ordner);
@@ -266,7 +334,7 @@ Future<({int anzahl, String ordner})?> anzahlUndOrdnerWaehlen(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(k.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                        Text('${k.baseId} · ${k.motivName} · ${k.rarity}', style: const TextStyle(fontSize: 12, color: kDim)),
+                        Text(k.kurzzeile, style: const TextStyle(fontSize: 12, color: kDim)),
                         if (k.produkt != null) Text(k.produkt!, style: const TextStyle(fontSize: 11.5, color: kDim)),
                       ],
                     ),

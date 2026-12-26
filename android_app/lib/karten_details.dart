@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'ausgaben_wahl.dart';
 import 'card_model.dart';
 import 'card_versions.dart';
 import 'cardmarket_link.dart';
-import 'karten_katalog.dart';
+import 'druck_karte.dart';
 import 'line_chart.dart';
 import 'price_history.dart';
 import 'set_progress.dart';
+import 'spiel.dart';
 import 'widgets.dart';
 import 'wishlist.dart';
 import 'wishlist_view.dart';
@@ -15,7 +17,11 @@ import 'wishlist_view.dart';
 /// Preisaenderungen. Wird in main.dart bei jedem Aufbau neu gebaut; die Funktionen lesen
 /// den jeweils aktuellen Stand.
 class KartenUmgebung {
+  final Spiel spiel;
   final List<OpCard> katalog;
+
+  /// Prueft Karten gegen eine Suchanfrage. Null = die Suche von One Piece.
+  final bool Function(OpCard karte) Function(String anfrage)? sucheNach;
 
   /// Alle Motive derselben Nummer.
   final List<OpCard> Function(OpCard karte) motiveVon;
@@ -47,7 +53,9 @@ class KartenUmgebung {
   final Future<void> Function(OpCard karte)? hinzufuegen;
 
   const KartenUmgebung({
+    this.spiel = Spiel.onePiece,
     required this.katalog,
+    this.sucheNach,
     required this.motiveVon,
     required this.preisVon,
     required this.versionenVon,
@@ -102,9 +110,11 @@ class _KartenDetailsBlattState extends State<_KartenDetailsBlatt> {
     final k = _karte;
     final preis = u.preisVon(k);
     final besitz = u.besitzVon(k);
+    final spiel = k.spiel, kosten = k.costLife;
     final werte = [
-      if (k.colors.isNotEmpty) k.colors.map((f) => KartenKatalog.farbNamen[f] ?? f).join('/'),
-      if (k.costLife != null) '${k.cardType.toUpperCase() == 'LEADER' ? 'Leben' : 'Kosten'} ${k.costLife}',
+      if (k.colors.isNotEmpty) k.farbText,
+      if (kosten != null && (spiel.istOnePiece || kosten > 0))
+        '${spiel.istOnePiece && k.cardType.toUpperCase() == 'LEADER' ? 'Leben' : spiel.kostenWort} $kosten',
       if (k.power != null) 'Stärke ${k.power}',
       if (k.counter != null) 'Counter +${k.counter}',
     ];
@@ -139,10 +149,11 @@ class _KartenDetailsBlattState extends State<_KartenDetailsBlatt> {
                             if (u.wunschliste != null) WunschStern(wunschliste: u.wunschliste!, card: k),
                           ],
                         ),
+                        if (k.nameDe != null)
+                          Text(k.nameDe!, style: const TextStyle(color: Color(0xFFD7DBE0), fontSize: 12.5)),
                         const SizedBox(height: 4),
                         Text(
-                          '${k.baseId} · ${k.motivName} · ${KartenKatalog.seltenheitKurz(k.rarity)} · '
-                          '${KartenKatalog.typNamen[k.cardType.toUpperCase()] ?? k.cardType}',
+                          '${k.kurzzeile} · ${spiel.vieleAusgaben ? k.typText : spiel.typName(k.cardType)}',
                           style: const TextStyle(color: kDim, fontSize: 12.5),
                         ),
                         if (werte.isNotEmpty)
@@ -172,6 +183,7 @@ class _KartenDetailsBlattState extends State<_KartenDetailsBlatt> {
                 ],
               ),
               CardmarketAngebote(karte: k, versionen: u.versionenVon(k), wahl: u.wahlVon?.call(k)),
+              _ausgaben(k),
               _motive(k),
               _versionen(k),
               if (u.historyStore != null) KartenPreisVerlauf(key: ValueKey(k.id), card: k, store: u.historyStore!),
@@ -217,6 +229,32 @@ class _KartenDetailsBlattState extends State<_KartenDetailsBlatt> {
     );
   }
 
+  /// Bei Spielen mit vielen Ausgaben: Knopf zur Liste aller Drucke dieser Karte.
+  Widget _ausgaben(OpCard k) {
+    if (k is! DruckKarte || !k.spiel.vieleAusgaben) return const SizedBox.shrink();
+    final drucke = k.karte.drucke;
+    if (drucke.length < 2) return const SizedBox.shrink();
+    final preise = [for (final d in drucke) u.preisVon(d)].where((p) => p > 0).toList()..sort();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+        onPressed: () async {
+          final wahl = await AusgabenWahl.zeigen(
+            context,
+            karte: k,
+            preisVon: u.preisVon,
+            besitzVon: u.besitzVon,
+            titel: 'Alle Ausgaben',
+          );
+          if (wahl != null && mounted) setState(() => _karte = wahl);
+        },
+        icon: const Icon(Icons.layers_outlined, size: 18),
+        label: Text('${drucke.length} Ausgaben${preise.isEmpty ? '' : ' · ab ${formatEuro(preise.first)}'}'),
+      ),
+    );
+  }
+
   /// Die anderen Motive derselben Nummer - Antippen zeigt deren Details.
   Widget _motive(OpCard k) {
     final motive = [...u.motiveVon(k)]..sort((a, b) => a.motivIndex.compareTo(b.motivIndex));
@@ -226,7 +264,7 @@ class _KartenDetailsBlattState extends State<_KartenDetailsBlatt> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${motive.length} Motive dieser Nummer',
+          Text(k.spiel.vieleAusgaben ? 'Normal und ${k.spiel.foilName}' : '${motive.length} Motive dieser Nummer',
               style: const TextStyle(fontSize: 12, color: kDim, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           SizedBox(
@@ -320,7 +358,8 @@ class _KartenDetailsBlattState extends State<_KartenDetailsBlatt> {
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
                               color: v.istStandardFuer(k) ? kGold : Colors.white)),
-                      AngeboteSymbol(key: ValueKey('angebote-${v.idProduct}'), version: v, nummer: k.baseId),
+                      AngeboteSymbol(
+                          key: ValueKey('angebote-${v.idProduct}'), version: v, nummer: k.baseId, spiel: k.spiel),
                     ],
                   ),
                 ),

@@ -4,6 +4,9 @@ import 'card_matcher.dart';
 import 'card_model.dart';
 import 'card_versions.dart';
 import 'csv_reader.dart';
+import 'druck_karte.dart';
+import 'spiel.dart';
+import 'spiel_import.dart';
 
 /// Woher eine eingelesene Liste stammt.
 enum ImportFormat {
@@ -238,19 +241,26 @@ class CollectionImport {
   /// [versionen] hilft bei Cardmarket-Dateien: Darueber findet eine Produktnummer auch
   /// Versionen, die der Katalog nicht als automatische kennt (Asien-Auflage, Nachdruck),
   /// und die Version wird als Wahl uebernommen.
+  ///
+  /// [katalog] steht fuer eines der anderen Spiele: Dort bestimmt der Name die Karte, nicht
+  /// die Nummer - siehe [SpielImport].
   static ImportResult read(
     String text, {
     required CardMatcher matcher,
     ImportFormat? alsFormat,
     VersionsDaten? versionen,
+    SpielKatalog? katalog,
   }) {
+    if (katalog != null) {
+      return SpielImport.read(text, katalog: katalog, matcher: matcher, alsFormat: alsFormat, versionen: versionen);
+    }
     final erkannt = detect(text);
     final format = alsFormat ?? erkannt.$1;
     final sicher = alsFormat != null ? true : erkannt.$2;
 
     final ergebnis = switch (format) {
-      ImportFormat.sicherung => _lesSicherung(text, matcher),
-      ImportFormat.eigeneCsv => _lesEigeneCsv(text, matcher),
+      ImportFormat.sicherung => lesSicherung(text, matcher),
+      ImportFormat.eigeneCsv => lesEigeneCsv(text, matcher),
       ImportFormat.cardmarketCsv => _lesCardmarketCsv(text, matcher, versionen),
       ImportFormat.allgemeineCsv => _lesAllgemeineCsv(text, matcher),
       ImportFormat.textListe => _lesText(text, matcher),
@@ -266,12 +276,12 @@ class CollectionImport {
       format: format,
       sicher: sicher,
       zeilen: ergebnis.zeilen,
-      warnungen: [...ergebnis.warnungen, ..._mengenWarnungen(ergebnis.zeilen)],
+      warnungen: [...ergebnis.warnungen, ...mengenWarnungen(ergebnis.zeilen)],
       sicherungRoh: ergebnis.sicherungRoh,
     );
   }
 
-  static List<String> _mengenWarnungen(List<ImportRow> zeilen) {
+  static List<String> mengenWarnungen(List<ImportRow> zeilen) {
     final warnungen = <String>[];
     final gekappt = zeilen.where((z) => z.anzahl >= maxProZeile).length;
     if (gekappt > 0) {
@@ -287,7 +297,7 @@ class CollectionImport {
 
   // --- Sicherung -------------------------------------------------------------
 
-  static ImportResult _lesSicherung(String text, CardMatcher matcher) {
+  static ImportResult lesSicherung(String text, CardMatcher matcher, {Spiel spiel = Spiel.onePiece}) {
     try {
       final map = jsonDecode(CsvReader.stripBom(text).trim());
       if (map is! Map) throw const FormatException('kein Objekt');
@@ -296,6 +306,19 @@ class CollectionImport {
       final state = map['state'] is Map ? map['state'] : map;
       if (state is! Map || state['scans'] is! List) {
         throw const FormatException('keine Scans enthalten');
+      }
+
+      // Jedes Spiel hat seine eigene Sammlung. Ohne Angabe ist es One Piece - so waren alle
+      // Sicherungen, bevor es mehrere Spiele gab.
+      final von = state['spiel'] is String ? state['spiel'] as String : Spiel.onePiece.id;
+      if (von != spiel.id) {
+        final name = Spiel.finde(von)?.kurz ?? 'einem anderen Spiel';
+        return ImportResult(
+          format: ImportFormat.sicherung,
+          sicher: true,
+          zeilen: const [],
+          warnungen: ['Diese Sicherung gehört zu $name. Öffne $name und lies sie dort ein.'],
+        );
       }
 
       final scans = (state['scans'] as List).whereType<Map>().toList();
@@ -358,7 +381,7 @@ class CollectionImport {
 
   // --- Eigene CSV ------------------------------------------------------------
 
-  static ImportResult _lesEigeneCsv(String text, CardMatcher matcher) {
+  static ImportResult lesEigeneCsv(String text, CardMatcher matcher) {
     final zeilen = CsvReader.parse(text);
     if (zeilen.length < 2) {
       return const ImportResult(
@@ -387,7 +410,7 @@ class CollectionImport {
         zeile: i + 1,
         roh: roh,
         card: treffer.card,
-        anzahl: _menge(CsvReader.field(z, spAnzahl)),
+        anzahl: menge(CsvReader.field(z, spAnzahl)),
         ordnerName: _oderNull(CsvReader.field(z, spOrdner)),
         ordnerId: _oderNull(CsvReader.field(z, spOrdnerId)),
         preiswahl: int.tryParse(CsvReader.field(z, spWahl)),
@@ -428,7 +451,7 @@ class CollectionImport {
       final nummer = CsvReader.field(z, spNummer);
       if (name.isEmpty && produktText.isEmpty && nummer.isEmpty) continue;
 
-      var anzahl = _menge(CsvReader.field(z, spAnzahl));
+      var anzahl = menge(CsvReader.field(z, spAnzahl));
       final playset = CsvReader.field(z, spPlayset).toLowerCase();
       if (playset == 'true' || playset == '1' || playset == 'yes') {
         anzahl *= 4;
@@ -511,7 +534,7 @@ class CollectionImport {
         zeile: i + 1,
         roh: roh,
         card: treffer.card,
-        anzahl: _menge(CsvReader.field(z, spAnzahl)),
+        anzahl: menge(CsvReader.field(z, spAnzahl)),
         hinweis: treffer.hinweis,
       ));
     }
@@ -693,7 +716,7 @@ class CollectionImport {
     return setNr.isEmpty ? '$prefix-$nummer' : '$prefix${setNr.padLeft(2, '0')}-$nummer';
   }
 
-  static int _menge(String roh) {
+  static int menge(String roh) {
     if (roh.isEmpty) return 1;
     final n = int.tryParse(roh.replaceAll(RegExp(r'[^\d]'), ''));
     if (n == null || n <= 0) return 1;

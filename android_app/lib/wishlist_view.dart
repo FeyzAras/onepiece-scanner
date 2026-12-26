@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'card_model.dart';
+import 'druck_karte.dart';
+import 'spiel.dart';
+import 'spiel_decks.dart';
 import 'widgets.dart';
 import 'wishlist.dart';
 
@@ -40,8 +43,15 @@ class WunschlistenKarte extends StatelessWidget {
   final Wunschliste wunschliste;
   final OpCard? Function(String id) karteVon;
   final double Function(OpCard card) preisVon;
+  final Spiel spiel;
 
-  const WunschlistenKarte({super.key, required this.wunschliste, required this.karteVon, required this.preisVon});
+  const WunschlistenKarte({
+    super.key,
+    required this.wunschliste,
+    required this.karteVon,
+    required this.preisVon,
+    this.spiel = Spiel.onePiece,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +65,8 @@ class WunschlistenKarte extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => WunschlisteSeite(wunschliste: wunschliste, karteVon: karteVon, preisVon: preisVon),
+              builder: (_) =>
+                  WunschlisteSeite(wunschliste: wunschliste, karteVon: karteVon, preisVon: preisVon, spiel: spiel),
             )),
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -100,8 +111,29 @@ class WunschlisteSeite extends StatelessWidget {
   final Wunschliste wunschliste;
   final OpCard? Function(String id) karteVon;
   final double Function(OpCard card) preisVon;
+  final Spiel spiel;
 
-  const WunschlisteSeite({super.key, required this.wunschliste, required this.karteVon, required this.preisVon});
+  const WunschlisteSeite({
+    super.key,
+    required this.wunschliste,
+    required this.karteVon,
+    required this.preisVon,
+    this.spiel = Spiel.onePiece,
+  });
+
+  /// Zum Teilen: bei One Piece Nummern, bei den anderen Spielen Namen mit Ausgabe - so, wie es
+  /// die Seiten des jeweiligen Spiels lesen.
+  String _alsText() {
+    if (spiel.istOnePiece) return Wunschliste.alsDeckliste(wunschliste.eintraege);
+    final ids = wunschliste.eintraege.keys.toList()..sort();
+    return [
+      for (final id in ids)
+        if (karteVon(id) case final DruckKarte k)
+          SpielDeckText.zeile(wunschliste.anzahl(id), k)
+        else
+          '${wunschliste.anzahl(id)} $id',
+    ].join('\n');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -121,8 +153,8 @@ class WunschlisteSeite extends StatelessWidget {
                   tooltip: 'Als Deckliste teilen',
                   icon: const Icon(Icons.ios_share),
                   onPressed: () => SharePlus.instance.share(ShareParams(
-                    text: Wunschliste.alsDeckliste(wunschliste.eintraege),
-                    subject: 'One Piece Wunschliste',
+                    text: _alsText(),
+                    subject: '${spiel.kurz} Wunschliste',
                   )),
                 ),
               if (!wunschliste.leer)
@@ -192,7 +224,7 @@ class WunschlisteSeite extends StatelessWidget {
               children: [
                 Text(karte?.name ?? id, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
                 Text(
-                  '$id${karte?.alt == true ? ' · Alt-Art' : ''} · ${preis > 0 ? formatEuro(preis) : 'kein Preis'}',
+                  '${karte is DruckKarte ? karte.kurzzeile : '$id${karte?.alt == true ? ' · Alt-Art' : ''}'} · ${preis > 0 ? formatEuro(preis) : 'kein Preis'}',
                   style: const TextStyle(fontSize: 11, color: kDim),
                 ),
               ],

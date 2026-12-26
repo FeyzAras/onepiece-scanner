@@ -8,6 +8,8 @@ import 'card_model.dart';
 import 'card_versions.dart';
 import 'collection_store.dart';
 import 'collection_view.dart';
+import 'druck_karte.dart';
+import 'spiel.dart';
 
 /// Was beim Exportieren entsteht.
 enum ExportFormat {
@@ -31,6 +33,11 @@ extension ExportFormatInfo on ExportFormat {
         ExportFormat.tabelle => 'Tabelle für Excel (CSV)',
         ExportFormat.sicherung => 'Sicherung (JSON)',
       };
+
+  /// Beschreibung fuer Spiele, in denen der Name die Karte bestimmt und nicht die Nummer.
+  String beschreibungFuer(Spiel spiel) => this == ExportFormat.wunschliste && spiel.vieleAusgaben
+      ? 'Zeilen wie „4x Kartenname" – auf Cardmarket unter Wants in eine Liste einfügen. Ohne Angabe der Ausgabe.'
+      : beschreibung;
 
   String get beschreibung => switch (this) {
         ExportFormat.cardmarket => 'Mit Cardmarket-Produktnummer je Version, Anzahl, Zustand NM, Sprache '
@@ -109,12 +116,13 @@ class CollectionExport {
     required String Function(String folderId) folderName,
     int? Function(OpCard card)? choiceOf,
     String? priceAsOf,
+    Spiel spiel = Spiel.onePiece,
   }) {
     final buffer = StringBuffer();
 
     // Hinweiszeile, damit spaeter nachvollziehbar ist, worauf sich die Preise beziehen
     if (priceAsOf != null && priceAsOf.isNotEmpty) {
-      buffer.writeln('# One Piece Scanner – Sammlung, Preise nach Cardmarket, Stand $priceAsOf');
+      buffer.writeln('# $appName – Sammlung ${spiel.kurz}, Preise nach Cardmarket, Stand $priceAsOf');
     }
     buffer.writeln(_columns.join(_separator));
 
@@ -129,7 +137,7 @@ class CollectionExport {
         _escape(card.name),
         _escape(card.setCode),
         _escape(card.rarity),
-        _escape(card.cardType),
+        _escape(card.typText),
         _escape(card.color),
         anzahl.toString(),
         _money(einzel),
@@ -137,7 +145,7 @@ class CollectionExport {
         _escape(folderName(gruppe.first.folderId)),
         _escape(_howLabel(gruppe.first.how)),
         _escape(_date(letzter)),
-        card.alt ? 'ja' : 'nein',
+        card.alt && !card.foil ? 'ja' : 'nein',
         _escape(gruppe.first.folderId),
         wahl?.toString() ?? '',
       ].join(_separator));
@@ -218,14 +226,17 @@ class CollectionExport {
     required List<CollectionEntry> entries,
     required double Function(OpCard card) priceOf,
     required KartenVersion? Function(OpCard card) versionVon,
+    Spiel spiel = Spiel.onePiece,
   }) {
+    // Foil und normal teilen sich bei Magic meist eine Produktnummer - dann entscheidet isFoil
+    final mitFoil = spiel.foilName != null;
     final zeilen = <String, ({OpCard card, KartenVersion? version, int? produkt, String sprache, int anzahl})>{};
     for (final e in entries) {
       final card = e.card;
       final version = versionVon(card);
-      final produkt = version?.idProduct ?? card.price?.idProduct;
+      final produkt = version?.idProduct ?? card.produktNr;
       final sprache = cardmarketSprache(card, version);
-      final schluessel = produkt != null ? 'p$produkt|$sprache' : 'k${card.id}';
+      final schluessel = produkt != null ? 'p$produkt|$sprache|${_istFoil(card)}' : 'k${card.id}';
       final bisher = zeilen[schluessel];
       zeilen[schluessel] = (
         card: bisher?.card ?? card,
@@ -238,29 +249,35 @@ class CollectionExport {
 
     final sortiert = zeilen.values.toList()
       ..sort((a, b) {
+        if (a.card.ordnung >= 0 && b.card.ordnung >= 0 && a.card.ordnung != b.card.ordnung) {
+          return a.card.ordnung.compareTo(b.card.ordnung);
+        }
         final s = a.card.setCode.compareTo(b.card.setCode);
         if (s != 0) return s;
         final n = a.card.baseId.compareTo(b.card.baseId);
         return n != 0 ? n : a.card.motivIndex.compareTo(b.card.motivIndex);
       });
 
-    final buffer = StringBuffer()..writeln(cardmarketSpalten.join(','));
+    final buffer = StringBuffer()..writeln([...cardmarketSpalten, if (mitFoil) 'isFoil'].join(','));
     for (final z in sortiert) {
       final preis = priceOf(z.card);
       buffer.writeln([
         z.produkt?.toString() ?? '',
         '${z.anzahl}',
         _komma(z.card.name),
-        _komma(cardmarketAusgabe(z.version)),
-        _komma(z.card.baseId),
+        _komma(z.version == null && !spiel.istOnePiece ? (z.card.produkt ?? '') : cardmarketAusgabe(z.version)),
+        _komma(z.card is DruckKarte && spiel.vieleAusgaben ? (z.card as DruckKarte).nr : z.card.baseId),
         'NM',
         z.sprache,
         preis > 0 ? preis.toStringAsFixed(2) : '',
         '',
+        if (mitFoil) '${_istFoil(z.card)}',
       ].join(','));
     }
     return buffer.toString();
   }
+
+  static bool _istFoil(OpCard card) => card.foil || (card is DruckKarte && card.fassungen == 2);
 
   /// Japanische Drucke fuehrt Cardmarket in eigenen Ausgaben "(Non-English)". Die
   /// "(Asia Region Legal)"-Auflage ist englisch.
@@ -288,7 +305,18 @@ class CollectionExport {
   /// Motive derselben Nummer werden zusammengezaehlt - die Zeile kann keine Version
   /// angeben. Klammern im Namen werden zu Leerzeichen: Cardmarket liest "(...)" als
   /// Versionsangabe, "Mr.3(Galdino)" wuerde sonst nicht gefunden.
-  static String buildWunschliste(List<CollectionEntry> entries) {
+  ///
+  /// Bei Magic, Pokémon und Lorcana steht nur der Name da: Die Nummer waere die eines
+  /// einzelnen Drucks, und die kennt Cardmarket nicht.
+  static String buildWunschliste(List<CollectionEntry> entries, {Spiel spiel = Spiel.onePiece}) {
+    if (spiel.vieleAusgaben) {
+      final jeName = <String, int>{};
+      for (final e in entries) {
+        jeName[e.card.name] = (jeName[e.card.name] ?? 0) + 1;
+      }
+      final namen = jeName.keys.toList()..sort();
+      return namen.map((n) => '${jeName[n]}x $n').join('\n');
+    }
     final jeNummer = <String, ({String name, String nummer, int anzahl})>{};
     for (final e in entries) {
       final nummer = e.card.baseId.toUpperCase();
@@ -316,11 +344,11 @@ class CollectionExport {
   }
 
   /// Dateiname ohne Endung: "onepiece-sammlung-cardmarket-2026-12-19" oder mit Ordnername.
-  static String dateiname(ExportFormat format, {String? ordnerName, DateTime? am}) {
+  static String dateiname(ExportFormat format, {String? ordnerName, DateTime? am, Spiel spiel = Spiel.onePiece}) {
     final d = am ?? DateTime.now();
     final datum = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     final umfang = ordnerName == null ? 'sammlung' : _kurzname(ordnerName);
-    return 'onepiece-$umfang-${format.namensteil}-$datum.${format.endung}';
+    return '${spiel.dateiName}-$umfang-${format.namensteil}-$datum.${format.endung}';
   }
 
   /// Ordnername als Teil eines Dateinamens: klein, Umlaute ausgeschrieben, nur a-z, 0-9, "-".
@@ -343,6 +371,7 @@ class CollectionExport {
     required String Function(String folderId) folderName,
     int? Function(OpCard card)? choiceOf,
     String? priceAsOf,
+    Spiel spiel = Spiel.onePiece,
   }) async {
     final csv = buildCsv(
       entries: entries,
@@ -350,20 +379,22 @@ class CollectionExport {
       folderName: folderName,
       choiceOf: choiceOf,
       priceAsOf: priceAsOf,
+      spiel: spiel,
     );
 
     final dir = await getTemporaryDirectory();
     final stamp = _date(DateTime.now()).replaceAll('.', '-');
 
-    final csvDatei = File('${dir.path}/sammlung-$stamp.csv');
+    final vorn = spiel.istOnePiece ? 'sammlung' : '${spiel.dateiName}-sammlung';
+    final csvDatei = File('${dir.path}/$vorn-$stamp.csv');
     // BOM, damit Excel die Umlaute richtig anzeigt
     await csvDatei.writeAsString('﻿$csv');
 
     final dateien = <XFile>[XFile(csvDatei.path, mimeType: 'text/csv')];
 
-    final roh = await CollectionStore.exportRaw();
+    final roh = await CollectionStore.exportRaw(spiel: spiel);
     if (roh != null && roh.isNotEmpty) {
-      final jsonDatei = File('${dir.path}/sammlung-$stamp.json');
+      final jsonDatei = File('${dir.path}/$vorn-$stamp.json');
       await jsonDatei.writeAsString(buildBackupJson(roh));
       dateien.add(XFile(jsonDatei.path, mimeType: 'application/json'));
     }
@@ -372,7 +403,7 @@ class CollectionExport {
     await SharePlus.instance.share(
       ShareParams(
         files: dateien,
-        subject: 'One Piece Sammlung',
+        subject: '${spiel.kurz} Sammlung',
         text: 'Sammlung: ${entries.length} Karten, $verschiedene verschiedene. '
             'Die JSON-Datei ist die Sicherung zum Wiedereinlesen.',
       ),
@@ -383,6 +414,7 @@ class CollectionExport {
         'number+name' => 'Nummer + Name',
         'import' => 'Importiert',
         'manual' => 'Von Hand',
+        'name' => 'Name',
         _ => 'Nummer',
       };
 

@@ -6,9 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'cardmarket_link.dart';
 import 'deck_details.dart';
 import 'deck_model.dart';
-import 'karten_katalog.dart';
 import 'meta_model.dart';
 import 'meta_ordnung.dart';
+import 'spiel.dart';
 import 'widgets.dart';
 
 enum MetaAnsicht { tierlist, decks, turniere }
@@ -915,7 +915,7 @@ class _MetaViewState extends State<MetaView> {
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      for (final f in KartenKatalog.farbNamen.entries)
+                      for (final f in Spiel.onePiece.farbNamen.entries)
                         chip(f.value, neu.farben.contains(f.key), () {
                           final farben = {...neu.farben};
                           if (!farben.remove(f.key)) farben.add(f.key);
@@ -1041,7 +1041,7 @@ class FarbPunkte extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: farben.map((f) => KartenKatalog.farbNamen[f] ?? f).join(' und '),
+        label: farben.map(Spiel.onePiece.farbName).join(' und '),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

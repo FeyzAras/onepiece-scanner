@@ -7,6 +7,7 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 
 import 'card_matcher.dart';
 import 'image_hash.dart';
+import 'spiel.dart';
 import 'widgets.dart';
 
 const Duration kFrameInterval = Duration(milliseconds: 350);
@@ -16,6 +17,11 @@ const Duration kSameCardCooldown = Duration(seconds: 5);
 const int kConfirmationsNeeded = 2;
 const Duration kConfirmationWindow = Duration(seconds: 3);
 
+/// Steht bei Magic & Co. nur die Karte fest, nicht ihre Ausgabe, sieht der Scanner laenger
+/// hin: In der Zeit wird die kleine Zeile unten oft doch noch lesbar.
+const int kConfirmationsUnsicher = 4;
+const Duration kConfirmationWindowAusgabe = Duration(seconds: 6);
+
 /// Breite des Sucherrahmens im Verhaeltnis zur Bildschirmbreite, und wie weit er
 /// nach oben versetzt ist. Dieselben Werte nutzt der Bildausschnitt fuer den
 /// Artwork-Vergleich, damit beide denselben Bereich meinen.
@@ -23,6 +29,7 @@ const double kFrameWidthFraction = 0.68;
 const double kFrameVerticalShift = -0.10;
 
 class ScannerView extends StatefulWidget {
+  final Spiel spiel;
   final CardMatcher? matcher;
   final String activeFolderName;
   final void Function(MatchResult result) onScanned;
@@ -38,8 +45,14 @@ class ScannerView extends StatefulWidget {
   /// Ueber den Bedienknoepfen: die zuletzt gescannte Karte mit Plus und Minus.
   final Widget? leiste;
 
+  /// Werden Karten gerade als Foil bzw. Reverse Holo aufgenommen? Am Kamerabild ist das nicht
+  /// zu erkennen. Ohne [onFoil] fehlt der Schalter.
+  final bool foilAn;
+  final ValueChanged<bool>? onFoil;
+
   const ScannerView({
     super.key,
+    this.spiel = Spiel.onePiece,
     required this.matcher,
     required this.activeFolderName,
     required this.onScanned,
@@ -47,6 +60,8 @@ class ScannerView extends StatefulWidget {
     this.onKarteSuchen,
     this.aktiv = true,
     this.leiste,
+    this.foilAn = false,
+    this.onFoil,
   });
 
   @override
@@ -67,7 +82,9 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
   DateTime _hintAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _flashTimer;
 
+  /// Was gerade bestaetigt wird ([MatchResult.schluessel]), und der beste Treffer dazu.
   String? _pendingId;
+  MatchResult? _pendingBester;
   int _pendingCount = 0;
   DateTime _pendingSince = DateTime.fromMillisecondsSinceEpoch(0);
   String? _lastAddedId;
@@ -116,7 +133,9 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
       );
       final controller = CameraController(
         _camera!,
-        ResolutionPreset.high,
+        // Nummer und Setkuerzel sind bei Magic, Pokémon und Lorcana nur gut einen Millimeter
+        // hoch - mit 720 Zeilen zu klein fuer die Texterkennung
+        widget.spiel.vieleAusgaben ? ResolutionPreset.veryHigh : ResolutionPreset.high,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.nv21,
       );
@@ -144,6 +163,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     final controller = _controller;
     _controller = null;
     _pendingId = null;
+    _pendingBester = null;
     _pendingCount = 0;
     controller?.dispose();
     if (mounted) setState(() {});
@@ -173,12 +193,14 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
         return;
       }
 
-      final cameraHash = _hashOf(image);
+      // Fingerabdruecke der Bilder gibt es nur im Katalog von One Piece
+      final cameraHash = widget.spiel.istOnePiece ? _hashOf(image) : null;
       final outcome = widget.matcher!.match(text, cameraHash: cameraHash);
       if (outcome.hasMatch) {
         _handleCandidate(outcome.match!);
       } else {
-        _handleNoNumber(outcome.nameOnlyHint);
+        final name = outcome.nameOnlyHint;
+        _handleNoNumber(outcome.hinweis ?? (name == null ? null : '„$name" erkannt – ${widget.spiel.scanHinweis}'));
       }
       if (_showDiag && mounted) setState(() {});
     } catch (e) {
@@ -217,27 +239,34 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     // Eine Erkennung, die vor dem Reiterwechsel begann, kann danach noch fertig werden
     if (!widget.aktiv) return;
     final now = DateTime.now();
-    final id = result.card.id;
+    final id = result.schluessel;
     if (id == _lastAddedId && now.difference(_lastAdd) < kSameCardCooldown) return;
 
-    if (_pendingId != id || now.difference(_pendingSince) > kConfirmationWindow) {
+    final fenster = widget.spiel.vieleAusgaben ? kConfirmationWindowAusgabe : kConfirmationWindow;
+    if (_pendingId != id || now.difference(_pendingSince) > fenster) {
       _pendingId = id;
+      _pendingBester = result;
       _pendingCount = 1;
       _pendingSince = now;
     } else {
       _pendingCount++;
+      if (result.punkte >= _pendingBester!.punkte) _pendingBester = result;
     }
 
-    if (_pendingCount >= kConfirmationsNeeded) {
+    final bester = _pendingBester!;
+    if (_pendingCount >= (bester.sicher ? kConfirmationsNeeded : kConfirmationsUnsicher)) {
       _lastAddedId = id;
       _lastAdd = now;
       _pendingId = null;
+      _pendingBester = null;
       _pendingCount = 0;
-      widget.onScanned(result);
+      widget.onScanned(bester);
       HapticFeedback.mediumImpact();
       if (mounted) {
         setState(() {
-          _flash = '${result.card.name} · ${result.card.id}';
+          _flash = bester.sicher
+              ? '${bester.card.name} · ${bester.card.id}'
+              : '${bester.card.name} – Ausgabe bitte prüfen';
           _hint = null;
         });
       }
@@ -250,12 +279,12 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     }
   }
 
-  void _handleNoNumber(String? nameHint) {
-    if (nameHint == null) return;
+  void _handleNoNumber(String? hinweis) {
+    if (hinweis == null) return;
     final now = DateTime.now();
     if (now.difference(_hintAt) < const Duration(seconds: 2)) return;
     _hintAt = now;
-    if (mounted) setState(() => _hint = nameHint);
+    if (mounted) setState(() => _hint = hinweis);
     Timer(const Duration(milliseconds: 2200), () {
       if (mounted) setState(() => _hint = null);
     });
@@ -352,7 +381,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
       fit: StackFit.expand,
       children: [
         _cameraLayer(),
-        const _GuideOverlay(),
+        _GuideOverlay(felder: widget.spiel.scanFelder),
         _topBar(),
         if (_flash != null) _flashPill() else if (_hint != null) _hintPill(),
         if (_showDiag) _diagnostics(),
@@ -444,6 +473,10 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
                   ),
                 ),
               ),
+              if (widget.onFoil != null && widget.spiel.foilName != null) ...[
+                const SizedBox(width: 8),
+                _foilSchalter(),
+              ],
               if (widget.onKarteSuchen != null) ...[
                 const SizedBox(width: 8),
                 Material(
@@ -456,6 +489,37 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
                   ),
                 ),
               ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _foilSchalter() {
+    final an = widget.foilAn, name = widget.spiel.foilName!;
+    return Tooltip(
+      message: an ? 'Neue Karten werden als $name aufgenommen' : 'Neue Karten als $name aufnehmen',
+      child: GestureDetector(
+        onTap: () => widget.onFoil!(!an),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+          decoration: BoxDecoration(
+            color: an ? kGold : Colors.black.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: kGold.withValues(alpha: 0.5)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.auto_awesome, size: 14, color: an ? const Color(0xFF241A00) : kGold),
+              const SizedBox(width: 5),
+              Text(name.split(' ').first,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: an ? const Color(0xFF241A00) : Colors.white,
+                  )),
             ],
           ),
         ),
@@ -490,7 +554,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
               borderRadius: BorderRadius.circular(30),
               border: Border.all(color: kGold, width: 1),
             ),
-            child: Text('„$_hint" erkannt – Kartennummer unten rechts ins Bild halten',
+            child: Text(_hint!,
                 textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: kGold)),
           ),
         ),
@@ -518,8 +582,10 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
               const SizedBox(height: 6),
               Text('Bilder: $_framesSeen · ausgewertet: $_framesAnalyzed · Fehler: $_framesFailed'),
               Text('Bild: $_imageInfo'),
-              Text('Bestätigung: ${_pendingId ?? '-'} ($_pendingCount von $kConfirmationsNeeded)'),
-              Text('Bild-Fingerabdruck: $_artworkInfo'),
+              Text('Bestätigung: ${_pendingBester?.card.id ?? '-'} '
+                  '($_pendingCount von ${_pendingBester?.sicher ?? true ? kConfirmationsNeeded : kConfirmationsUnsicher}'
+                  '${widget.spiel.istOnePiece ? '' : ', ${_pendingBester?.punkte ?? 0} Punkte'})'),
+              if (widget.spiel.istOnePiece) Text('Bild-Fingerabdruck: $_artworkInfo'),
               const SizedBox(height: 4),
               Text('Gelesener Text: ${_lastOcr.isEmpty ? '(noch keiner)' : _lastOcr}',
                   maxLines: 4, overflow: TextOverflow.ellipsis),
@@ -537,7 +603,13 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
   }
 
   Widget _controls() {
-    final confirming = _pendingId != null && _pendingCount > 0;
+    final pruefling = _pendingBester;
+    final confirming = pruefling != null && _pendingCount > 0;
+    final pruefText = pruefling == null
+        ? ''
+        : pruefling.sicher
+            ? 'Prüfe ${pruefling.card.id} …'
+            : '${pruefling.card.name}: suche die Ausgabe …';
     return Positioned(
       left: 0,
       right: 0,
@@ -562,9 +634,13 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
                     color: _scanning ? kGold : kDim,
                   ),
                   const SizedBox(width: 7),
-                  Text(
-                    !_scanning ? 'Pausiert' : (confirming ? 'Prüfe $_pendingId …' : 'Scannt automatisch'),
-                    style: const TextStyle(fontSize: 12.5),
+                  Flexible(
+                    child: Text(
+                      !_scanning ? 'Pausiert' : (confirming ? pruefText : 'Scannt automatisch'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
                   ),
                 ],
               ),
@@ -591,14 +667,21 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
 }
 
 class _GuideOverlay extends StatelessWidget {
-  const _GuideOverlay();
+  final List<Rect> felder;
+
+  const _GuideOverlay({required this.felder});
 
   @override
   Widget build(BuildContext context) =>
-      IgnorePointer(child: CustomPaint(size: Size.infinite, painter: _GuidePainter()));
+      IgnorePointer(child: CustomPaint(size: Size.infinite, painter: _GuidePainter(felder)));
 }
 
 class _GuidePainter extends CustomPainter {
+  /// Wo Nummer und Name stehen, als Anteile der Karte ([Spiel.scanFelder]).
+  final List<Rect> felder;
+
+  const _GuidePainter(this.felder);
+
   @override
   void paint(Canvas canvas, Size size) {
     final frameWidth = size.width * kFrameWidthFraction;
@@ -635,20 +718,23 @@ class _GuidePainter extends CustomPainter {
     canvas.drawLine(Offset(r.right - len, r.bottom), Offset(r.right, r.bottom), corner);
     canvas.drawLine(Offset(r.right, r.bottom), Offset(r.right, r.bottom - len), corner);
 
-    // Wo die Kartennummer sitzt - dort muss es scharf sein
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(r.right - frameWidth * 0.42, r.bottom - frameHeight * 0.085,
-            frameWidth * 0.36, frameHeight * 0.055),
-        const Radius.circular(4),
-      ),
-      Paint()
-        ..color = const Color(0x66FFB703)
-        ..strokeWidth = 1.5
-        ..style = PaintingStyle.stroke,
-    );
+    // Wo Kartennummer und Name sitzen - dort muss es scharf sein
+    final feld = Paint()
+      ..color = const Color(0x66FFB703)
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+    for (final f in felder) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(r.left + frameWidth * f.left, r.top + frameHeight * f.top, frameWidth * f.width,
+              frameHeight * f.height),
+          const Radius.circular(4),
+        ),
+        feld,
+      );
+    }
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _GuidePainter alt) => alt.felder != felder;
 }

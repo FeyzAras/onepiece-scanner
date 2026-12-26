@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'card_model.dart';
 import 'karten_details.dart';
 import 'karten_katalog.dart';
+import 'spiel.dart';
 import 'widgets.dart';
 
 /// Reiter "Karten": der ganze Katalog zum Stoebern - suchen, eingrenzen, sortieren.
@@ -15,7 +16,11 @@ import 'widgets.dart';
 class KartenView extends StatefulWidget {
   final KartenUmgebung umgebung;
 
-  const KartenView({super.key, required this.umgebung});
+  /// Nur sichtbar neu rechnen: Der Reiter wird auch im Hintergrund aufgebaut, und bei Magic
+  /// waeren das nach jedem Scan 100.000 Karten.
+  final bool aktiv;
+
+  const KartenView({super.key, required this.umgebung, this.aktiv = true});
 
   @override
   State<KartenView> createState() => KartenViewState();
@@ -62,8 +67,15 @@ class KartenViewState extends State<KartenView> {
 
   List<OpCard> get _treffer {
     final signatur = Object.hash(identityHashCode(_filter), _sortierung, u.katalog.length, u.stand);
-    if (_ergebnisFuer != signatur) {
-      _ergebnis = KartenKatalog.anwenden(u.katalog, _filter, _sortierung, preisVon: u.preisVon, besitzVon: u.besitzVon);
+    if (_ergebnisFuer != signatur && widget.aktiv) {
+      _ergebnis = KartenKatalog.anwenden(
+        u.katalog,
+        _filter,
+        _sortierung,
+        preisVon: u.preisVon,
+        besitzVon: u.besitzVon,
+        sucht: u.sucheNach?.call(_filter.suche),
+      );
       _ergebnisFuer = signatur;
     }
     return _ergebnis;
@@ -116,7 +128,7 @@ class KartenViewState extends State<KartenView> {
             textInputAction: TextInputAction.search,
             style: const TextStyle(fontSize: 14),
             decoration: InputDecoration(
-              hintText: 'Name, Nummer, Set – z. B. „op18" oder „zoro"',
+              hintText: u.spiel.istOnePiece ? 'Name, Nummer, Set – z. B. „op18" oder „zoro"' : u.spiel.sucheKurz,
               hintStyle: const TextStyle(color: kDim, fontSize: 14),
               prefixIcon: const Icon(Icons.search, size: 19, color: kDim),
               suffixIcon: _suche.text.isEmpty
@@ -256,7 +268,7 @@ class KartenViewState extends State<KartenView> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                  Text('${k.baseId} · ${k.motivName} · ${KartenKatalog.seltenheitKurz(k.rarity)}',
+                  Text(k.kurzzeile,
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: kDim)),
                   Text(unten,
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: kDim)),
@@ -336,47 +348,7 @@ class KartenViewState extends State<KartenView> {
       backgroundColor: kSurface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.75),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Set', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                ),
-              ),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    ListTile(
-                      leading: Icon(_filter.set == null ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                          color: _filter.set == null ? kGold : kDim, size: 20),
-                      title: const Text('Alle Sets', style: TextStyle(fontSize: 14)),
-                      onTap: () => Navigator.pop(ctx, ''),
-                    ),
-                    for (final code in codes)
-                      ListTile(
-                        dense: true,
-                        leading: Icon(_filter.set == code ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                            color: _filter.set == code ? kGold : kDim, size: 20),
-                        title: Text(code, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                        subtitle: Text(u.setInfos[code]?.anzeigename ?? '',
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: kDim)),
-                        trailing: Text('${anzahl[code] ?? 0}', style: const TextStyle(fontSize: 12, color: kDim)),
-                        onTap: () => Navigator.pop(ctx, code),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      builder: (_) => _SetBlatt(codes: codes, anzahl: anzahl, u: u, gewaehlt: _filter.set),
     );
     if (wahl == null) return;
     _setzeFilter(wahl.isEmpty ? _filter.mit(setLoeschen: true) : _filter.mit(set: wahl));
@@ -388,9 +360,103 @@ class KartenViewState extends State<KartenView> {
       backgroundColor: kSurface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (ctx) => _FilterBlatt(start: _filter, seltenheiten: KartenKatalog.seltenheiten(u.katalog)),
+      builder: (ctx) =>
+          _FilterBlatt(start: _filter, seltenheiten: KartenKatalog.seltenheiten(u.katalog), spiel: u.spiel),
     );
     if (neu != null) _setzeFilter(neu);
+  }
+}
+
+/// Set auswaehlen, bei langen Listen mit Suche - Magic hat ueber 700.
+class _SetBlatt extends StatefulWidget {
+  final List<String> codes;
+  final Map<String, int> anzahl;
+  final KartenUmgebung u;
+  final String? gewaehlt;
+
+  const _SetBlatt({required this.codes, required this.anzahl, required this.u, required this.gewaehlt});
+
+  @override
+  State<_SetBlatt> createState() => _SetBlattState();
+}
+
+class _SetBlattState extends State<_SetBlatt> {
+  String _suche = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final w = _suche.trim().toLowerCase();
+    String name(String code) => widget.u.setInfos[code]?.anzeigename ?? '';
+    final codes = w.isEmpty
+        ? widget.codes
+        : [
+            for (final c in widget.codes)
+              if (c.toLowerCase().contains(w) || name(c).toLowerCase().contains(w)) c,
+          ];
+    final lang = widget.codes.length > 60;
+
+    Widget zeile(String? code) {
+      final an = widget.gewaehlt == code;
+      return ListTile(
+        dense: code != null,
+        leading: Icon(an ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+            color: an ? kGold : kDim, size: 20),
+        title: Text(code ?? 'Alle Sets',
+            style: TextStyle(fontSize: 14, fontWeight: code == null ? FontWeight.normal : FontWeight.w600)),
+        subtitle: code == null
+            ? null
+            : Text(name(code),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: kDim)),
+        trailing: code == null
+            ? null
+            : Text('${widget.anzahl[code] ?? 0}', style: const TextStyle(fontSize: 12, color: kDim)),
+        onTap: () => Navigator.pop(context, code ?? ''),
+      );
+    }
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.75),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Set', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                ),
+              ),
+              if (lang)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: TextField(
+                    onChanged: (v) => setState(() => _suche = v),
+                    style: const TextStyle(fontSize: 14),
+                    decoration: InputDecoration(
+                      hintText: 'Set oder Kürzel suchen …',
+                      prefixIcon: const Icon(Icons.search, size: 18, color: kDim),
+                      filled: true,
+                      fillColor: kRow,
+                      isDense: true,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                    ),
+                  ),
+                ),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: !lang,
+                  itemCount: codes.length + 1,
+                  itemBuilder: (_, i) => zeile(i == 0 ? null : codes[i - 1]),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -398,8 +464,9 @@ class KartenViewState extends State<KartenView> {
 class _FilterBlatt extends StatefulWidget {
   final KatalogFilter start;
   final List<String> seltenheiten;
+  final Spiel spiel;
 
-  const _FilterBlatt({required this.start, required this.seltenheiten});
+  const _FilterBlatt({required this.start, required this.seltenheiten, required this.spiel});
 
   @override
   State<_FilterBlatt> createState() => _FilterBlattState();
@@ -450,13 +517,14 @@ class _FilterBlattState extends State<_FilterBlatt> {
               children: [
                 const Text('Filter', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 _titel('Seltenheit'),
-                _mehrfach(widget.seltenheiten, _seltenheiten, (r) => KartenKatalog.seltenheitKurz(r)),
-                _titel('Farbe'),
-                _mehrfach(KartenKatalog.farbNamen.keys.toList(), _farben, (f) => KartenKatalog.farbNamen[f] ?? f),
+                _mehrfach(widget.seltenheiten, _seltenheiten, widget.spiel.seltenheitImFilter),
+                _titel(widget.spiel.farbWort),
+                _mehrfach(widget.spiel.farbNamen.keys.toList(), _farben, widget.spiel.farbName),
                 _titel('Kartentyp'),
-                _mehrfach(KartenKatalog.typNamen.keys.toList(), _typen, (t) => KartenKatalog.typNamen[t] ?? t),
-                _titel('Motive'),
-                _einfach<MotivFilter>(MotivFilter.values, _motive, (m) => m.label, (m) => setState(() => _motive = m)),
+                _mehrfach(widget.spiel.typNamen.keys.toList(), _typen, widget.spiel.typName),
+                _titel(widget.spiel.vieleAusgaben ? 'Ausgaben' : 'Motive'),
+                _einfach<MotivFilter>(MotivFilterLabel.fuer(widget.spiel), _motive,
+                    (m) => m.labelFuer(widget.spiel), (m) => setState(() => _motive = m)),
                 _titel('Meine Sammlung'),
                 _einfach<BesitzFilter>(BesitzFilter.values, _besitz, (b) => b.label, (b) => setState(() => _besitz = b)),
                 _titel('Preis in Euro'),

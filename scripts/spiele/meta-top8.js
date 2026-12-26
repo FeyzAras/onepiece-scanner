@@ -137,6 +137,16 @@ function namensSucher(katalog) {
 }
 
 /**
+ * Ist [neu] dieselbe Uebersicht wie eine aus [andere]? MTGTop8 gibt fuer "Duel Commander, 2 Monate"
+ * die cEDH-Uebersicht aus (Stand 2026-12-26, auch auf der Seite selbst). Zwei Formate mit gleich
+ * vielen Decks und gleichen Anteilen gibt es sonst nicht.
+ */
+function istKopie(neu, andere) {
+  const spitze = (z) => JSON.stringify([z.decks, z.typen.slice(0, 8).map((t) => [t.a, t.w])]);
+  return andere.some((z) => z && z.typen.length > 1 && spitze(z) === spitze(neu));
+}
+
+/**
  * Bringt den Zwischenstand [archiv] auf den neuesten Stand und liefert die Formate fuer die App.
  * [archiv]: {decks: {d: {l, sb}}, typen: {"MO|193": {stand, decks: [...]}}, formate: {...}}
  */
@@ -171,7 +181,14 @@ async function lade(archiv, { katalog, heute, hoechstensAbrufe = 260, hole = G.h
             : `format?f=${f.id}&meta=${treffer.id}&a=`,
         );
         const { typen, decks } = leseDecktypen(html);
-        if (typen.length) zeiten[z.id] = { meta: treffer.id, typen, decks, stand: heute };
+        if (!typen.length) continue;
+        const neu = { meta: treffer.id, typen, decks, stand: heute };
+        const andere = Object.entries(archiv.formate).filter(([id]) => id !== f.id).map(([, x]) => x[z.id]);
+        if (istKopie(neu, andere)) {
+          console.log(`  ${f.name}: ${z.name} zeigt die Daten eines anderen Formats - weggelassen`);
+          continue;
+        }
+        zeiten[z.id] = neu;
       }
       if (Object.keys(zeiten).length) archiv.formate[f.id] = zeiten;
       console.log(`  ${f.name}: ${Object.entries(zeiten).map(([k, z]) => `${k} ${z.typen.length} Typen/${z.decks} Decks`).join(", ")}`);
@@ -275,4 +292,4 @@ function fuerApp(archiv, finde) {
   return { formate, decks };
 }
 
-module.exports = { FORMATE, leseZeitraeume, leseDecktypen, leseDeckzeilen, besteDecks, leseDeckliste, namensSucher, fuerApp, lade };
+module.exports = { FORMATE, istKopie, leseZeitraeume, leseDecktypen, leseDeckzeilen, besteDecks, leseDeckliste, namensSucher, fuerApp, lade };

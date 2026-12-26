@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onepiece_scanner/card_model.dart';
 import 'package:onepiece_scanner/karten_katalog.dart';
 import 'package:onepiece_scanner/karten_view.dart' show euroLesen;
+import 'package:onepiece_scanner/spiel.dart';
 
 /// Der Reiter "Karten": "op18" muss auch die SP-Karten aus dem OP-18-Display finden,
 /// und "Preis aufsteigend" darf Karten ohne Preis nicht nach vorn schieben.
@@ -113,7 +114,7 @@ void main() {
     expect(codes, ['OP18', 'OP09', 'OP01', 'EB05', 'ST10', 'PRB01', 'P']);
     expect(KartenKatalog.seltenheiten([karte('A-1', rarity: 'P'), karte('A-2', rarity: 'SP CARD'), karte('A-3', rarity: 'C')]),
         ['C', 'SP CARD', 'P']);
-    expect(KartenKatalog.seltenheitKurz('SP CARD'), 'SP');
+    expect(Spiel.onePiece.seltenheitKurz('SP CARD'), 'SP');
   });
 
   test('Filter zaehlen und zuruecksetzen', () {

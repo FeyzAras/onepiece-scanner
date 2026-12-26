@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'my_decks.dart';
+import 'spiel.dart';
 
 /// Ein Ordner, in den gescannte Karten einsortiert werden.
 class ScanFolder {
@@ -140,19 +141,34 @@ class CollectionState {
   });
 }
 
-/// Speichert Ordner und gescannte Karten dauerhaft auf dem Geraet.
+/// Speichert Ordner und gescannte Karten dauerhaft auf dem Geraet - je Spiel getrennt.
+///
+/// One Piece behaelt die Schluessel, unter denen seine Sammlung seit der ersten Version liegt;
+/// die anderen Spiele haengen ihre Kennung an ([Spiel.bereich]).
 class CollectionStore {
-  static const _key = 'collection_v2';
+  static String _key(Spiel spiel) => 'collection_v2${spiel.bereich}';
   static const _legacyKey = 'scanned_cards_v1';
   static const defaultFolderId = 'default';
   static const defaultFolderName = 'Meine Sammlung';
 
   /// Stand vor dem letzten Import - fuer "rueckgaengig".
-  static const _backupKey = 'collection_v2_backup';
-  static const _backupAtKey = 'collection_v2_backup_at';
+  static String _backupKey(Spiel spiel) => '${_key(spiel)}_backup';
+  static String _backupAtKey(Spiel spiel) => '${_key(spiel)}_backup_at';
 
   /// Praefix fuer Rohtexte, die sich nicht lesen liessen.
-  static const _brokenPrefix = 'collection_v2_broken_';
+  static String _brokenPrefix(Spiel spiel) => '${_key(spiel)}_broken_';
+
+  /// Zu welchem Spiel ein gespeicherter Zustand gehoert. Fehlt die Angabe, ist es One Piece -
+  /// Sicherungen bis v0.17 kennen kein anderes Spiel. Null, wenn der Text nicht lesbar ist.
+  static String? spielVon(String raw) {
+    try {
+      final j = jsonDecode(raw);
+      if (j is! Map) return null;
+      return j['spiel'] is String ? j['spiel'] as String : Spiel.onePiece.id;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Liest den gespeicherten Zustand aus einem JSON-Text.
   ///
@@ -259,17 +275,17 @@ class CollectionStore {
     }
   }
 
-  static Future<CollectionState> load() async {
+  static Future<CollectionState> load({Spiel spiel = Spiel.onePiece}) async {
     final prefs = await SharedPreferences.getInstance();
 
-    final raw = prefs.getString(_key);
+    final raw = prefs.getString(_key(spiel));
     if (raw != null && raw.isNotEmpty) {
       final parsed = parse(raw);
       if (parsed != null) return parsed;
 
       // Beschaedigte Daten: NICHT stillschweigend verwerfen. Frueher wurde hier leer
       // gestartet und der naechste Speichervorgang ueberschrieb den Rohtext endgueltig.
-      await _keepBroken(prefs, raw);
+      await _keepBroken(prefs, raw, spiel);
       return CollectionState(
         folders: _defaultFolders(),
         activeFolderId: defaultFolderId,
@@ -279,7 +295,7 @@ class CollectionStore {
     }
 
     // Aus der Vorversion uebernehmen, damit bereits gescannte Karten nicht verloren gehen
-    final legacy = prefs.getString(_legacyKey);
+    final legacy = spiel.istOnePiece ? prefs.getString(_legacyKey) : null;
     if (legacy != null && legacy.isNotEmpty) {
       try {
         final list = (jsonDecode(legacy) as List).cast<Map<String, dynamic>>();
@@ -301,19 +317,22 @@ class CollectionStore {
 
   /// Legt einen unlesbaren Rohtext zur Seite. Hoechstens drei Stueck, damit die
   /// Einstellungsdatei nicht unbegrenzt waechst.
-  static Future<void> _keepBroken(SharedPreferences prefs, String raw) async {
-    final vorhanden = prefs.getKeys().where((k) => k.startsWith(_brokenPrefix)).toList()..sort();
+  static Future<void> _keepBroken(SharedPreferences prefs, String raw, Spiel spiel) async {
+    final anfang = _brokenPrefix(spiel);
+    final vorhanden = prefs.getKeys().where((k) => k.startsWith(anfang)).toList()..sort();
     for (final alt in vorhanden.take(vorhanden.length >= 3 ? vorhanden.length - 2 : 0)) {
       await prefs.remove(alt);
     }
-    await prefs.setString('$_brokenPrefix${DateTime.now().millisecondsSinceEpoch}', raw);
+    await prefs.setString('$anfang${DateTime.now().millisecondsSinceEpoch}', raw);
   }
 
   static List<ScanFolder> _defaultFolders() =>
       [const ScanFolder(id: defaultFolderId, name: defaultFolderName)];
 
-  static String encode(CollectionState state) => jsonEncode({
+  static String encode(CollectionState state, {Spiel spiel = Spiel.onePiece}) => jsonEncode({
         'v': 2,
+        // Damit eine Sicherung nie in der Sammlung eines anderen Spiels landet
+        if (!spiel.istOnePiece) 'spiel': spiel.id,
         'folders': state.folders.map((f) => f.toJson()).toList(),
         'active': state.activeFolderId,
         'scans': state.scans.map((s) => s.toJson()).toList(),
@@ -326,68 +345,88 @@ class CollectionStore {
         if (state.deleted.isNotEmpty) 'deleted': state.deleted.map((g) => g.toJson()).toList(),
       });
 
-  static Future<void> save(CollectionState state) async {
+  static Future<void> save(CollectionState state, {Spiel spiel = Spiel.onePiece}) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, encode(state));
+    await prefs.setString(_key(spiel), encode(state, spiel: spiel));
+  }
+
+  /// Zahl der Karten je Spiel, fuer die Auswahl beim Start. Liest nur, was gespeichert ist -
+  /// ein Spiel ohne Sammlung fehlt.
+  static Future<Map<String, int>> kartenJeSpiel() async {
+    final prefs = await SharedPreferences.getInstance();
+    final aus = <String, int>{};
+    for (final spiel in Spiel.alle) {
+      final raw = prefs.getString(_key(spiel));
+      if (raw == null || raw.isEmpty) continue;
+      try {
+        final scans = (jsonDecode(raw) as Map)['scans'];
+        if (scans is List && scans.isNotEmpty) aus[spiel.id] = scans.length;
+      } catch (_) {
+        // Unlesbar - darum kuemmert sich [load] beim Oeffnen des Spiels
+      }
+    }
+    return aus;
   }
 
   /// Der gespeicherte Rohtext, unveraendert. Grundlage der Sicherungsdatei:
   /// So kann die Sicherung gar nicht vom tatsaechlich Gespeicherten abweichen.
-  static Future<String?> exportRaw() async {
+  static Future<String?> exportRaw({Spiel spiel = Spiel.onePiece}) async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_key);
+    return prefs.getString(_key(spiel));
   }
 
   /// Spielt einen gesicherten Zustand ein und legt den bisherigen zur Seite.
   ///
   /// Streng: Eine leere oder halbe Datei wird abgelehnt. [parse] allein wuerde
   /// `{}` als gueltigen leeren Zustand durchwinken - und damit die Sammlung loeschen.
-  static Future<bool> importRaw(String json) async {
+  /// Auch die Sicherung eines anderen Spiels wird abgelehnt.
+  static Future<bool> importRaw(String json, {Spiel spiel = Spiel.onePiece}) async {
+    if (spielVon(json) != spiel.id) return false;
     final geprueft = parse(json);
     if (geprueft == null) return false;
     if (geprueft.scans.isEmpty && geprueft.unreadableScans.isEmpty) return false;
 
     final prefs = await SharedPreferences.getInstance();
-    final bisher = prefs.getString(_key);
+    final bisher = prefs.getString(_key(spiel));
     if (bisher != null) {
-      await prefs.setString(_backupKey, bisher);
-      await prefs.setInt(_backupAtKey, DateTime.now().millisecondsSinceEpoch);
+      await prefs.setString(_backupKey(spiel), bisher);
+      await prefs.setInt(_backupAtKey(spiel), DateTime.now().millisecondsSinceEpoch);
     }
-    await prefs.setString(_key, encode(geprueft));
+    await prefs.setString(_key(spiel), encode(geprueft, spiel: spiel));
     return true;
   }
 
   /// Sichert den aktuellen Stand, bevor ein Import ihn veraendert.
-  static Future<void> backupNow() async {
+  static Future<void> backupNow({Spiel spiel = Spiel.onePiece}) async {
     final prefs = await SharedPreferences.getInstance();
-    final bisher = prefs.getString(_key);
+    final bisher = prefs.getString(_key(spiel));
     if (bisher == null) return;
-    await prefs.setString(_backupKey, bisher);
-    await prefs.setInt(_backupAtKey, DateTime.now().millisecondsSinceEpoch);
+    await prefs.setString(_backupKey(spiel), bisher);
+    await prefs.setInt(_backupAtKey(spiel), DateTime.now().millisecondsSinceEpoch);
   }
 
   /// Zeitpunkt der letzten Sicherung, oder null wenn es keine gibt.
-  static Future<DateTime?> backupTime() async {
+  static Future<DateTime?> backupTime({Spiel spiel = Spiel.onePiece}) async {
     final prefs = await SharedPreferences.getInstance();
-    final millis = prefs.getInt(_backupAtKey);
-    if (millis == null || prefs.getString(_backupKey) == null) return null;
+    final millis = prefs.getInt(_backupAtKey(spiel));
+    if (millis == null || prefs.getString(_backupKey(spiel)) == null) return null;
     return DateTime.fromMillisecondsSinceEpoch(millis);
   }
 
   /// Macht den letzten Import rueckgaengig.
-  static Future<bool> restoreBackup() async {
+  static Future<bool> restoreBackup({Spiel spiel = Spiel.onePiece}) async {
     final prefs = await SharedPreferences.getInstance();
-    final sicherung = prefs.getString(_backupKey);
+    final sicherung = prefs.getString(_backupKey(spiel));
     if (sicherung == null) return false;
-    await prefs.setString(_key, sicherung);
-    await prefs.remove(_backupKey);
-    await prefs.remove(_backupAtKey);
+    await prefs.setString(_key(spiel), sicherung);
+    await prefs.remove(_backupKey(spiel));
+    await prefs.remove(_backupAtKey(spiel));
     return true;
   }
 
-  static Future<void> discardBackup() async {
+  static Future<void> discardBackup({Spiel spiel = Spiel.onePiece}) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_backupKey);
-    await prefs.remove(_backupAtKey);
+    await prefs.remove(_backupKey(spiel));
+    await prefs.remove(_backupAtKey(spiel));
   }
 }

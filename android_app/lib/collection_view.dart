@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'anzahl_regler.dart';
+import 'ausgaben_wahl.dart';
 import 'card_model.dart';
 import 'card_versions.dart';
 import 'cardmarket_link.dart';
 import 'collection_store.dart';
+import 'druck_karte.dart';
 import 'export_blatt.dart';
 import 'line_chart.dart';
 import 'price_history.dart';
+import 'spiel.dart';
 import 'widgets.dart';
 import 'wishlist.dart';
 import 'wishlist_view.dart';
@@ -53,6 +56,7 @@ extension SortModeLabel on SortMode {
 }
 
 class CollectionView extends StatefulWidget {
+  final Spiel spiel;
   final List<CollectionEntry> entries;
   final List<ScanFolder> folders;
 
@@ -120,6 +124,7 @@ class CollectionView extends StatefulWidget {
 
   const CollectionView({
     super.key,
+    this.spiel = Spiel.onePiece,
     required this.entries,
     required this.folders,
     this.loadFailed = false,
@@ -199,7 +204,10 @@ class _CollectionViewState extends State<CollectionView> {
       if (_query.isEmpty) return true;
       final q = _query.toLowerCase();
       return e.card.name.toLowerCase().contains(q) ||
+          (e.card.nameDe?.toLowerCase().contains(q) ?? false) ||
           e.card.id.toLowerCase().contains(q) ||
+          // Bei One Piece der Name des Displays, bei den anderen Spielen der des Sets
+          (!e.card.spiel.istOnePiece && (e.card.produkt?.toLowerCase().contains(q) ?? false)) ||
           e.card.setCode.toLowerCase().contains(q) ||
           // "op18" findet auch Karten aus dem OP-18-Display mit fremder Nummer
           e.card.produktSets.any((s) => s.toLowerCase().contains(q)) ||
@@ -226,6 +234,10 @@ class _CollectionViewState extends State<CollectionView> {
         break;
       case SortMode.set:
         stacks.sort((a, b) {
+          if (a.card.ordnung >= 0 && b.card.ordnung >= 0) {
+            final o = a.card.ordnung.compareTo(b.card.ordnung);
+            return o != 0 ? o : a.card.motivIndex.compareTo(b.card.motivIndex);
+          }
           final bySet = a.card.setCode.compareTo(b.card.setCode);
           return bySet != 0 ? bySet : a.card.baseId.compareTo(b.card.baseId);
         });
@@ -365,6 +377,7 @@ class _CollectionViewState extends State<CollectionView> {
   /// dem Umfang; vorgewaehlt ist der Ordner, der gerade angezeigt wird.
   Future<void> _exportieren() => zeigeExportBlatt(
         context,
+        spiel: widget.spiel,
         eintraege: widget.entries,
         ordner: widget.folders,
         ordnerVorwahl: _folderFilter,
@@ -480,7 +493,7 @@ class _CollectionViewState extends State<CollectionView> {
                     PopupMenuItem(
                       enabled: false,
                       child: Text(
-                        widget.appVersion.isEmpty ? 'One Piece Scanner' : 'One Piece Scanner ${widget.appVersion}',
+                        widget.appVersion.isEmpty ? appName : '$appName ${widget.appVersion}',
                         style: const TextStyle(fontSize: 12, color: kDim),
                       ),
                     ),
@@ -710,7 +723,12 @@ class _CollectionViewState extends State<CollectionView> {
           Text(stack.card.name,
               maxLines: 1, overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
-          Text(stack.card.id, style: const TextStyle(fontSize: 10, color: kDim)),
+          Text(
+            stack.card.foil ? '${stack.card.baseId} · ${stack.card.motivName}' : stack.card.id,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 10, color: kDim),
+          ),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -737,6 +755,8 @@ class _CollectionViewState extends State<CollectionView> {
   /// Alle Motive dieser Nummer als Bilder - Normalversion, Parallelen, Nachdrucke, jeweils
   /// mit dem Produkt, aus dem sie stammen. Antippen stellt das Exemplar um.
   Widget _motivAbschnitt(BuildContext ctx, StackedCard stack) {
+    final karte = stack.card;
+    if (karte is DruckKarte && widget.spiel.vieleAusgaben) return _ausgabeAbschnitt(ctx, stack, karte);
     final motive = [...widget.variantsOf(stack.card)]..sort((a, b) => a.motivIndex.compareTo(b.motivIndex));
     if (motive.length < 2) return const SizedBox.shrink();
     return Padding(
@@ -759,6 +779,62 @@ class _CollectionViewState extends State<CollectionView> {
               itemBuilder: (_, i) => _motivKachel(ctx, stack, motive[i]),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// Bei Magic, Pokémon und Lorcana: normal oder Foil, und der Weg zu allen anderen Ausgaben.
+  Widget _ausgabeAbschnitt(BuildContext ctx, StackedCard stack, DruckKarte karte) {
+    final fassungen = widget.variantsOf(karte);
+    final ausgaben = karte.karte.drucke.length;
+    if (fassungen.length < 2 && ausgaben < 2) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (fassungen.length > 1)
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final f in fassungen)
+                  ChoiceChip(
+                    label: Text(
+                      widget.priceOf(f) > 0 ? '${f.motivName} · ${formatEuro(widget.priceOf(f))}' : f.motivName,
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                    selected: f.id == karte.id,
+                    showCheckmark: false,
+                    selectedColor: kGold,
+                    backgroundColor: kRow,
+                    side: BorderSide.none,
+                    labelStyle: TextStyle(color: f.id == karte.id ? const Color(0xFF241A00) : kDim),
+                    onSelected: f.id == karte.id ? null : (_) => _motivWaehlen(ctx, stack, f),
+                  ),
+              ],
+            ),
+          if (ausgaben > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                onPressed: () async {
+                  final ziel = await AusgabenWahl.zeigen(
+                    ctx,
+                    karte: karte,
+                    preisVon: widget.priceOf,
+                    besitzVon: (k) => widget.entries.where((e) => e.card.id == k.id).length,
+                    foilVon: (d) => widget.variantsOf(d).where((k) => k.foil).firstOrNull,
+                  );
+                  if (ziel == null || ziel.id == karte.id || !ctx.mounted) return;
+                  await _motivWaehlen(ctx, stack, ziel);
+                },
+                icon: const Icon(Icons.layers_outlined, size: 18),
+                label: Text('Andere Ausgabe wählen ($ausgaben)'),
+              ),
+            ),
         ],
       ),
     );
@@ -805,14 +881,16 @@ class _CollectionViewState extends State<CollectionView> {
   /// wer drei Karten hat, hat vielleicht nur eine davon als Parallele.
   Future<void> _motivWaehlen(BuildContext ctx, StackedCard stack, OpCard ziel, {bool wahlZuruecksetzen = false}) async {
     var eintraege = [stack.entries.first];
+    final wechsel = ziel is DruckKarte && widget.spiel.vieleAusgaben
+        ? 'Sollen alle auf „${ziel.set.name}${ziel.foil ? ' (${ziel.motivName})' : ''}" wechseln oder nur eins?'
+        : 'Sollen alle das Motiv „${ziel.motivName}" bekommen oder nur eins?';
     if (stack.count > 1) {
       final alle = await showDialog<bool>(
         context: ctx,
         builder: (d) => AlertDialog(
           backgroundColor: kSurface,
           title: const Text('Welche Exemplare?'),
-          content: Text('Du hast ${stack.count} Exemplare von ${stack.card.name}. '
-              'Sollen alle das Motiv „${ziel.motivName}" bekommen oder nur eins?'),
+          content: Text('Du hast ${stack.count} Exemplare von ${stack.card.name}. $wechsel'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d), child: const Text('Abbrechen')),
             TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Nur eins')),
@@ -949,7 +1027,8 @@ class _CollectionViewState extends State<CollectionView> {
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: aktiv ? kGold : Colors.white),
             ),
             // Eigenes Symbol: Die Zeile selbst waehlt die Version
-            AngeboteSymbol(key: ValueKey('angebote-${v.idProduct}'), version: v, nummer: stack.card.baseId),
+            AngeboteSymbol(
+                key: ValueKey('angebote-${v.idProduct}'), version: v, nummer: stack.card.baseId, spiel: widget.spiel),
           ],
         ),
       ),
@@ -1087,8 +1166,14 @@ class _CollectionViewState extends State<CollectionView> {
                           ],
                         ),
                         const SizedBox(height: 4),
-                        Text('${card.id} · ${card.rarity} · ${card.cardType}',
-                            style: const TextStyle(color: kDim, fontSize: 12.5)),
+                        if (card.nameDe != null)
+                          Text(card.nameDe!, style: const TextStyle(color: Color(0xFFD7DBE0), fontSize: 12.5)),
+                        if (card is DruckKarte) ...[
+                          Text('${card.kurzzeile} · ${card.typText}', style: const TextStyle(color: kDim, fontSize: 12.5)),
+                          Text(card.set.name, style: const TextStyle(color: kDim, fontSize: 12.5)),
+                        ] else
+                          Text('${card.id} · ${card.rarity} · ${card.cardType}',
+                              style: const TextStyle(color: kDim, fontSize: 12.5)),
                         if (card.jpOnly) ...[
                           const SizedBox(height: 10),
                           const Chip2('nur auf Japanisch erschienen', fontSize: 10.5),
@@ -1103,7 +1188,11 @@ class _CollectionViewState extends State<CollectionView> {
                             style: const TextStyle(color: kDim, fontSize: 11),
                           )
                         else
-                          const Text('Wähle unten die Cardmarket-Version.', style: TextStyle(color: kDim, fontSize: 11)),
+                          Text(
+                              widget.versionenVon(card).isEmpty && !widget.spiel.istOnePiece
+                                  ? 'Cardmarket nennt für diesen Druck gerade keinen Preis.'
+                                  : 'Wähle unten die Cardmarket-Version.',
+                              style: const TextStyle(color: kDim, fontSize: 11)),
                         if (stack.count > 1 && hatPreis)
                           Text('zusammen ${formatEuro(stack.totalValue)}',
                               style: const TextStyle(color: kDim, fontSize: 11.5)),

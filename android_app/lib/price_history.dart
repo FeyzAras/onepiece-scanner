@@ -64,9 +64,14 @@ class WertVerlauf {
   ///
   /// Grenze: Gerechnet wird mit der automatisch zugeordneten Druckvariante. Hat der
   /// Nutzer fuer eine Karte eine andere Version gewaehlt, ist deren Verlauf nicht enthalten.
+  ///
+  /// [preisHeute]: Der Datenlauf schreibt bei Magic und Pokémon nur fuer Karten ab einem
+  /// Mindestpreis einen Verlauf. Die uebrigen zaehlen dann an jedem Tag mit ihrem heutigen
+  /// Preis - sonst laege die Kurve unter dem Wert, der darueber steht.
   static List<PreisPunkt> berechnen({
     required List<String> kartenIds,
     required Map<String, SetHistory> historien,
+    double Function(String id)? preisHeute,
   }) {
     if (kartenIds.isEmpty || historien.isEmpty) return const [];
 
@@ -88,7 +93,15 @@ class WertVerlauf {
       final code = eintrag.key.split('-').first;
       final h = historien[code];
       final reihe = h?.prices[eintrag.key];
-      if (h == null || reihe == null) continue;
+      if (h == null || reihe == null) {
+        if (preisHeute != null) {
+          final fest = preisHeute(eintrag.key) * eintrag.value;
+          for (var i = 0; i < tage.length; i++) {
+            summe[i] += fest;
+          }
+        }
+        continue;
+      }
 
       final proTag = <String, int>{};
       for (var i = 0; i < h.dates.length; i++) {
