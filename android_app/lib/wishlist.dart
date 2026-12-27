@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'card_model.dart';
+import 'druck_karte.dart' show foilEndung;
 
 /// Karten, die der Nutzer noch sucht - je Karten-ID, wie viele Exemplare noch fehlen.
 ///
@@ -73,14 +74,20 @@ class Wunschliste extends ChangeNotifier {
   /// Zuerst genau diese Karte. Ist eine Alt-Art gescannt worden und die Normalversion
   /// gesucht, zaehlt sie ebenfalls - fuers Spielen ist das Artwork egal, und eine Alt-Art
   /// ist eher mehr als weniger. Umgekehrt nicht: Wer die Alt-Art sucht, will die Alt-Art.
+  /// Ebenso Foil - und die Foil einer Alt-Art zaehlt zuerst fuer die Alt-Art.
   ///
   /// Gibt die gestrichene Karten-ID zurueck, oder null.
   String? abhaken(OpCard gescannt) {
     String? treffer;
-    if (enthaelt(gescannt.id)) {
-      treffer = gescannt.id;
-    } else if (gescannt.alt && enthaelt(gescannt.baseId)) {
-      treffer = gescannt.baseId;
+    final id = gescannt.id;
+    for (final moeglich in [
+      id,
+      if (id.endsWith(foilEndung)) id.substring(0, id.length - foilEndung.length),
+      if (gescannt.alt) gescannt.baseId,
+    ]) {
+      if (!enthaelt(moeglich)) continue;
+      treffer = moeglich;
+      break;
     }
     if (treffer == null) return null;
     setzen(treffer, anzahl(treffer) - 1);

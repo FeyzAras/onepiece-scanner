@@ -3,7 +3,7 @@
 // Karten:  Scryfall, Massendatei "default_cards" (dafuer gedacht: scryfall.com/docs/api/bulk-data).
 //          Jeder Druck nennt Cardmarkets Produktnummer - geraten werden muss hier nichts.
 // Preise:  Cardmarkets eigene Tagesdatei, wie bei One Piece.
-// Deutsche Namen: MTGJSON (MIT-Lizenz).
+// Deutsche Namen und Groesse der Grundsets seit 2023: MTGJSON (MIT-Lizenz).
 
 const zlib = require("zlib");
 const readline = require("readline");
@@ -162,6 +162,42 @@ function baueKatalog(karten, deutsch = new Map(), setGroessen = new Map()) {
   };
 }
 
+/** Diese Sets steckten in Boostern. */
+const BOOSTER = new Set(["expansion", "core", "masters", "draft_innovation"]);
+
+/**
+ * Taugt [groesse] als Grundset? Die Nummern bis dahin muessen (fast) lueckenlos da sein. Und dahinter
+ * muessen Zweitmotive stehen - oder das Set steckte in Boostern und sein Grundset ist ein guter Teil
+ * davon. Ohne das gaelten bei Commander-Decks 380 von 400 Karten als Sondermotive, bei Jumpstart und
+ * vielen Promos fast alle.
+ */
+function istGrundset(karten, groesse, art) {
+  if (!(groesse > 0) || groesse >= karten.length) return false;
+  const vorn = karten.filter(([nr]) => /^\d+$/.test(nr) && Number(nr) <= groesse);
+  if (vorn.length < groesse * 0.95) return false;
+  const namen = new Set(vorn.map((k) => k[1]));
+  const dahinter = karten.filter((k) => !vorn.includes(k));
+  const zweitmotive = dahinter.filter((k) => namen.has(k[1])).length / dahinter.length;
+  return zweitmotive >= 0.4 || (BOOSTER.has(art) && groesse >= karten.length / 4);
+}
+
+/**
+ * Seit Fruehjahr 2023 steht auf Magic-Karten keine Gesamtzahl mehr, und bei einigen aelteren Sets
+ * nennt Scryfall sie nicht. Ohne sie zaehlte jedes Schaukasten-Motiv zum normalen Set.
+ * [setListe]: MTGJSONs SetList; faellt sie aus, gilt der Stand von [vorher].
+ */
+function ergaenzeGroessen(katalog, setListe, vorher) {
+  const je = new Map((setListe || []).map((s) => [String(s.code).toUpperCase(), s]));
+  const alt = new Map((vorher?.sets || []).map((s) => [s[0], s[3]]));
+  for (const s of katalog.sets) {
+    if (s[3]) continue;
+    const m = je.get(s[0]);
+    if (!setListe) s[3] = alt.get(s[0]) || 0;
+    else if (m && istGrundset(katalog.karten[s[0]], m.baseSetSize, m.type)) s[3] = m.baseSetSize;
+  }
+  return katalog;
+}
+
 /**
  * Preis je Karten-ID. "-FOIL" ist die Foil-Fassung einer Karte, die es auch normal gibt; eine
  * Karte, die es nur als Foil gibt, traegt keinen Zusatz.
@@ -195,24 +231,29 @@ async function* zeilen(gz) {
   }
 }
 
-async function lade() {
+async function lade(cm, vorher) {
   const uebersicht = await G.holeJson("https://api.scryfall.com/bulk-data", { headers: { Accept: "application/json" } });
   const datei = uebersicht.data.find((d) => d.type === "default_cards");
   const adresse = datei?.jsonl_download_uri;
   if (!adresse) throw new Error("Scryfall nennt keine Massendatei mehr");
-  const [gz, atomicGz, sets] = await Promise.all([
+  const mtgjson = (datei, was) =>
+    G.hole(`https://mtgjson.com/api/v5/${datei}.json.gz`, { sekunden: 300 })
+      .then((r) => JSON.parse(zlib.gunzipSync(r.daten).toString("utf8")).data)
+      .catch((e) => {
+        G.ausfall(`${was}: ${e.message}`);
+        return null;
+      });
+  const [gz, atomic, setListe, sets] = await Promise.all([
     G.hole(adresse, { sekunden: 300 }),
-    G.hole("https://mtgjson.com/api/v5/AtomicCards.json.gz", { sekunden: 300 }).catch((e) => {
-      G.ausfall(`Deutsche Namen: ${e.message}`);
-      return null;
-    }),
+    mtgjson("AtomicCards", "Deutsche Namen"),
+    mtgjson("SetList", "Groesse der Grundsets"),
     G.holeJson("https://api.scryfall.com/sets", { headers: { Accept: "application/json" } }),
   ]);
-  const deutsch = atomicGz ? deutscheNamen(JSON.parse(zlib.gunzipSync(atomicGz.daten).toString("utf8")).data) : new Map();
+  const deutsch = atomic ? deutscheNamen(atomic) : new Map();
   const groessen = new Map(sets.data.filter((s) => s.printed_size).map((s) => [s.code.toUpperCase(), s.printed_size]));
   const karten = [];
   for await (const c of zeilen(gz.daten)) if (istKarte(c)) karten.push(schlank(c));
-  return baueKatalog(karten, deutsch, groessen);
+  return ergaenzeGroessen(baueKatalog(karten, deutsch, groessen), setListe, vorher);
 }
 
 /** Nur, was der Katalog braucht - 105.000 volle Eintraege waeren ueber ein Gigabyte Speicher. */
@@ -241,6 +282,8 @@ module.exports = {
   istKarte,
   deutscheNamen,
   baueKatalog,
+  istGrundset,
+  ergaenzeGroessen,
   preiseFuer,
   lade,
 };

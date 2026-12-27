@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'auswahl_teile.dart';
 import 'card_model.dart';
 import 'collection_view.dart';
 import 'line_chart.dart';
@@ -166,8 +167,8 @@ class _OverviewViewState extends State<OverviewView> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Gezählt werden Grundkarten. ${widget.spiel.extraWort} stehen jeweils daneben.',
-            style: const TextStyle(fontSize: 11, color: kDim),
+            'Dicker Balken: normales Set. Dünner Balken: Master-Set (dazu ${widget.spiel.masterZusatz}).',
+            style: const TextStyle(fontSize: 11, color: kDim, height: 1.35),
           ),
           const SizedBox(height: 10),
           for (final s in angefangen) _setZeile(s),
@@ -355,14 +356,27 @@ class _OverviewViewState extends State<OverviewView> {
             ),
             const SizedBox(height: 6),
             FortschrittsBalken(anteil: s.anteil, komplett: s.komplett),
+            if (s.hatMaster) ...[
+              const SizedBox(height: 3),
+              FortschrittsBalken(anteil: s.masterAnteil, komplett: s.masterKomplett, hoehe: 3),
+            ],
             const SizedBox(height: 5),
             Row(
               children: [
-                Text(
-                  s.altGesamt > 0 ? '${widget.spiel.extraWort} ${s.altBesessen} von ${s.altGesamt}' : '',
-                  style: const TextStyle(fontSize: 11, color: kDim),
+                if (s.masterKomplett && s.hatMaster) ...[
+                  const Icon(Icons.check_circle, size: 13, color: kChartGut),
+                  const SizedBox(width: 4),
+                ],
+                Expanded(
+                  child: Text(
+                    !s.hatMaster
+                        ? ''
+                        : s.masterKomplett
+                            ? 'Master-Set komplett'
+                            : 'Master-Set ${tausender(s.masterBesessen)} von ${tausender(s.masterGesamt)}',
+                    style: const TextStyle(fontSize: 11, color: kDim),
+                  ),
                 ),
-                const Spacer(),
                 if (!s.komplett)
                   Text(
                     'fehlen: ${s.ohnePreis > 0 ? 'ab ' : ''}${formatEuro(s.kostenKomplett)}',
@@ -432,8 +446,8 @@ class _AlleSetsSeiteState extends State<_AlleSetsSeite> {
   }
 }
 
-/// Ein Set im Detail: was fehlt, und was es kostet.
-class SetDetailView extends StatelessWidget {
+/// Ein Set im Detail: was fehlt, und was es kostet - fuer das normale Set oder das Master-Set.
+class SetDetailView extends StatefulWidget {
   final Spiel spiel;
   final SetFortschritt fortschritt;
   final double Function(OpCard card) priceOf;
@@ -450,8 +464,33 @@ class SetDetailView extends StatelessWidget {
   });
 
   @override
+  State<SetDetailView> createState() => _SetDetailViewState();
+}
+
+class _SetDetailViewState extends State<SetDetailView> {
+  bool _master = false;
+
+  /// Im Master-Set nur diesen Teil zeigen. Null = alles, was fehlt.
+  SetTeil? _teil;
+
+  SetFortschritt get s => widget.fortschritt;
+  Spiel get spiel => widget.spiel;
+
+  List<FehlKarte> get _liste => !_master
+      ? [for (final k in s.fehlend) (karte: k, teil: SetTeil.grund)]
+      : _teil == null
+          ? s.masterFehlend
+          : [for (final f in s.masterFehlend) if (f.teil == _teil) f];
+
+  String _teilName(SetTeil t) => switch (t) {
+        SetTeil.grund => 'Grundkarten',
+        SetTeil.extra => spiel.extraWort,
+        SetTeil.foil => spiel.foilName ?? 'Foil',
+      };
+
+  @override
   Widget build(BuildContext context) {
-    final s = fortschritt;
+    final liste = _liste;
     return Scaffold(
       backgroundColor: kBg,
       appBar: AppBar(
@@ -461,74 +500,139 @@ class SetDetailView extends StatelessWidget {
       // Zeilen erst beim Scrollen aufbauen - ein Magic-Set hat leicht 300 fehlende Karten
       body: ListView.builder(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
-        itemCount: s.komplett ? 1 : 1 + s.fehlend.length,
-        itemBuilder: (context, i) => i == 0 ? _kopf(s) : _karteZeile(context, s.fehlend[i - 1]),
+        itemCount: 1 + liste.length,
+        itemBuilder: (context, i) => i == 0 ? _kopf(liste) : _karteZeile(context, liste[i - 1].karte),
       ),
     );
   }
 
-  Widget _kopf(SetFortschritt s) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+  Widget _kopf(List<FehlKarte> liste) {
+    final hat = _master ? s.masterBesessen : s.grundBesessen;
+    final gesamt = _master ? s.masterGesamt : s.grundGesamt;
+    final anteil = _master ? s.masterAnteil : s.anteil;
+    final komplett = _master ? s.masterKomplett : s.komplett;
+    var kosten = 0.0, ohnePreis = 0;
+    for (final f in liste) {
+      final p = widget.priceOf(f.karte);
+      p > 0 ? kosten += p : ohnePreis++;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (s.hatMaster) ...[
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: false, label: Text('Normales Set')),
+                ButtonSegment(value: true, label: Text('Master-Set')),
+              ],
+              selected: {_master},
+              onSelectionChanged: (w) => setState(() {
+                _master = w.first;
+                _teil = null;
+              }),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: Text('${tausender(hat)} von ${tausender(gesamt)} ${_master ? 'Karten' : 'Grundkarten'}',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            ),
+            // Abgerundet: 299 von 300 sind noch keine 100 %
+            Text('${(anteil * 100).floor()} %', style: const TextStyle(color: kDim)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        FortschrittsBalken(anteil: anteil, komplett: komplett, hoehe: 8),
+        const SizedBox(height: 8),
+        Text(
+          !_master
+              ? 'Jede Karte einmal, egal in welcher Fassung.'
+              : [
+                  'Normales Set, dazu ${spiel.masterZusatz}.',
+                  if (spiel.foilName != null) 'Jede Fassung zählt einzeln.',
+                  if (spiel.istOnePiece) 'Nachdrucke aus anderen Produkten zählen nicht.',
+                ].join(' '),
+          style: const TextStyle(color: kDim, fontSize: 11.5, height: 1.35),
+        ),
+        const SizedBox(height: 14),
+        if (komplett)
           Row(
             children: [
-              Text('${s.grundBesessen} von ${s.grundGesamt} Grundkarten',
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-              const Spacer(),
-              Text('${(s.anteil * 100).round()} %', style: const TextStyle(color: kDim)),
+              const Icon(Icons.check_circle, color: kChartGut),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(_master
+                    ? 'Das Master-Set ist komplett.'
+                    : 'Alle Grundkarten dieses Sets sind in deiner Sammlung.'),
+              ),
+            ],
+          )
+        else ...[
+          if (_master) _teile(),
+          Row(
+            children: [
+              Expanded(
+                child:
+                    Text(esFehlen(liste.length), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              ),
+              Text('${ohnePreis > 0 ? 'ab ' : ''}${formatEuro(kosten)}',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kGold)),
             ],
           ),
-          const SizedBox(height: 8),
-          FortschrittsBalken(anteil: s.anteil, komplett: s.komplett, hoehe: 8),
-          const SizedBox(height: 8),
-          if (s.altGesamt > 0)
-            Text('${spiel.extraWort}: ${s.altBesessen} von ${s.altGesamt}', style: const TextStyle(color: kDim, fontSize: 12.5)),
-          const SizedBox(height: 18),
-          if (s.komplett)
-            const Row(
-              children: [
-                Icon(Icons.check_circle, color: kChartGut),
-                SizedBox(width: 8),
-                Text('Alle Grundkarten dieses Sets sind in deiner Sammlung.'),
-              ],
-            )
-          else ...[
-            Row(
-              children: [
-                Text(esFehlen(s.fehlend.length),
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                const Spacer(),
-                Text(formatEuro(s.kostenKomplett),
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kGold)),
-              ],
-            ),
-            if (s.ohnePreis > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  '${s.ohnePreis} davon ohne Cardmarket-Preis — die Summe ist eine Untergrenze.',
-                  style: const TextStyle(fontSize: 11, color: kDim),
-                ),
-              ),
-            const SizedBox(height: 4),
-            const Text('Günstigste zuerst, zum heutigen Cardmarket-Trendpreis. ☆ merkt eine Karte vor.',
-                style: TextStyle(fontSize: 11, color: kDim)),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () => aufWunschliste({for (final k in s.fehlend) k.id: 1}),
-                icon: const Icon(Icons.star_border, size: 18),
-                label: Text('Alle ${s.fehlend.length} fehlenden auf die Wunschliste'),
+          if (ohnePreis > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                '$ohnePreis davon ohne Cardmarket-Preis — die Summe ist eine Untergrenze.',
+                style: const TextStyle(fontSize: 11, color: kDim),
               ),
             ),
-            const SizedBox(height: 10),
-          ],
+          const SizedBox(height: 4),
+          const Text('Günstigste zuerst, zum heutigen Cardmarket-Trendpreis. ☆ merkt eine Karte vor.',
+              style: TextStyle(fontSize: 11, color: kDim)),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => widget.aufWunschliste({for (final f in liste) f.karte.id: 1}),
+              icon: const Icon(Icons.star_border, size: 18),
+              label: Text(liste.length == 1
+                  ? 'Fehlende Karte auf die Wunschliste'
+                  : 'Alle ${liste.length} fehlenden auf die Wunschliste'),
+            ),
+          ),
+          const SizedBox(height: 10),
         ],
-      );
+      ],
+    );
+  }
+
+  /// Was im Master-Set fehlt, nach Teilen. Nur Teile, in denen etwas fehlt.
+  Widget _teile() {
+    final zahl = {for (final t in SetTeil.values) t: s.masterFehlend.where((f) => f.teil == t).length}
+      ..removeWhere((_, n) => n == 0);
+    if (zahl.length < 2) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Wrap(
+        spacing: 6,
+        children: [
+          FilterWahl('Alles', an: _teil == null, onTap: () => setState(() => _teil = null)),
+          for (final MapEntry(key: t, value: n) in zahl.entries)
+            FilterWahl('${_teilName(t)} · $n', an: _teil == t, onTap: () => setState(() => _teil = t)),
+        ],
+      ),
+    );
+  }
 
   Widget _karteZeile(BuildContext context, OpCard karte) {
-    final preis = priceOf(karte);
+    final preis = widget.priceOf(karte);
     return InkWell(
       onTap: () => FullScreenCard.show(context, karte),
       child: Padding(
@@ -542,14 +646,13 @@ class SetDetailView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(karte.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
-                  Text('${karte.id} · ${spiel.istOnePiece ? karte.rarity : spiel.seltenheitKurz(karte.rarity)}',
-                      style: const TextStyle(fontSize: 11, color: kDim)),
+                  Text(karte.kurzzeile, style: const TextStyle(fontSize: 11, color: kDim)),
                 ],
               ),
             ),
             Text(preis > 0 ? formatEuro(preis) : 'kein Preis',
                 style: TextStyle(fontSize: 12.5, color: preis > 0 ? Colors.white : kDim)),
-            WunschStern(wunschliste: wunschliste, card: karte),
+            WunschStern(wunschliste: widget.wunschliste, card: karte),
           ],
         ),
       ),

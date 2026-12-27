@@ -118,6 +118,9 @@ class SpielDeckKachel extends StatelessWidget {
   final DruckKarte? bild;
   final String titel;
   final String unten;
+
+  /// Eigene Siegquote. Steht fuer sich, damit ein langer Text in [unten] sie nicht verdraengt.
+  final String? bilanz;
   final ListenAbgleich liste;
   final Widget? hinten;
   final VoidCallback onTap;
@@ -128,6 +131,7 @@ class SpielDeckKachel extends StatelessWidget {
     this.bild,
     required this.titel,
     required this.unten,
+    this.bilanz,
     required this.liste,
     this.hinten,
     required this.onTap,
@@ -163,6 +167,7 @@ class SpielDeckKachel extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: kDim, fontSize: 11.5)),
+                      if (bilanz != null) Text(bilanz!, style: const TextStyle(color: kDim, fontSize: 11.5)),
                       const SizedBox(height: 6),
                       BesitzBalken(
                         besitz: DeckCoverage(b.hat, b.braucht),

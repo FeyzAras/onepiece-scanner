@@ -1,7 +1,7 @@
 name: Daten der weiteren Spiele
 
-# Baut taeglich Karten, Preise, Preisverlauf und Ranglisten fuer Magic, Pokemon, Lorcana und
-# Dragon Ball Fusion World (scripts/spiele/lauf.js) und legt sie in den Branch "daten".
+# Baut taeglich Karten, Preise, Preisverlauf und Ranglisten fuer Magic, Pokemon, Lorcana, Dragon Ball
+# Fusion World und Final Fantasy (scripts/spiele/lauf.js) und legt sie in den Branch "daten".
 #
 # Warum ein eigener Branch: Die Dateien sind gepackt und aendern sich taeglich komplett. Im
 # Hauptzweig wuechse das Repository um einige Megabyte am Tag. "daten" besteht deshalb immer nur
@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       spiele:
-        description: "Nur diese Spiele, z.B. lor,fw (leer = alle)"
+        description: "Nur diese Spiele, z.B. lor,fw,ff (leer = alle)"
         required: false
         default: ""
 

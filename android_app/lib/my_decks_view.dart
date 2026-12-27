@@ -4,9 +4,11 @@ import 'package:share_plus/share_plus.dart';
 
 import 'card_matcher.dart';
 import 'card_model.dart';
+import 'druck_karte.dart' show falte;
 import 'karten_suche.dart';
 import 'line_chart.dart';
 import 'my_decks.dart';
+import 'spielprotokoll_view.dart';
 import 'widgets.dart';
 
 /// Was die Deck-Ansichten von aussen brauchen - an einer Stelle gebuendelt.
@@ -25,6 +27,24 @@ class DeckUmgebung {
 
   OpCard? karte(String id) => matcher?.byId(id);
   List<OpCard> get katalog => matcher?.cards ?? const [];
+
+  ProtokollUmgebung protokoll(String deckId) =>
+      ProtokollUmgebung(decks: decks, deckId: deckId, suche: leaderZumText, beispiel: 'z. B. Zoro oder OP01-001');
+
+  /// Leader, auf die ein Text passt, neueste Boosterkarten zuerst: "Roronoa Zoro (OP01-001)". Die
+  /// Nummer gehoert dazu - allein Ruffy gibt es als Leader in ueber einem Dutzend Fassungen.
+  Iterable<String> leaderZumText(String text) {
+    final woerter = falte(text).split(' ').where((w) => w.isNotEmpty).toList();
+    if (woerter.isEmpty) return const [];
+    final leader = [
+      for (final k in katalog)
+        if (k.cardType == 'LEADER' && !k.alt && woerter.every(falte('${k.name} ${k.baseId}').contains)) k,
+    ]..sort((a, b) {
+        final booster = (b.baseId.startsWith('OP') ? 1 : 0) - (a.baseId.startsWith('OP') ? 1 : 0);
+        return booster != 0 ? booster : b.baseId.compareTo(a.baseId);
+      });
+    return leader.map((k) => '${k.name} (${k.baseId})');
+  }
 }
 
 /// Liste der eigenen Decks mit "Neues Deck" und "Deckliste einfuegen".
@@ -139,6 +159,8 @@ class MeineDeckListe extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text('${a.vorhanden} von ${a.benoetigt} Karten in deiner Sammlung',
                         style: const TextStyle(color: kDim, fontSize: 10.5)),
+                    if (protokollKurz(d) case final bilanz?)
+                      Text(bilanz, style: const TextStyle(color: kDim, fontSize: 10.5)),
                   ],
                 ),
               ),
@@ -295,6 +317,8 @@ class DeckEditorSeite extends StatelessWidget {
               _leaderZeile(context, deck, leader),
               const SizedBox(height: 12),
               _status(deck, pruefung),
+              const SizedBox(height: 12),
+              ProtokollKasten(umgebung: umgebung.protokoll(deckId)),
               const SizedBox(height: 12),
               _statistik(statistik),
               const SizedBox(height: 12),
@@ -594,7 +618,7 @@ class DeckEditorSeite extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         backgroundColor: kSurface,
         title: Text('„${deck.name}" löschen?'),
-        content: const Text('Die Karten deiner Sammlung bleiben unberührt — nur die Deckliste geht weg.'),
+        content: Text('Die Karten deiner Sammlung bleiben unberührt — nur die Deckliste geht weg.${protokollGehtMit(deck)}'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Löschen')),

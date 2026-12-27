@@ -7,7 +7,7 @@ Hauptzweig; das Format beschreibt `ENTWICKLUNG.md`, Abschnitt „Mehrere Kartens
 | --- | --- |
 | Preise | Tägliche Export-Dateien von Cardmarket |
 | Magic: Karten | [Scryfall](https://scryfall.com) |
-| Magic: deutsche Namen, Precons | [MTGJSON](https://mtgjson.com) (MIT) |
+| Magic: deutsche Namen, Größe der Grundsets, Precons | [MTGJSON](https://mtgjson.com) (MIT) |
 | Magic: Commander-Siegquoten | [Playgroup.gg](https://playgroup.gg) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), geglättet und in Stufen eingeteilt |
 | Magic: Ranglisten je Format | [MTGTop8](https://mtgtop8.com) |
 | Pokémon: Karten | [TCGdex](https://tcgdex.dev) (MIT) |

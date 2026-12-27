@@ -4,6 +4,7 @@ import 'card_matcher.dart';
 import 'card_model.dart';
 import 'collection_import.dart';
 import 'deck_model.dart';
+import 'spielprotokoll.dart';
 
 /// Ein selbst gebautes Deck.
 ///
@@ -24,6 +25,9 @@ class MeinDeck {
   final Map<String, int> karten;
   final DateTime geaendert;
 
+  /// Eingetragene Partien, neueste zuerst. Seit v0.22. Sie gehoeren zum Deck und gehen mit ihm.
+  final List<Partie> partien;
+
   const MeinDeck({
     required this.id,
     required this.name,
@@ -32,6 +36,7 @@ class MeinDeck {
     this.format,
     this.karten = const {},
     required this.geaendert,
+    this.partien = const [],
   });
 
   int get anzahl => karten.values.fold(0, (s, n) => s + n);
@@ -44,6 +49,7 @@ class MeinDeck {
     bool ohnePartner = false,
     String? format,
     Map<String, int>? karten,
+    List<Partie>? partien,
   }) =>
       MeinDeck(
         id: id,
@@ -53,6 +59,7 @@ class MeinDeck {
         format: format ?? this.format,
         karten: karten ?? this.karten,
         geaendert: DateTime.now(),
+        partien: partien ?? this.partien,
       );
 
   Map<String, dynamic> toJson() => {
@@ -63,6 +70,7 @@ class MeinDeck {
         if (format != null) 'format': format,
         'cards': karten,
         'at': geaendert.millisecondsSinceEpoch,
+        if (partien.isNotEmpty) 'partien': [for (final p in partien) p.toJson()],
       };
 
   static MeinDeck? fromJson(Map<String, dynamic> j) {
@@ -84,9 +92,15 @@ class MeinDeck {
       format: j['format'] is String ? j['format'] as String : null,
       karten: karten,
       geaendert: DateTime.fromMillisecondsSinceEpoch((j['at'] as num?)?.toInt() ?? 0),
+      partien: [
+        if (j['partien'] is List)
+          for (final p in j['partien'] as List) ?Partie.fromJson(p),
+      ]..sort(_neuesteZuerst),
     );
   }
 }
+
+int _neuesteZuerst(Partie a, Partie b) => b.am.compareTo(a.am);
 
 /// Alle eigenen Decks - ein gemeinsames Modell fuer Liste und Editor.
 ///
@@ -163,6 +177,21 @@ class MeineDecks extends ChangeNotifier {
       karten[cardId] = anzahl.clamp(1, 99);
     }
     ersetzen(d.kopieMit(karten: karten));
+  }
+
+  /// Traegt eine Partie ein. Gibt es schon eine mit demselben Zeitpunkt, wird sie ersetzt.
+  void partieSpeichern(String deckId, Partie partie) {
+    final d = deck(deckId);
+    if (d == null) return;
+    ersetzen(d.kopieMit(
+      partien: [partie, for (final p in d.partien) if (p.am != partie.am) p]..sort(_neuesteZuerst),
+    ));
+  }
+
+  void partieLoeschen(String deckId, DateTime am) {
+    final d = deck(deckId);
+    if (d == null || d.partien.every((p) => p.am != am)) return;
+    ersetzen(d.kopieMit(partien: [for (final p in d.partien) if (p.am != am) p]));
   }
 
   void _geaendert() {

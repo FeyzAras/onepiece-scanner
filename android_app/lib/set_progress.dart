@@ -52,6 +52,20 @@ class SetInfo {
   }
 }
 
+/// Woraus ein Master-Set besteht.
+enum SetTeil {
+  /// Die Karten des normalen Sets.
+  grund,
+
+  /// Parallelen, geheime Karten, Sondermotive.
+  extra,
+
+  /// Foil bzw. Reverse Holo, wo es die Karte auch ohne gibt.
+  foil,
+}
+
+typedef FehlKarte = ({OpCard karte, SetTeil teil});
+
 /// Wie weit ein Set gesammelt ist.
 class SetFortschritt {
   final String code;
@@ -67,18 +81,33 @@ class SetFortschritt {
   final int altGesamt;
   final int altBesessen;
 
+  /// Das Master-Set: jedes Motiv und jede Foil-Fassung einzeln gezaehlt. Wer eine Karte nur als
+  /// Foil hat, dem fehlt hier die normale - im normalen Set reicht das eine Exemplar.
+  final int masterGesamt;
+  final int masterBesessen;
+
   final List<OpCard> _offen;
+  final List<FehlKarte> Function() _masterOffen;
   final double Function(OpCard card) _preisVon;
 
   /// Fehlende Grundkarten, guenstigste zuerst. Sortiert wird erst beim Ansehen: Magic hat ueber
   /// 700 Sets, und meist oeffnet man keines davon.
-  late final List<OpCard> fehlend = () {
-    final preise = {for (final k in _offen) k: _preisVon(k)};
-    return [..._offen]..sort((a, b) {
-        final p = preise[a]!.compareTo(preise[b]!);
-        return p != 0 ? p : a.id.compareTo(b.id);
+  late final List<OpCard> fehlend = _nachPreis(_offen, (k) => k);
+
+  /// Was zum Master-Set fehlt, guenstigste zuerst.
+  late final List<FehlKarte> masterFehlend = _nachPreis(_masterOffen(), (f) => f.karte);
+
+  /// Karten ohne Preis ans Ende - sie sind nicht umsonst, ihr Preis ist nur unbekannt.
+  List<T> _nachPreis<T>(List<T> liste, OpCard Function(T x) karte) {
+    final preise = {for (final x in liste) karte(x).id: _preisVon(karte(x))};
+    return [...liste]..sort((a, b) {
+        final ia = karte(a).id, ib = karte(b).id;
+        final pa = preise[ia]!, pb = preise[ib]!;
+        if ((pa > 0) != (pb > 0)) return pa > 0 ? -1 : 1;
+        final p = pa.compareTo(pb);
+        return p != 0 ? p : ia.compareTo(ib);
       });
-  }();
+  }
 
   /// Was es zum aktuellen Preis kosten wuerde, die Grundkarten zu komplettieren.
   final double kostenKomplett;
@@ -94,7 +123,10 @@ class SetFortschritt {
     required this.grundBesessen,
     required this.altGesamt,
     required this.altBesessen,
+    required this.masterGesamt,
+    required this.masterBesessen,
     required this._offen,
+    required this._masterOffen,
     required this._preisVon,
     required this.kostenKomplett,
     required this.ohnePreis,
@@ -103,6 +135,11 @@ class SetFortschritt {
   double get anteil => grundGesamt == 0 ? 0 : grundBesessen / grundGesamt;
   bool get komplett => grundGesamt > 0 && grundBesessen >= grundGesamt;
   bool get angefangen => grundBesessen > 0 || altBesessen > 0;
+
+  /// Gibt es ueber das normale Set hinaus etwas zu sammeln?
+  bool get hatMaster => masterGesamt > grundGesamt;
+  double get masterAnteil => masterGesamt == 0 ? 0 : masterBesessen / masterGesamt;
+  bool get masterKomplett => masterGesamt > 0 && masterBesessen >= masterGesamt;
   String get anzeigename => info?.anzeigename ?? code;
 }
 
@@ -127,7 +164,8 @@ class SetProgress {
   /// Die Erkennung ist auf den englischen Druck ausgelegt, und ein englisches Set waere
   /// sonst nie komplett.
   ///
-  /// Foil-Karten zaehlen als die Karte selbst - ein Set sammelt man einmal.
+  /// Im normalen Set zaehlen Foil-Karten als die Karte selbst - eine reicht. Im Master-Set
+  /// zaehlt jede Fassung einzeln.
   ///
   /// Sortierung: angefangene Sets nach Fortschritt, danach die uebrigen nach Code - bei den
   /// anderen Spielen neueste zuerst, wie im Katalog.
@@ -137,10 +175,12 @@ class SetProgress {
     required double Function(OpCard card) preisVon,
     Map<String, SetInfo> infos = const {},
   }) {
-    final hatIds = {
-      for (final id in besessen)
-        id.endsWith(foilEndung) ? id.substring(0, id.length - foilEndung.length) : id,
-    };
+    final hatNormal = <String>{}, hatFoil = <String>{};
+    for (final id in besessen) {
+      id.endsWith(foilEndung) ? hatFoil.add(id.substring(0, id.length - foilEndung.length)) : hatNormal.add(id);
+    }
+    bool zweiFassungen(OpCard k) => k is DruckKarte && k.fassungen == 3;
+
     final proSet = <String, List<OpCard>>{};
     for (final karte in katalog) {
       if (karte.jpOnly || !gehoertZumSet(karte)) continue;
@@ -152,11 +192,16 @@ class SetProgress {
     for (final eintrag in proSet.entries) {
       platz[eintrag.key] = eintrag.value.first.ordnung;
       var grundGesamt = 0, grundBesessen = 0, altGesamt = 0, altBesessen = 0, ohnePreis = 0;
+      var masterGesamt = 0, masterBesessen = 0;
       var kosten = 0.0;
       final fehlend = <OpCard>[];
 
       for (final karte in eintrag.value) {
-        final hat = hatIds.contains(karte.id);
+        final id = karte.id, zwei = zweiFassungen(karte);
+        final normal = hatNormal.contains(id), foil = hatFoil.contains(id);
+        final hat = normal || foil;
+        masterGesamt += zwei ? 2 : 1;
+        if (hat) masterBesessen += zwei && normal && foil ? 2 : 1;
         if (karte.zusatz) {
           altGesamt++;
           if (hat) altBesessen++;
@@ -183,7 +228,16 @@ class SetProgress {
         grundBesessen: grundBesessen,
         altGesamt: altGesamt,
         altBesessen: altBesessen,
+        masterGesamt: masterGesamt,
+        masterBesessen: masterBesessen,
         offen: fehlend,
+        masterOffen: () => [
+          for (final k in eintrag.value) ...[
+            if (!hatNormal.contains(k.id) && (zweiFassungen(k) || !hatFoil.contains(k.id)))
+              (karte: k, teil: k.zusatz ? SetTeil.extra : SetTeil.grund),
+            if (zweiFassungen(k) && !hatFoil.contains(k.id)) (karte: (k as DruckKarte).alsFoil()!, teil: SetTeil.foil),
+          ],
+        ],
         preisVon: preisVon,
         kostenKomplett: kosten,
         ohnePreis: ohnePreis,

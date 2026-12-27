@@ -141,6 +141,13 @@ class Spiel {
 
   bool get istOnePiece => id == 'op';
 
+  /// Was ein Master-Set ueber das normale Set hinaus enthaelt, fuer mitten im Satz:
+  /// "weitere Motive und Foil", "Alt-Arts".
+  String get masterZusatz => [
+        extraWort.replaceFirstMapped(RegExp(r'^\w+e (?=[A-Z])'), (m) => m[0]!.toLowerCase()),
+        ?foilName,
+      ].join(' und ');
+
   /// Logo des Spiels, freigestellt.
   String get logo => 'assets/logos/$id.png';
 

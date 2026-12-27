@@ -138,6 +138,32 @@ test("Magic: Katalog ordnet Sets nach Datum und fasst Nachdrucke zu einer Spielk
   assert.deepEqual(k.karten.ONE[0].slice(3), ["c", 2, 5]);
 });
 
+test("Magic: Groesse des Grundsets, wo keine Zahl aufgedruckt ist", () => {
+  // Karten: [Nummer, Spielkarte]. Je Set 10 Grundkarten 1-10
+  const grund = Array.from({ length: 10 }, (_, i) => [String(i + 1), i]);
+  const zweit = [["11", 0], ["12", 1], ["13", 2]]; // dieselben Karten, anderes Motiv
+  const neue = [["11", 90], ["12", 91], ["13", 92]]; // ganz andere Karten
+  assert.ok(M.istGrundset([...grund, ...zweit], 10, "expansion"));
+  assert.ok(M.istGrundset([...grund, ...zweit], 10, "commander"), "lauter Zweitmotive - die Art ist egal");
+  assert.ok(M.istGrundset([...grund, ...neue], 10, "masters"), "Booster-Set, Beilagen dahinter");
+  assert.ok(!M.istGrundset([...grund, ...neue], 10, "commander"), "die anderen Karten gehoeren zum Produkt");
+  assert.ok(!M.istGrundset([...grund, ...neue], 2, "draft_innovation"), "Jumpstart: 2 von 13 sind kein Grundset");
+  assert.ok(!M.istGrundset([["80a", 0], ["80b", 0], ["81", 1]], 2, "expansion"), "Nummern bis 2 fehlen");
+  assert.ok(!M.istGrundset(grund, 10, "expansion"), "nichts dahinter - keine Zahl noetig");
+  assert.ok(!M.istGrundset([...grund, ...zweit], undefined, "expansion"));
+
+  const katalog = () => ({
+    sets: [["BLB", "Bloomburrow", "2024-08-02", 0], ["NEO", "Kamigawa", "2022-02-18", 302], ["BLC", "Commander", "2024-08-02", 0]],
+    karten: { BLB: [...grund, ...zweit], NEO: [...grund, ...zweit], BLC: [...grund, ...neue] },
+  });
+  const liste = [{ code: "BLB", baseSetSize: 10, type: "expansion" }, { code: "NEO", baseSetSize: 10, type: "expansion" }, { code: "BLC", baseSetSize: 10, type: "commander" }];
+  const groessen = (k) => k.sets.map((s) => s[3]);
+  assert.deepEqual(groessen(M.ergaenzeGroessen(katalog(), liste, null)), [10, 302, 0], "die aufgedruckte Zahl gilt immer");
+  // MTGJSON faellt aus: Der letzte Stand bleibt, sonst waere ein komplettes Set ueber Nacht keins mehr
+  assert.deepEqual(groessen(M.ergaenzeGroessen(katalog(), null, { sets: [["BLB", "", "", 10]] })), [10, 302, 0]);
+  assert.deepEqual(groessen(M.ergaenzeGroessen(katalog(), null, null)), [0, 302, 0]);
+});
+
 test("Magic: Preise - Foil als eigene Fassung, reine Foils ohne Zusatz", () => {
   const katalog = { karten: { NEO: [["1", 0, "R", "x", 3, 5], ["2", 0, "R", "x", 2, 6], ["3", 0, "R", "x", 1, 7], ["4", 0, "R", "x", 1, 0]] } };
   const p = M.preiseFuer(katalog, cm({ 5: { trend: 1, "trend-foil": 4 }, 6: { trend: 0, "trend-foil": 8 }, 7: { trend: 2, "trend-foil": 9 } }));

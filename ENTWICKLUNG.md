@@ -13,7 +13,7 @@ in [README.md](README.md).
 # Android-App bauen
 cd android_app
 flutter pub get
-flutter test                                  # 630 Tests, laufen ohne Gerät (14 weitere mit SPIEL_DATEN)
+flutter test                                  # 669 Tests, laufen ohne Gerät (14 weitere mit SPIEL_DATEN)
 (cd android && ./gradlew :app:testDebugUnitTest)  # 27 Kotlin-Tests: Rechnung des Preisalarms
 flutter build apk --release --split-per-abi   # -> build/app/outputs/flutter-apk/
 
@@ -103,7 +103,7 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     update_service.dart Neue Version finden, herunterladen, prüfen
     update_view.dart    Update-Hinweis, Update-Blatt, Warnung bei abgelehntem Update
     app_installer.dart  Brücke zum Android-Installer (MethodChannel)
-    overview_view.dart  Reiter „Übersicht": Wertverlauf, Set-Fortschritt, Set-Detail
+    overview_view.dart  Reiter „Übersicht": Wertverlauf, Set-Fortschritt, Set-Detail mit Master-Set
     price_history.dart  Preisverlauf je Set laden (Datei-Zwischenspeicher), Wertverlauf rechnen
     set_progress.dart   Set-Fortschritt rechnen, Set-Namen lesen — ohne UI
     line_chart.dart     Liniendiagramm, Preiskurve je Karte, Fortschrittsbalken (CustomPainter)
@@ -124,11 +124,13 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     deck_model.dart     Turnier-Decklisten einlesen und nachladen, Abdeckung durch die Sammlung
     my_decks.dart       Eigene Decks: Modell, Regelprüfung, Statistik, Text-Ein/Ausgabe — ohne UI
     my_decks_view.dart  Deckliste, Editor, Kartensuche, Leaderwahl, Kostenkurve
+    spielprotokoll.dart Eigene Partien: Modell, Siegquote, Bilanz je Gegner, Vorschläge — ohne UI
+    spielprotokoll_view.dart Kasten im Editor, Seite „Protokoll", Blatt zum Eintragen — für alle Spiele
     price_store.dart    Tagesaktuelle Preise nachladen
     netz_datei.dart     Eine Datendatei von One Piece laden, aufheben und neben der Oberfläche lesen
     widgets.dart        Gemeinsame Bausteine und Farben (inkl. geprüfter Diagrammfarben)
   assets/             cards.json, decks.json, meta.json, sets.json, versions.json (in die App eingebacken), logos/
-  test/               630 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
+  test/               669 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
                       echten One-Piece-Katalog, spiel_app_test.dart die anderen Spiele bei 360 dp
   android/app/src/main/kotlin/…/InstallChannel.kt, InstallStatusReceiver.kt
                       PackageInstaller-Sitzung für die Aktualisierung aus der App
@@ -213,6 +215,19 @@ Im **Set-Fortschritt** zählen als Alt-Arts nur Motive aus dem eigenen Produkt d
 (`SetProgress.gehoertZumSet`): Die Parallele aus dem OP01-Booster gehört zu OP01, der PRB-01-
 Nachdruck derselben Nummer nicht — sonst wären OP01 bis OP10 durch 317 PRB-Motive nie komplett.
 
+**Master-Set (seit v0.22.0).** Neben dem normalen Set zählt `SetProgress` alle Motive des Sets, und Karten
+mit `fassungen == 3` doppelt (normal und Foil).
+
+| Entscheidung | Begründung |
+| --- | --- |
+| `komplett` richtet sich weiter nur nach den Grundkarten | sonst wäre über Nacht kein Set mehr komplett, das es gestern war |
+| Nur als Foil vorhanden: im normalen Set zählt die Karte, im Master-Set fehlt die normale | im normalen Set geht es um die Karte, im Master-Set um jede Fassung |
+| Die Liste der fehlenden Karten entsteht erst beim Öffnen des Sets (`late final`) | gezählt wird bei jeder Änderung der Sammlung über alle Karten, bei Magic über 100.000. Foil-Objekte werden dabei nicht angelegt |
+| Größe des Grundsets bei Magic: die aufgedruckte Zahl (Scryfall `printed_size`), sonst `baseSetSize` aus MTGJSONs `SetList` | seit Frühjahr 2023 steht keine Zahl mehr auf den Karten, und bei einigen älteren Sets fehlt sie bei Scryfall. Ohne Ersatz zählten bei 47 Sets alle Sondermotive zum normalen Set, Bloomburrow hatte 397 statt 281 Grundkarten |
+| MTGJSONs Zahl gilt nur, wenn `istGrundset` sie bestätigt: Nummern davor fast lückenlos da, dahinter mindestens 40 % Zweitmotive — oder ein Booster-Set, dessen Grundset mindestens ein Viertel ausmacht | bei Commander-Decks nennt MTGJSON nur die neuen Karten (Bloomburrow Commander: 40 von 356), bei Secret Lair 1. Dort bliebe vom normalen Set fast nichts übrig. Fällt MTGJSON aus, gilt die Zahl vom Vortag |
+| Karten ohne Preis stehen am Ende der Liste | vorher standen sie ganz oben, als wären sie die günstigsten |
+| Eine gescannte Foil-Alt-Art hakt zuerst den Wunsch nach der Alt-Art ab, dann den nach der Normalversion | seit das Master-Set Motive einzeln auf die Wunschliste setzt, stehen beide oft gleichzeitig darauf |
+
 **Produktnamen:** Seit OP-17 bzw. ST-31 schreibt Bandai „BOOSTER PACK -THE WORLD'S STRONGEST
 WARRIORS-" und „STARTER DECK -RED Monkey.D.Luffy-". Die Übersicht zeigte deshalb „Booster Pack
 -The World's …" und „STARTER DECK -RED …". `parseProduct` entfernt die Produktart und schreibt nur
@@ -277,6 +292,19 @@ ist wie die Wunschliste ein `ChangeNotifier` mit `onAenderung`, gespeichert in `
 unter `myDecks` — damit in Sicherung, Wiederherstellen und Rückgängig enthalten. Die
 Sammlungsabdeckung zählt jedes Artwork (`ownedCount` über die Basisnummer), Fehlendes geht als
 Normalversion auf die Wunschliste.
+
+**Spielprotokoll (seit v0.22.0).** Liegt im Deck selbst unter `partien`
+(`[{at, e: "s"|"n"|"u", g: [Gegner], t: Notiz}]`), damit ohne Zutun in Sicherung und Rückgängig. Ein Kasten
+und ein Blatt für beide Editoren; was sich unterscheidet, steht in `ProtokollUmgebung`.
+
+| Entscheidung | Begründung |
+| --- | --- |
+| Gegner ist freier Text, keine Karten-ID | kein Katalog kennt jedes Deck am Tisch. Gezählt wird nach `falte(name)`, gezeigt die letzte Schreibweise |
+| Gegner als Liste | in Commander sitzen mehrere am Tisch, und „Krenko, Mob Boss" enthält selbst ein Komma |
+| Leader mit Nummer: „Roronoa Zoro (OP01-001)" | derselbe Name steht auf vielen Leadern, die ganz verschiedene Decks führen |
+| Unentschieden zählen nicht in die Quote | so rechnen auch die Ranglisten (`meta_model.dart`), sonst wären die Zahlen nicht vergleichbar |
+| Nicht geglättet, dafür immer mit Siegen und Niederlagen | es sind die eigenen Partien, niemand wird gegen andere gereiht |
+| Zeitpunkt der Partie ist ihre Kennung | `partieSpeichern` mit demselben Zeitpunkt ersetzt; so kann „Rückgängig" sie genau zurücklegen |
 
 **Die Regeln stammen aus den offiziellen Comprehensive Rules v1.2.1 (28.08.2026)**, nicht aus dem
 Gedächtnis:
@@ -480,7 +508,7 @@ Aufbau des Katalogs — Listen statt Objekte, das halbiert die Größe:
 
 | Liste | Felder der Reihe nach |
 | --- | --- |
-| `sets[i]` | Code, Name, Datum, aufgedruckte Zahl, aufgedrucktes Kürzel, Cardmarket-Ausgabe |
+| `sets[i]` | Code, Name, Datum, Größe des Grundsets (0 = unbekannt), aufgedrucktes Kürzel, Cardmarket-Ausgabe |
 | `gruppen[i]` | Name, deutscher Name (0 = gleich), Typ, Farben, Farbidentität, Kosten (Pokémon: KP), Format-Bits, Merkmale, Höchstzahl, bei Fusion World und Final Fantasy noch Nummer und Kampfkraft |
 | `karten[SET][j]` | Nummer, Spielkarte, Seltenheit, Bild, Fassungen (1 normal, 2 Foil), Produktnummer, Produktnummer Foil, Cardmarket-Pfad, kleines Bild, Motivname |
 
@@ -503,7 +531,7 @@ Decklisten ändern sich nicht und werden nur einmal geholt, spätere Läufe sind
 
 | Spiel | Karten | Preise | Ranglisten in der App | Nur als Link |
 | --- | --- | --- | --- | --- |
-| Magic | Scryfall (Massendatei), deutsche Namen von MTGJSON | Cardmarket | Commander: Playgroup.gg. Alle anderen Formate: MTGTop8 | EDHREC, MTGGoldfish, EDHTop16, Precon-Rangliste von Playgroup |
+| Magic | Scryfall (Massendatei), deutsche Namen und Größe der Grundsets seit 2023 von MTGJSON | Cardmarket | Commander: Playgroup.gg. Alle anderen Formate: MTGTop8 | EDHREC, MTGGoldfish, EDHTop16, Precon-Rangliste von Playgroup |
 | Pokémon | TCGdex | Cardmarket | Limitless | Limitless (offizielle Turniere), pokemon.com |
 | Lorcana | LorcanaJSON | Cardmarket | Limitless, **Stand November 2025** | inkDecks, Lorcana.gg, Geeky Domain, Spellmana |
 | Fusion World | TCGCSV | Cardmarket | keine freie Quelle | Geeky Domain, Spellmana, dragonball.gg, Limitless, Bandai |
@@ -1475,6 +1503,9 @@ müssen die Adressen in `price_store.dart`, `card_versions.dart`, `deck_model.da
 - v0.21.0: Kommt die Mitteilung zum Zielpreis auch im Energiesparmodus? Klappt die Ordnerwahl auf einer
   SD-Karte und in einem Cloud-Ordner? Geprüft ist beides nur im Emulator mit einem Ordner im Gerätespeicher.
 
+- v0.22.0: Geht das Eintragen einer Partie zwischen zwei Runden schnell genug von der Hand? Passen die
+  Vorschläge für Gegner?
+
 **Offen seit v0.19.0:**
 - **Final Fantasy** hat keine freie Quelle mit Ranglisten, die Sperrliste prüft die App nicht, und Full
   Art erkennt sie nicht von selbst.
@@ -1518,11 +1549,11 @@ Angebote aus Deutschland je Karte (v0.16.0, Produktseite statt Anmeldung seit v0
 gelöschter Karten, Mehrfachauswahl, Plus für weitere Exemplare und Meta mit wählbarer Quelle
 (v0.17.0), Magic, Pokémon, Lorcana und Dragon Ball mit Spielauswahl beim Start (v0.18.0), Final Fantasy, Lampe,
 Logos auf der Startseite und schnelleres Scannen (v0.19.0), Sprache und Zustand je Exemplar und
-Tauschliste (v0.20.0), automatische Sicherung in einen gewählten Ordner und Zielpreis je Karte (v0.21.0).
+Tauschliste (v0.20.0), automatische Sicherung in einen gewählten Ordner und Zielpreis je Karte (v0.21.0),
+Master-Set und Spielprotokoll je Deck (v0.22.0).
 
-**Vom Nutzer freigegeben (Fragerunde am 2026-12-27), noch offen:** Set-Fortschritt mit Foils und Varianten
-und Spielprotokoll je Deck (v0.22.0). Zurückgestellt: Kaufpreis und Gewinn. Abgelehnt: mehrere Karten auf
-einmal scannen.
+**Fragerunde vom 2026-12-27:** Alles Freigegebene ist gebaut. Zurückgestellt hat der Nutzer Kaufpreis und
+Gewinn, abgelehnt mehrere Karten auf einmal scannen.
 
 **Offen seit v0.15.0:**
 - Preisverlauf je Cardmarket-Version archivieren. Dann könnten Preisänderungen und Wertverlauf

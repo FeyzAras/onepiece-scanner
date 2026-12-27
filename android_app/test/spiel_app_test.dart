@@ -9,6 +9,7 @@ import 'package:onepiece_scanner/main.dart';
 import 'package:onepiece_scanner/scanner_view.dart';
 import 'package:onepiece_scanner/spiel.dart';
 import 'package:onepiece_scanner/spiel_deck_editor.dart';
+import 'package:onepiece_scanner/spielprotokoll.dart';
 import 'package:onepiece_scanner/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -308,6 +309,54 @@ void main() {
     expect(find.byType(SpielDeckEditor), findsOneWidget);
     expect(find.text('spielbereit'), findsOneWidget);
     expect(find.text('1 von 60 Karten in deiner Sammlung'), findsOneWidget);
+    await abbauen(tester);
+  });
+
+  testWidgets('Spielprotokoll: eintragen, gespeichert, in der Deckliste, geht mit dem Deck', (tester) async {
+    await starten(tester, geladen: {'mtg'}, schrift: 1.3);
+    await oeffnen(tester, 'mtg');
+    await tippe(tester, reiter('Decks'));
+    await tippe(tester, find.text('Precons'));
+    await tippe(tester, find.text('Goblin Party'));
+    await tippeUnten(tester, find.text('Als eigenes Deck übernehmen'));
+    await tippeUnten(tester, find.text('Partie eintragen'));
+    await tippe(tester, find.text('Gewonnen'));
+    // Der meistgespielte Commander der Rangliste steht als Vorschlag da
+    await tippe(tester, find.widgetWithText(ActionChip, 'Tymna the Weaver'));
+    await tippe(tester, find.text('Weiterer Gegner'));
+    await tester.enterText(find.byKey(const ValueKey('gegner-1')), 'thras');
+    await weiter(tester);
+    await tippe(tester, find.widgetWithText(ActionChip, 'Thrasios, Triton Hero'));
+    await tippeUnten(tester, find.text('Speichern'));
+    expect(tester.takeException(), isNull);
+    final partie = (await stand(tester, Spiel.magic)).myDecks.single.partien.single;
+    expect(partie.ergebnis, Ergebnis.sieg);
+    expect(partie.gegner, ['Tymna the Weaver', 'Thrasios, Triton Hero']);
+
+    await tester.binding.handlePopRoute();
+    await weiter(tester);
+    // Eine eigene Zeile - an den Statustext gehaengt, schnitte die Kachel sie bei grosser Schrift ab
+    expect(tester.takeException(), isNull);
+    await tippe(tester, find.text('1 Partie · 100 % gewonnen'));
+    await tippe(tester, find.byType(PopupMenuButton<String>));
+    await tippe(tester, find.text('Deck löschen'));
+    expect(find.textContaining('Auch das Spielprotokoll mit 1 Partie geht weg.'), findsOneWidget);
+    await tippe(tester, find.text('Löschen'));
+    expect((await stand(tester, Spiel.magic)).myDecks, isEmpty);
+    await abbauen(tester);
+  });
+
+  testWidgets('Übersicht: Master-Set neben dem Set, fehlende Foil auf die Wunschliste', (tester) async {
+    await starten(tester,
+        gespeichert: {'collection_v2_mtg': sammlung('mtg', ['NEO-266', 'NEO-302'])}, geladen: {'mtg'}, schrift: 1.3);
+    await oeffnen(tester, 'mtg');
+    await tippe(tester, reiter('Übersicht'));
+    await tippeUnten(tester, find.text('Master-Set 2 von 4'));
+    await tippe(tester, find.text('Master-Set'));
+    await tippe(tester, find.text('Foil · 1'));
+    expect(tester.takeException(), isNull);
+    await tippe(tester, find.text('Fehlende Karte auf die Wunschliste'));
+    expect((await stand(tester, Spiel.magic)).wishlist, {'NEO-266-FOIL': 1});
     await abbauen(tester);
   });
 

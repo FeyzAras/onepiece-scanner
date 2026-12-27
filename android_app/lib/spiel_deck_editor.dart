@@ -14,10 +14,51 @@ import 'spiel.dart';
 import 'spiel_deck_teile.dart';
 import 'spiel_decks.dart';
 import 'spiel_meta_ordnung.dart';
+import 'spielprotokoll_view.dart';
 import 'widgets.dart';
 
 /// "Commander" bei Magic, "Leader" bei Fusion World.
 String anfuehrerWort(Spiel spiel) => spiel.id == 'mtg' ? 'Commander' : 'Leader';
+
+/// Spielprotokoll eines Decks. Vorgeschlagen werden als Gegner die Decks aus der Rangliste des
+/// Formats, bei Fusion World die Leader, bei Commander-Decks alle Commander.
+ProtokollUmgebung protokollVon(SpielDeckUmgebung u, String deckId) {
+  final format = DeckFormat.finde(u.spiel, u.decks.deck(deckId)?.format);
+  return ProtokollUmgebung(
+    decks: u.decks,
+    deckId: deckId,
+    mehrere: format.id == 'commander',
+    beispiel: switch (u.spiel.id) {
+      'mtg' when format.anfuehrer => 'z. B. Krenko, Mob Boss',
+      'pkm' => 'z. B. Dragapult',
+      'lor' => 'z. B. Amethyst/Stahl',
+      'fw' => 'z. B. Son Goku',
+      _ => 'z. B. Mono Rot Aggro',
+    },
+    suche: (text) sync* {
+      final woerter = falte(text).split(' ').where((w) => w.isNotEmpty).toList();
+      bool passt(String name) => woerter.every(falte(name).contains);
+      if (u.spiel.id == 'fw' && woerter.isNotEmpty) {
+        for (final k in u.katalog.spielkarten) {
+          final name = '${k.name} (${k.nummer})';
+          if (SpielRegeln.darfAnfuehren(k, u.spiel) && passt(name)) yield name;
+        }
+      }
+      final tabellen = u.meta?.tabellen ?? const [];
+      final zumFormat = tabellen.where((t) => t.formatName == format.name).toList();
+      for (final t in zumFormat.isEmpty ? tabellen : zumFormat) {
+        for (final z in t.zeilen) {
+          if (passt(z.name)) yield z.name;
+        }
+      }
+      if (u.spiel.id == 'mtg' && format.anfuehrer && woerter.isNotEmpty) {
+        yield* u.katalog
+            .suchen(text, max: 6, nur: (k) => SpielRegeln.darfAnfuehren(k, u.spiel))
+            .map((k) => k.name);
+      }
+    },
+  );
+}
 
 ListenAbgleich _alsListe(MeinDeck d, SpielKatalog katalog) => ListenAbgleich.von(
       katalog,
@@ -85,6 +126,7 @@ class SpielDeckListe extends StatelessWidget {
       titel: d.name,
       unten: '${p.format.name} · '
           '${p.gueltig ? 'spielbereit' : '${p.anzahl}/${p.format.groesse} · ${p.meldungen.length} Hinweis(e)'}',
+      bilanz: protokollKurz(d),
       liste: liste,
       hinten: Icon(p.gueltig ? Icons.check_circle : Icons.info_outline, size: 18, color: p.gueltig ? kChartGut : kGold),
       onTap: () => SpielDeckEditor.oeffnen(context, u, d.id),
@@ -290,6 +332,8 @@ class SpielDeckEditor extends StatelessWidget {
               children: [
                 if (p.format.anfuehrer) ...[_anfuehrer(context, deck, p), const SizedBox(height: 12)],
                 _status(context, deck, p),
+                const SizedBox(height: 12),
+                ProtokollKasten(umgebung: protokollVon(u, deckId)),
                 const SizedBox(height: 12),
                 _statistik(liste),
                 const SizedBox(height: 12),
@@ -636,7 +680,7 @@ class SpielDeckEditor extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         backgroundColor: kSurface,
         title: Text('„${deck.name}" löschen?'),
-        content: const Text('Die Karten deiner Sammlung bleiben unberührt — nur die Deckliste geht weg.'),
+        content: Text('Die Karten deiner Sammlung bleiben unberührt — nur die Deckliste geht weg.${protokollGehtMit(deck)}'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Löschen')),

@@ -124,9 +124,9 @@ selbst gewählten Betrag teurer wird — auch wenn sie dafür mehrere Tage brauc
 für Karten, die man noch nicht hat, und ohne den allgemeinen Preisalarm.
 
 **Übersicht** — der Wert deiner Sammlung als Kurve, zurück bis Oktober 2026, mit Veränderung
-seit 7 und 30 Tagen. Je Set der Fortschritt („OP01 · Romance Dawn — 87 von 175"), Alt-Arts
-getrennt gezählt, mit den fehlenden Karten und was sie kosten. In den Kartendetails die
-Preiskurve jeder einzelnen Karte.
+seit 7 und 30 Tagen. Je Set der Fortschritt („OP01 · Romance Dawn — 87 von 175") und daneben der zum
+**Master-Set** mit allen Motiven und Foils, jeweils mit den fehlenden Karten und was sie kosten. In den
+Kartendetails die Preiskurve jeder einzelnen Karte.
 
 **Wunschliste** — Karten vormerken, mit den Kosten zum heutigen Preis. Fehlende Karten eines
 Sets oder Turnierdecks mit einem Tipp übernehmen, als Deckliste an Händler schicken. Scannst du
@@ -153,6 +153,9 @@ nach den offiziellen Regeln: 50 Karten, höchstens 4 je Nummer samt Alt-Arts, Fa
 Sonderregeln einzelner Leader. Dazu Kostenkurve, Abgleich mit der Sammlung, fehlende Karten auf
 die Wunschliste, Teilen und Einfügen als Deckliste. Ein Turnierdeck lässt sich als Vorlage
 übernehmen. Die Prüfung ist an 4.918 echten Turnierdecks getestet.
+
+**Spielprotokoll** — nach der Partie Ergebnis, Deck des Gegners und eine Notiz eintragen. Daraus entsteht die
+eigene Siegquote je Deck und je Gegner. Geht in allen Spielen, bei Commander mit mehreren Gegnern.
 
 **Japanische Karten** — funktionieren ohne Zusatzschritt, weil die Kartennummer auch dort
 lateinisch aufgedruckt ist. 115 Karten, die nie auf Englisch erschienen sind, sind zusätzlich im
@@ -185,9 +188,9 @@ auf dem Gerät auf. Kartenbilder werden nachgeladen und zwischengespeichert.
 ```bash
 cd android_app
 flutter pub get
-flutter test                        # 630 Tests, laufen ohne Gerät
+flutter test                        # 669 Tests, laufen ohne Gerät
 (cd android && ./gradlew :app:testDebugUnitTest)  # 27 Kotlin-Tests des Preisalarms
-npm run test:data                   # 93 Tests der Datenaufbereitung (aus dem Hauptordner)
+npm run test:data                   # 94 Tests der Datenaufbereitung (aus dem Hauptordner)
 flutter build apk --release --split-per-abi
 # Ergebnis: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```
@@ -228,7 +231,7 @@ verwerfen.
 | Was | Quelle |
 | --- | --- |
 | Magic: Karten und Bilder | [Scryfall](https://scryfall.com) |
-| Magic: deutsche Namen, Precons | [MTGJSON](https://mtgjson.com) (MIT) |
+| Magic: deutsche Namen, Größe der Grundsets, Precons | [MTGJSON](https://mtgjson.com) (MIT) |
 | Magic: Siegquoten der Commander | [Playgroup.gg](https://playgroup.gg) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), geglättet und in Stufen eingeteilt |
 | Magic: Turnieranteile und Decklisten | [MTGTop8](https://mtgtop8.com) |
 | Pokémon: Karten und Bilder | [TCGdex](https://tcgdex.dev) (MIT) |

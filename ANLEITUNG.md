@@ -466,10 +466,22 @@ seit 7 und seit 30 Tagen (▲ grün = gestiegen, ▼ rot = gefallen). Die Kurve 
 Preise gesammelt. **Antippen oder darüberwischen** zeigt Datum und Wert des jeweiligen Tages.
 „Werte als Liste" darunter zeigt dieselben Zahlen zum Nachlesen. Nach unten ziehen lädt neu.
 
-**Sets** — je Set, wie viele Grundkarten du hast, etwa *OP01 · Romance Dawn — 87 von 175*.
-Alt-Arts werden daneben eigens gezählt, denn sie machen ein Set nicht unvollständig. Rechts steht,
+**Sets** — je Set, wie viele Grundkarten du hast, etwa *OP01 · Romance Dawn — 87 von 175*. Rechts steht,
 was die fehlenden Karten zum heutigen Preis kosten würden. Antippen zeigt die fehlenden Karten,
 günstigste zuerst. Ein komplettes Set bekommt einen grünen Haken und das Wort *komplett*.
+
+**Master-Set (ab Version 0.22.0)** — der dünne Balken darunter zählt alles, was es zu dem Set gibt:
+
+| | Was zählt |
+| --- | --- |
+| **Normales Set** (dicker Balken) | jede Grundkarte einmal. Ob normal oder Foil, ist egal |
+| **Master-Set** (dünner Balken) | dazu alle Alt-Arts und Sondermotive, und bei Magic, Pokémon, Lorcana und Final Fantasy jede Karte **normal und als Foil** (Reverse Holo) |
+
+Auf der Seite des Sets schaltest du oben zwischen beiden um. Beim Master-Set zeigen die Knöpfe, was fehlt,
+etwa **Foil · 12**: Ein Tipp darauf, dann **„Alle 12 fehlenden auf die Wunschliste"**, und genau diese
+Karten sind vorgemerkt.
+
+Viele Commander-Decks und Promos von Magic haben kein Grundset. Dort zählen alle Motive zum normalen Set.
 
 Sets, aus denen du noch keine Karte hast, stehen eingeklappt unter **Weitere Sets**.
 
@@ -503,7 +515,7 @@ nach Rückfrage.
 **Beim Scannen wird automatisch abgehakt:** Hältst du eine gesuchte Karte vor die Kamera, zählt
 die Wunschliste herunter und meldet es kurz. Eine **Alt-Art erfüllt dabei auch den Wunsch nach
 der Normalversion** (zum Spielen ist das Artwork egal) — umgekehrt nicht: Wer die Alt-Art sucht,
-will die Alt-Art.
+will die Alt-Art. Mit Foil ist es genauso.
 
 Wartest du auf einen guten Preis? Tippe unter der Karte auf **Zielpreis setzen**, dann meldet sich die App
 (siehe [Zielpreis](#zielpreis-je-karte-ab-version-0210)).
@@ -525,6 +537,7 @@ Im Reiter **Decks** oben auf **Meine Decks** umschalten. Drei Wege zu einem Deck
 - den **Leader**, mit „Ändern" austauschbar
 - die **Prüfung**: „38 / 50 Karten" mit Balken. Stimmt alles, steht dort ein grüner Haken und
   *spielbereit*. Sonst steht darunter in Worten, was fehlt oder nicht passt
+- das **Spielprotokoll** mit deiner eigenen Siegquote, siehe [unten](#spielprotokoll-ab-version-0220)
 - die **Kostenkurve**: wie viele Karten je Kosten 0 bis 10+, dazu Charaktere, Events, Stages und
   die Counter-Werte
 - den **Abgleich mit der Sammlung**: „41 von 50 Karten in deiner Sammlung" — jedes Artwork zählt.
@@ -535,8 +548,8 @@ Im Reiter **Decks** oben auf **Meine Decks** umschalten. Drei Wege zu einem Deck
 Oben rechts schickt das **Teilen-Symbol** die Liste im Deckformat, eine Zeile je Karte
 (`4xOP01-013`), der Leader als `1x` zuerst — das verstehen Simulatoren und Deck-Seiten, und die
 App liest es selbst wieder ein. Unter ⋮ stehen
-**Umbenennen** (geht auch durch Antippen des Namens) und **Löschen**. Löschen entfernt nur die
-Liste, nicht die Karten deiner Sammlung.
+**Umbenennen** (geht auch durch Antippen des Namens) und **Löschen**. Löschen entfernt die Liste und ihr
+Spielprotokoll, nicht die Karten deiner Sammlung.
 
 **„Karten hinzufügen"** zeigt nur, was zum Leader passt: seine Farben, und bei Leadern mit eigener
 Regel nur erlaubte Karten. Bei Karten, die du besitzt, steht „×2 im Besitz" dabei. Ist eine Nummer
@@ -565,6 +578,30 @@ spielbereit. Bei den übrigen liegt der Fehler nachweislich in der abgeschrieben
 einer Nummer.
 
 Deine Decks stecken in der **Sicherung** mit drin und kommen beim Wiederherstellen zurück.
+
+### Spielprotokoll (ab Version 0.22.0)
+
+Wie gut läuft dein Deck wirklich, und gegen wen verlierst du? Trag nach der Partie ein, wie sie ausging. Das
+geht in allen Spielen.
+
+**Eintragen:** eigenes Deck öffnen → **Partie eintragen** → **Gewonnen**, **Verloren** oder
+**Unentschieden** → **Speichern**. Freiwillig dazu:
+
+- das **Deck des Gegners**: tippen oder einen Vorschlag nehmen. Zuerst kommen Gegner, die du schon hattest,
+  dann Leader, Commander oder die Decks aus der Rangliste. Freier Text geht auch
+- eine **Notiz**, etwa „zu wenig Karten gezogen"
+
+In Commander-Decks gibt es **Weiterer Gegner** für Runden zu dritt oder viert.
+
+**Ansehen:** Im Deck steht deine Siegquote. **Alle ansehen** zeigt sie **je Gegner** und darunter jede Partie.
+Eine Partie antippen, um sie zu ändern oder zu löschen. In der Liste deiner Decks steht kurz
+*8 Partien · 63 % gewonnen*.
+
+> **So wird gerechnet:** gewonnene durch gewonnene und verlorene Partien. Unentschieden zählen nicht mit, genau
+> wie in den Ranglisten. Bei wenigen Partien sagt die Zahl noch nicht viel, deshalb stehen Siege und Niederlagen
+> immer dabei. In einer Commander-Runde zu viert ist 25 % der Durchschnitt, nicht 50 %.
+
+Das Protokoll gehört zum Deck: Es steckt in der **Sicherung**, und wer das Deck löscht, löscht es mit.
 
 ---
 
@@ -637,6 +674,8 @@ Wie bei One Piece, mit den Regeln des Spiels. Das Format stellst du im Deck oben
 | **Final Fantasy** | genau 50 Karten, höchstens 3 je Nummer, dazu bis zu 8 Limit-Break-Karten. Die Sperrliste prüft die App nicht, sie ist unter **Quelle** verlinkt |
 
 **Jede Ausgabe zählt:** Braucht ein Deck einen Sol Ring, genügt der aus jedem Set.
+
+Das [Spielprotokoll](#spielprotokoll-ab-version-0220) gibt es hier genauso.
 
 ### Listen einlesen
 
