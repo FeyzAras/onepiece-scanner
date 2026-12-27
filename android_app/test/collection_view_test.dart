@@ -6,6 +6,7 @@ import 'package:onepiece_scanner/card_model.dart';
 import 'package:onepiece_scanner/card_versions.dart';
 import 'package:onepiece_scanner/collection_store.dart';
 import 'package:onepiece_scanner/collection_view.dart';
+import 'package:onepiece_scanner/zielpreis.dart';
 
 /// Die Kartendetails mit Motiven und Cardmarket-Versionen - in Handygroesse aufgebaut,
 /// damit Ueberlaeufe im Layout als Fehler auffallen.
@@ -112,6 +113,46 @@ void main() {
     await tester.tap(f);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Zielpreise ohne eigene Karten: Preisaenderungen bleiben erreichbar', (tester) async {
+    var geoeffnetePreise = 0;
+    Future<void> leer(Zielpreise ziele) => tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: CollectionView(
+              entries: const [],
+              folders: const [ScanFolder(id: 'default', name: 'Meine Sammlung')],
+              zielpreise: ziele,
+              onPreisaenderungen: () => geoeffnetePreise++,
+              onGeloeschte: () {},
+              geloeschteAnzahl: 2,
+              onEntfernen: (_) {},
+              onEinsDazu: (_, _) {},
+              onAngaben: (_) {},
+              onSwitchArtwork: (_, _, {bool wahlZuruecksetzen = false}) {},
+              variantsOf: (_) => const [],
+              onManageFolders: () {},
+              onImport: () {},
+              priceOf: (_) => 0,
+              versionenVon: (_) => const [],
+              wahlVon: (_) => null,
+              onWaehleVersion: (_, _) {},
+              priceAsOf: '2026-11-24',
+            ),
+          ),
+        ));
+
+    await leer(Zielpreise());
+    expect(find.text('Preisänderungen'), findsNothing);
+    final geloeschtVorher = find.textContaining('elöscht').evaluate().length;
+
+    await leer(Zielpreise()..laden(const {'OP17-040': Zielpreis(unterCent: 10)}));
+    expect(find.text('Exportieren'), findsNothing);
+    expect(find.text('Auswählen'), findsNothing);
+    // "Gelöscht" steht bei leerer Sammlung schon in der Mitte und nicht noch einmal oben
+    expect(find.textContaining('elöscht').evaluate().length, geloeschtVorher);
+    await tester.tap(find.text('Preisänderungen'));
+    expect(geoeffnetePreise, 1);
+  });
 
   testWidgets('zeigt alle Motive und alle Versionen mit Ausgabe und Preis', (tester) async {
     await aufbauen(tester, [eintrag(normal)]);

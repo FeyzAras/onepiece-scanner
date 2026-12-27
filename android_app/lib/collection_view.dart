@@ -18,6 +18,8 @@ import 'spiel.dart';
 import 'widgets.dart';
 import 'wishlist.dart';
 import 'wishlist_view.dart';
+import 'zielpreis.dart';
+import 'zielpreis_view.dart';
 
 /// Ein Eintrag der Sammlung: eine Karte, wie oft sie gescannt wurde und in welchem Ordner.
 class CollectionEntry {
@@ -118,6 +120,9 @@ class CollectionView extends StatefulWidget {
   /// Sucht gezielt nach einer neuen App-Version.
   final VoidCallback? onCheckUpdate;
 
+  /// Oeffnet die automatische Sicherung. Null = kein Eintrag im Menue.
+  final VoidCallback? onSicherung;
+
   /// Installierte Version, z.B. "0.9.0" - fuer die Anzeige im Menue.
   final String appVersion;
 
@@ -145,6 +150,9 @@ class CollectionView extends StatefulWidget {
   /// Fuer den Stern in den Kartendetails - etwa, um weitere Exemplare zu suchen.
   final Wunschliste? wunschliste;
 
+  /// Fuer den Zielpreis in den Kartendetails.
+  final Zielpreise? zielpreise;
+
   /// Oeffnet die Preisaenderungen der Sammlung. Null = kein Knopf.
   final VoidCallback? onPreisaenderungen;
 
@@ -159,6 +167,7 @@ class CollectionView extends StatefulWidget {
     this.loadFailed = false,
     this.historyStore,
     this.wunschliste,
+    this.zielpreise,
     this.onPreisaenderungen,
     this.neueMeldungen = 0,
     required this.onEntfernen,
@@ -173,6 +182,7 @@ class CollectionView extends StatefulWidget {
     required this.onImport,
     this.onKarteSuchen,
     this.onCheckUpdate,
+    this.onSicherung,
     this.appVersion = '',
     required this.priceOf,
     required this.versionenVon,
@@ -566,7 +576,7 @@ class _CollectionViewState extends State<CollectionView> {
                 Expanded(
                   child: Text.rich(TextSpan(children: [
                     TextSpan(text: '$totalCards', style: const TextStyle(color: kGold, fontWeight: FontWeight.bold, fontSize: 18)),
-                    TextSpan(text: ' Karten · $distinct verschiedene', style: const TextStyle(fontSize: 13, color: kDim)),
+                    TextSpan(text: ' ${totalCards == 1 ? 'Karte' : 'Karten'} · $distinct verschiedene', style: const TextStyle(fontSize: 13, color: kDim)),
                   ])),
                 ),
                 Text(formatEuro(totalValue),
@@ -595,6 +605,7 @@ class _CollectionViewState extends State<CollectionView> {
                     if (wahl == 'update') widget.onCheckUpdate?.call();
                     if (wahl == 'geloescht') widget.onGeloeschte?.call();
                     if (wahl == 'tausch') widget.onTauschliste?.call();
+                    if (wahl == 'sicherung') widget.onSicherung?.call();
                   },
                   itemBuilder: (_) => [
                     if (widget.onTauschliste != null)
@@ -621,6 +632,17 @@ class _CollectionViewState extends State<CollectionView> {
                           ],
                         ),
                       ),
+                    if (widget.onSicherung != null)
+                      const PopupMenuItem(
+                        value: 'sicherung',
+                        child: Row(
+                          children: [
+                            Icon(Icons.shield_outlined, size: 18),
+                            SizedBox(width: 10),
+                            Flexible(child: Text('Automatische Sicherung')),
+                          ],
+                        ),
+                      ),
                     if (widget.onCheckUpdate != null)
                       const PopupMenuItem(
                         value: 'update',
@@ -644,8 +666,9 @@ class _CollectionViewState extends State<CollectionView> {
               ],
             ),
           // Haengt an der GESAMTEN Sammlung, nicht an der gefilterten Ansicht - sonst waeren
-          // die Knoepfe genau dann weg, wenn ein Filter nichts findet.
-          if (widget.entries.isNotEmpty && _auswahl == null)
+          // die Knoepfe genau dann weg, wenn ein Filter nichts findet. Zielpreise gibt es auch
+          // ohne eigene Karten; der Weg zu ihnen darf dann nicht fehlen.
+          if ((widget.entries.isNotEmpty || !(widget.zielpreise?.leer ?? true)) && _auswahl == null)
             Align(
               alignment: Alignment.centerLeft,
               child: Wrap(
@@ -659,16 +682,18 @@ class _CollectionViewState extends State<CollectionView> {
                       tooltip: 'Welche Karten teurer oder günstiger wurden, und der Preisalarm',
                       neu: widget.neueMeldungen,
                     ),
-                  _aktion(Icons.ios_share, 'Exportieren', _exportieren,
-                      tooltip: 'Als Datei speichern oder teilen – für Cardmarket, Excel oder als Sicherung'),
-                  _aktion(Icons.checklist, 'Auswählen', _auswahlStarten,
-                      tooltip: 'Mehrere Karten markieren: tauschen, Sprache und Zustand setzen, entfernen'),
-                  if (widget.onTauschliste != null && zumTauschen > 0)
-                    _aktion(Icons.swap_horiz, 'Tauschliste · $zumTauschen', widget.onTauschliste!,
-                        tooltip: 'Karten zum Tauschen ansehen und verschicken'),
-                  if (widget.onGeloeschte != null && widget.geloeschteAnzahl > 0)
-                    _aktion(Icons.restore_from_trash_outlined, 'Gelöscht · ${widget.geloeschteAnzahl}', widget.onGeloeschte!,
-                        tooltip: 'Gelöschte Karten ansehen und zurückholen'),
+                  if (widget.entries.isNotEmpty) ...[
+                    _aktion(Icons.ios_share, 'Exportieren', _exportieren,
+                        tooltip: 'Als Datei speichern oder teilen – für Cardmarket, Excel oder als Sicherung'),
+                    _aktion(Icons.checklist, 'Auswählen', _auswahlStarten,
+                        tooltip: 'Mehrere Karten markieren: tauschen, Sprache und Zustand setzen, entfernen'),
+                    if (widget.onTauschliste != null && zumTauschen > 0)
+                      _aktion(Icons.swap_horiz, 'Tauschliste · $zumTauschen', widget.onTauschliste!,
+                          tooltip: 'Karten zum Tauschen ansehen und verschicken'),
+                    if (widget.onGeloeschte != null && widget.geloeschteAnzahl > 0)
+                      _aktion(Icons.restore_from_trash_outlined, 'Gelöscht · ${widget.geloeschteAnzahl}', widget.onGeloeschte!,
+                          tooltip: 'Gelöschte Karten ansehen und zurückholen'),
+                  ],
                 ],
               ),
             ),
@@ -789,7 +814,7 @@ class _CollectionViewState extends State<CollectionView> {
                 OutlinedButton.icon(
                   onPressed: widget.onImport,
                   icon: const Icon(Icons.file_download_outlined, size: 18),
-                  label: const Text('Sicherung wiederherstellen oder Liste einlesen'),
+                  label: const Text('Sicherung oder Liste einlesen'),
                 ),
               ],
               if (widget.onKarteSuchen != null) ...[
@@ -1412,6 +1437,8 @@ class _CollectionViewState extends State<CollectionView> {
               ),
               _anzahlZeile(ctx, stack, neuAufbauen),
               CardmarketAngebote(karte: card, versionen: widget.versionenVon(card), wahl: widget.wahlVon(card)),
+              if (widget.zielpreise != null)
+                ZielpreisZeile(zielpreise: widget.zielpreise!, karte: card, preis: stack.unitPrice),
               _motivAbschnitt(ctx, stack),
               _versionenAbschnitt(ctx, stack),
               if (widget.historyStore != null)

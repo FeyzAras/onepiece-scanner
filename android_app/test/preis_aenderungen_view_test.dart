@@ -8,6 +8,8 @@ import 'package:onepiece_scanner/collection_view.dart';
 import 'package:onepiece_scanner/preis_aenderungen_view.dart';
 import 'package:onepiece_scanner/preis_alarm.dart';
 import 'package:onepiece_scanner/price_history.dart';
+import 'package:onepiece_scanner/karten_details.dart';
+import 'package:onepiece_scanner/zielpreis.dart';
 
 /// Verlaeufe ohne Netz und ohne Dateien.
 class _FesterVerlauf extends HistoryStore {
@@ -60,13 +62,14 @@ void main() {
   late _FesteDateien dateien;
   late List<PreisAlarmEinstellungen> gespeichert;
 
-  Future<void> aufbauen(WidgetTester tester) async {
+  Future<void> aufbauen(WidgetTester tester, {Zielpreise? ziele, List<PreisMeldung> meldungen = const []}) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     gespeichert = [];
-    dateien = _FesteDateien(const [
-      PreisMeldung(datum: '2026-12-19', seit: '2026-12-18', id: 'OP01-001', name: 'Zoro', vorherCent: 20, jetztCent: 150, anzahl: 2),
+    dateien = _FesteDateien([
+      ...meldungen,
+      const PreisMeldung(datum: '2026-12-19', seit: '2026-12-18', id: 'OP01-001', name: 'Zoro', vorherCent: 20, jetztCent: 150, anzahl: 2),
     ]);
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
@@ -78,6 +81,17 @@ void main() {
         alarm: const PreisAlarmEinstellungen(),
         onAlarmAendern: (e) async => gespeichert.add(e),
         dateien: dateien,
+        zielpreise: ziele,
+        karteVon: (id) => [zoro, nami].where((k) => k.id == id).firstOrNull,
+        umgebung: ziele == null
+            ? null
+            : KartenUmgebung(
+                katalog: [zoro, nami],
+                motiveVon: (k) => [k],
+                preisVon: (k) => k.id == zoro.id ? 3.00 : 4.00,
+                versionenVon: (_) => const [],
+                besitzVon: (_) => 1,
+              ),
       ),
     ));
     await tester.pumpAndSettle();
@@ -98,6 +112,61 @@ void main() {
     expect(find.text('+1,30 €'), findsOneWidget);
     expect(find.text('0,20 € → 1,50 € · 18.12. → 19.12.'), findsOneWidget);
     expect(dateien.gesehenAm, '2026-12-19');
+  });
+
+  testWidgets('Zielpreise: erreichte zuerst, dazu die Meldung', (tester) async {
+    final ziele = Zielpreise()
+      ..laden(const {
+        'OP01-002': Zielpreis(unterCent: 100),
+        'OP01-001': Zielpreis(ueberCent: 250),
+        'WEG-001': Zielpreis(unterCent: 100),
+      });
+    await aufbauen(tester, ziele: ziele, meldungen: const [
+      PreisMeldung(
+          datum: '2026-12-20', seit: '', id: 'OP01-001', name: 'Zoro', vorherCent: 240, jetztCent: 300, anzahl: 0,
+          ziel: Zielpreis(ueberCent: 250)),
+    ]);
+    expect(find.text('Zielpreise · 2'), findsOneWidget, reason: 'die unbekannte Karte zählt nicht');
+    double oben(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(oben('mindestens 2,50 €'), lessThan(oben('höchstens 1,00 €')));
+    expect(find.text('erreicht'), findsOneWidget);
+    expect(find.text('Zielpreis mindestens 2,50 € erreicht · 20.12.'), findsOneWidget);
+
+    ziele.laden(const {});
+    await tester.pump();
+    expect(find.textContaining('„Zielpreis setzen"'), findsOneWidget, reason: 'leer: Hinweis, wo es geht');
+  });
+
+  testWidgets('Zielpreise ohne Erlaubnis fuer Mitteilungen: Hinweis, bis sie erteilt ist', (tester) async {
+    var erlaubt = false;
+    final aufrufe = <String>[];
+    const kanal = MethodChannel('de.feyzaras.onepiece_scanner/preisalarm');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(kanal, (call) async {
+      aufrufe.add(call.method);
+      return switch (call.method) { 'erlaubt' || 'anfragen' => erlaubt, _ => null };
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(kanal, null));
+    final hinweis = find.textContaining('noch nicht erlaubt');
+
+    await aufbauen(tester, ziele: Zielpreise());
+    expect(hinweis, findsNothing, reason: 'ohne Zielpreis gibt es nichts zu melden');
+
+    await tester.pumpWidget(const SizedBox());
+    await aufbauen(tester, ziele: Zielpreise()..laden(const {'OP01-002': Zielpreis(unterCent: 100)}));
+    expect(hinweis, findsOneWidget);
+
+    // Android fragt nicht mehr nach: dann direkt in die Einstellungen
+    await tester.tap(find.text('Erlauben'));
+    await tester.pumpAndSettle();
+    expect(aufrufe, containsAllInOrder(['anfragen', 'einstellungen']));
+    expect(hinweis, findsOneWidget);
+
+    erlaubt = true;
+    aufrufe.clear();
+    await tester.tap(find.text('Erlauben'));
+    await tester.pumpAndSettle();
+    expect(aufrufe, isNot(contains('einstellungen')));
+    expect(hinweis, findsNothing);
   });
 
   testWidgets('30 Tage vergleichen hoechstens ab dem 24.11. - mit Hinweis', (tester) async {

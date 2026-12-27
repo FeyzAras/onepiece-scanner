@@ -123,7 +123,7 @@ class _TauschlisteSeiteState extends State<TauschlisteSeite> {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(karten == 1 ? '1 Karte' : '$karten Karten',
+                      child: Text(kartenZahl(karten),
                           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                     ),
                     Text(formatEuro(Tauschliste.wert(posten)),
@@ -222,7 +222,7 @@ class _TauschlisteSeiteState extends State<TauschlisteSeite> {
                   label: const Text('Liste verschicken'),
                 )
               else ...[
-                Text('${karten == 1 ? '1 Karte' : '$karten Karten'} · ${formatEuro(Tauschliste.wert(auswahl))}',
+                Text('${kartenZahl(karten)} · ${formatEuro(Tauschliste.wert(auswahl))}',
                     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
                 Row(

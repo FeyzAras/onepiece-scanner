@@ -220,7 +220,7 @@ Future<void> zeigeSpielDeck(
                 children: [
                   Text('${b.hat} von ${b.braucht} Karten',
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  Text(fehlt == 0 ? 'Du hast alles!' : 'Es fehlen $fehlt Karten',
+                  Text(fehlt == 0 ? 'Du hast alles!' : esFehlen(fehlt),
                       style: TextStyle(color: fehlt == 0 ? kOk : kDim, fontSize: 12)),
                   if (wert > 0)
                     Padding(

@@ -13,6 +13,8 @@ import 'preis_alarm.dart';
 import 'price_history.dart';
 import 'spiel.dart';
 import 'widgets.dart';
+import 'zielpreis.dart';
+import 'zielpreis_view.dart';
 
 const _rot = Color(0xFFFF8A8A);
 
@@ -21,7 +23,7 @@ String mitVorzeichen(double betrag) => (betrag * 100).round() > 0 ? '+${formatEu
 
 /// Seite "Preisaenderungen": welche Karten der Sammlung teurer oder guenstiger wurden -
 /// ueber 1, 7 oder 30 Tage, mit frei waehlbarer Spanne. Dazu die Einstellungen des
-/// Preisalarms und was er zuletzt gemeldet hat.
+/// Preisalarms, die Zielpreise und was zuletzt gemeldet wurde.
 class PreisAenderungenSeite extends StatefulWidget {
   final Spiel spiel;
   final List<CollectionEntry> sammlung;
@@ -39,6 +41,10 @@ class PreisAenderungenSeite extends StatefulWidget {
 
   final PreisAlarmDateien dateien;
 
+  /// Null = ohne Abschnitt "Zielpreise".
+  final Zielpreise? zielpreise;
+  final OpCard? Function(String id)? karteVon;
+
   const PreisAenderungenSeite({
     super.key,
     this.spiel = Spiel.onePiece,
@@ -49,6 +55,8 @@ class PreisAenderungenSeite extends StatefulWidget {
     required this.alarm,
     required this.onAlarmAendern,
     required this.dateien,
+    this.zielpreise,
+    this.karteVon,
     this.umgebung,
   });
 
@@ -69,6 +77,12 @@ class _PreisAenderungenSeiteState extends State<PreisAenderungenSeite> {
   late PreisAlarmEinstellungen _alarm = widget.alarm;
   List<PreisMeldung> _meldungen = const [];
   bool _alleMeldungen = false;
+  bool _alleZiele = false;
+
+  /// Duerfen Mitteilungen erscheinen? null = unbekannt. Nach einer Neuinstallation sind die
+  /// Zielpreise ueber die Sicherung wieder da, die Erlaubnis aber nicht.
+  bool? _erlaubt;
+  late final AppLifecycleListener _lebenszyklus;
 
   /// Karten der Sammlung mit Anzahl - ohne die mit eigener Versionswahl.
   late final Map<OpCard, int> _bestand;
@@ -99,6 +113,26 @@ class _PreisAenderungenSeiteState extends State<PreisAenderungenSeite> {
     _eigeneVersion = eigene;
     unawaited(_laden());
     unawaited(_meldungenLaden());
+    unawaited(_erlaubnisPruefen());
+    // Zurueck aus den Android-Einstellungen
+    _lebenszyklus = AppLifecycleListener(onResume: () => unawaited(_erlaubnisPruefen()));
+  }
+
+  @override
+  void dispose() {
+    _lebenszyklus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _erlaubnisPruefen() async {
+    final ok = await PreisAlarmKanal.erlaubt();
+    if (mounted && ok != _erlaubt) setState(() => _erlaubt = ok);
+  }
+
+  /// Android fragt nur ein paar Mal nach; danach geht es nur noch ueber die Einstellungen.
+  Future<void> _erlauben() async {
+    if (!await PreisAlarmKanal.erlaubnisAnfragen()) await PreisAlarmKanal.einstellungenOeffnen();
+    await _erlaubnisPruefen();
   }
 
   Future<void> _laden({bool erzwingen = false}) async {
@@ -164,6 +198,8 @@ class _PreisAenderungenSeiteState extends State<PreisAenderungenSeite> {
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
           children: [
             _alarmKachel(),
+            if (widget.zielpreise case final ziele?)
+              ListenableBuilder(listenable: ziele, builder: (context, _) => _zielAbschnitt(ziele)),
             if (_meldungen.isNotEmpty) _gemeldet(),
             const SizedBox(height: 14),
             SegmentedButton<int>(
@@ -253,6 +289,96 @@ class _PreisAenderungenSeiteState extends State<PreisAenderungenSeite> {
     );
   }
 
+  /// Alle Karten mit Zielpreis, erreichte zuerst. Antippen aendert das Ziel.
+  Widget _zielAbschnitt(Zielpreise ziele) {
+    final preisVon = widget.umgebung?.preisVon;
+    final zeilen = [
+      for (final MapEntry(key: id, value: ziel) in ziele.eintraege.entries)
+        if (widget.karteVon?.call(id) case final karte?)
+          (karte: karte, ziel: ziel, preis: preisVon?.call(karte) ?? 0.0),
+    ]..sort((a, b) {
+        final ea = a.ziel.erreicht(a.preis), eb = b.ziel.erreicht(b.preis);
+        return ea == eb ? a.karte.name.compareTo(b.karte.name) : (ea ? -1 : 1);
+      });
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      decoration: BoxDecoration(color: kRow, borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.flag_outlined, size: 16, color: kGold),
+              const SizedBox(width: 6),
+              Text('Zielpreise${zeilen.isEmpty ? '' : ' · ${zeilen.length}'}',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          if (zeilen.isEmpty)
+            const Text(
+              'Für eine einzelne Karte: In den Kartendetails „Zielpreis setzen" antippen. Du bekommst eine '
+              'Mitteilung, wenn sie unter oder über deinen Betrag geht.',
+              style: TextStyle(fontSize: 11.5, color: kDim, height: 1.3),
+            )
+          else if (_erlaubt == false)
+            Row(
+              children: [
+                const Icon(Icons.notifications_off_outlined, size: 15, color: _rot),
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: Text('Mitteilungen sind für die App noch nicht erlaubt.', style: TextStyle(fontSize: 11.5, color: _rot)),
+                ),
+                TextButton(onPressed: _erlauben, child: const Text('Erlauben', style: TextStyle(fontSize: 12))),
+              ],
+            ),
+          for (final z in _alleZiele ? zeilen : zeilen.take(3))
+            InkWell(
+              onTap: () async {
+                await ZielpreisBlatt.zeigen(context, zielpreise: ziele, karte: z.karte, preis: z.preis);
+                await _erlaubnisPruefen();
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    CardImage(card: z.karte, width: 28, radius: BorderRadius.circular(3)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${z.karte.name} · ${z.karte.spiel.istOnePiece ? z.karte.id : z.karte.kurzzeile}',
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                          Text(z.ziel.text, style: const TextStyle(fontSize: 11, color: kDim)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(z.preis > 0 ? formatEuro(z.preis) : 'kein Preis',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                        if (z.ziel.erreicht(z.preis)) const Text('erreicht', style: TextStyle(fontSize: 11, color: kOk)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (zeilen.length > 3)
+            TextButton(
+              onPressed: () => setState(() => _alleZiele = !_alleZiele),
+              style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 32)),
+              child: Text(_alleZiele ? 'weniger' : 'alle ${zeilen.length} anzeigen', style: const TextStyle(fontSize: 12)),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _alarmEinstellen() async {
     final neu = await showModalBottomSheet<PreisAlarmEinstellungen>(
       context: context,
@@ -318,8 +444,10 @@ class _PreisAenderungenSeiteState extends State<PreisAenderungenSeite> {
                             maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
                         // Preise und Tage in derselben Reihenfolge: "0,20 € → 1,40 € · 15.12. → 18.12."
                         Text(
-                            '${formatEuro(m.vorher)} → ${formatEuro(m.jetzt)} · '
-                            '${m.seit.isEmpty ? datumKurz(m.datum) : '${datumKurz(m.seit)} → ${datumKurz(m.datum)}'}',
+                            m.ziel != null
+                                ? 'Zielpreis ${m.ziel!.text} erreicht · ${datumKurz(m.datum)}'
+                                : '${formatEuro(m.vorher)} → ${formatEuro(m.jetzt)} · '
+                                    '${m.seit.isEmpty ? datumKurz(m.datum) : '${datumKurz(m.seit)} → ${datumKurz(m.datum)}'}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 11, color: kDim)),
@@ -327,8 +455,13 @@ class _PreisAenderungenSeiteState extends State<PreisAenderungenSeite> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(mitVorzeichen(m.differenz),
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: m.differenz >= 0 ? kOk : _rot)),
+                  if (m.ziel != null)
+                    Text(formatEuro(m.jetzt),
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: kGold))
+                  else
+                    Text(mitVorzeichen(m.differenz),
+                        style:
+                            TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: m.differenz >= 0 ? kOk : _rot)),
                 ],
               ),
             ),

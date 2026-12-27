@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'angaben.dart';
 import 'my_decks.dart';
 import 'spiel.dart';
+import 'zielpreis.dart';
 
 /// Ein Ordner, in den gescannte Karten einsortiert werden.
 class ScanFolder {
@@ -141,6 +142,9 @@ class CollectionState {
   /// Datensatz wie die Sammlung, damit Karten und Verlauf nie auseinanderlaufen.
   final List<GeloeschteKarte> deleted;
 
+  /// Zielpreise je Karten-ID, auch fuer Karten ausserhalb der Sammlung. Seit v0.21.
+  final Map<String, Zielpreis> ziele;
+
   const CollectionState({
     required this.folders,
     required this.activeFolderId,
@@ -153,7 +157,13 @@ class CollectionState {
     this.wishlist = const {},
     this.myDecks = const [],
     this.deleted = const [],
+    this.ziele = const {},
   });
+
+  /// Ob darin etwas steht, das jemand vermissen wuerde. Ein leerer Zustand wird weder
+  /// eingespielt noch automatisch gesichert.
+  bool get hatInhalt =>
+      scans.isNotEmpty || unreadableScans.isNotEmpty || wishlist.isNotEmpty || myDecks.isNotEmpty || ziele.isNotEmpty;
 }
 
 /// Speichert Ordner und gescannte Karten dauerhaft auf dem Geraet - je Spiel getrennt.
@@ -273,6 +283,15 @@ class CollectionStore {
         }
       }
 
+      final ziele = <String, Zielpreis>{};
+      final rohZiele = map['ziele'];
+      if (rohZiele is Map) {
+        rohZiele.forEach((key, value) {
+          final ziel = Zielpreis.fromJson(value);
+          if (ziel != null) ziele['$key'] = ziel;
+        });
+      }
+
       return CollectionState(
         folders: folders.isEmpty ? _defaultFolders() : folders,
         activeFolderId: (map['active'] as String?) ?? defaultFolderId,
@@ -284,6 +303,7 @@ class CollectionStore {
         wishlist: wunsch,
         myDecks: decks,
         deleted: geloescht,
+        ziele: ziele,
       );
     } catch (_) {
       return null;
@@ -358,6 +378,7 @@ class CollectionStore {
         if (state.wishlist.isNotEmpty) 'wishlist': state.wishlist,
         if (state.myDecks.isNotEmpty) 'myDecks': state.myDecks.map((d) => d.toJson()).toList(),
         if (state.deleted.isNotEmpty) 'deleted': state.deleted.map((g) => g.toJson()).toList(),
+        if (state.ziele.isNotEmpty) 'ziele': {for (final z in state.ziele.entries) z.key: z.value.toJson()},
       });
 
   static Future<void> save(CollectionState state, {Spiel spiel = Spiel.onePiece}) async {
@@ -398,8 +419,7 @@ class CollectionStore {
   static Future<bool> importRaw(String json, {Spiel spiel = Spiel.onePiece}) async {
     if (spielVon(json) != spiel.id) return false;
     final geprueft = parse(json);
-    if (geprueft == null) return false;
-    if (geprueft.scans.isEmpty && geprueft.unreadableScans.isEmpty) return false;
+    if (geprueft == null || !geprueft.hatInhalt) return false;
 
     final prefs = await SharedPreferences.getInstance();
     final bisher = prefs.getString(_key(spiel));

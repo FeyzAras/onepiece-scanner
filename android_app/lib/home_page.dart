@@ -36,6 +36,8 @@ import 'price_store.dart';
 import 'quellen_view.dart';
 import 'scanner_view.dart';
 import 'set_progress.dart';
+import 'sicherung.dart';
+import 'sicherung_view.dart';
 import 'spiel.dart';
 import 'spiel_daten.dart';
 import 'spiel_deck_teile.dart';
@@ -47,6 +49,7 @@ import 'tauschliste_view.dart';
 import 'update_view.dart';
 import 'widgets.dart';
 import 'wishlist.dart';
+import 'zielpreis.dart';
 
 /// Ein geoeffnetes Spiel: Scanner, Sammlung, Karten, Uebersicht und Decks.
 ///
@@ -59,13 +62,23 @@ class HomePage extends StatefulWidget {
   /// Version und Update-Hinweis der App. Null = ohne (Tests).
   final AppUpdate? update;
 
+  /// Automatische Sicherung aller Spiele. Null = ohne (Tests).
+  final AutoSicherung? sicherung;
+
   /// Gleich die Preisaenderungen oeffnen - nach dem Antippen einer Mitteilung.
   final bool preiseZeigen;
 
   /// Woher die Daten kommen. Null = der uebliche Ort. Nur fuer Tests.
   final SpielLager? lager;
 
-  const HomePage({super.key, this.spiel = Spiel.onePiece, this.update, this.preiseZeigen = false, this.lager});
+  const HomePage({
+    super.key,
+    this.spiel = Spiel.onePiece,
+    this.update,
+    this.sicherung,
+    this.preiseZeigen = false,
+    this.lager,
+  });
 
   @override
   State<HomePage> createState() => HomePageState();
@@ -150,6 +163,13 @@ class HomePageState extends State<HomePage> {
   /// Gesuchte Karten. Speichert bei jeder echten Aenderung mit der Sammlung zusammen.
   late final Wunschliste _wunschliste = Wunschliste(onAenderung: _persist);
 
+  /// Zielpreise einzelner Karten. Sie laufen auch bei ausgeschaltetem Preisalarm.
+  late final Zielpreise _zielpreise = Zielpreise(onAenderung: () {
+    if (mounted) setState(() {});
+    unawaited(_persist());
+    unawaited(_beobachtungUndPlan());
+  });
+
   /// Selbst gebaute Decks - ebenso.
   late final MeineDecks _meineDecks = MeineDecks(onAenderung: _persist);
 
@@ -207,11 +227,13 @@ class HomePageState extends State<HomePage> {
       final e = await _alarmDateien.einstellungen();
       if (!mounted) return;
       setState(() => _alarm = e);
-      if (e.an) {
+      if (_wirdGeprueft) {
         // Neu einplanen - nach einem App-Update oder wenn Android den Auftrag verworfen hat.
         // Ein laufender Auftrag bleibt unberuehrt (KEEP).
         await PreisAlarmKanal.planen(true);
         _beobachtungVormerken();
+      } else if (await _alarmDateien.beobachtetZiele()) {
+        await _beobachtungUndPlan();
       }
     } catch (_) {
       // Ohne lesbare Einstellungen bleibt der Alarm aus
@@ -229,19 +251,38 @@ class HomePageState extends State<HomePage> {
     }
   }
 
+  /// Hat die Hintergrundpruefung in diesem Spiel etwas zu tun?
+  bool get _wirdGeprueft => _alarm.an || !_zielpreise.leer;
+
   /// Schreibt die Karten fuer die Hintergrundpruefung - gesammelt, nicht nach jedem Scan.
   void _beobachtungVormerken() {
-    if (!_alarm.an) return;
+    if (!_wirdGeprueft) return;
     _beobachtungTimer?.cancel();
     _beobachtungTimer = Timer(const Duration(seconds: 2), () => unawaited(_beobachtungSchreiben()));
   }
 
   Future<void> _beobachtungSchreiben() async {
     try {
-      await _alarmDateien.beobachtungSchreiben(_alarm, PreisAlarmDateien.beobachtungAus(_collection, _versionWahl));
+      await _alarmDateien.beobachtungSchreiben(
+        _alarm,
+        PreisAlarmDateien.beobachtungAus(
+          _collection,
+          _versionWahl,
+          ziele: _zielpreise.eintraege,
+          karteVon: (id) => _matcher?.byId(id),
+        ),
+      );
     } catch (_) {
       // Beim naechsten Speichern erneut
     }
+  }
+
+  /// Sofort schreiben und die Pruefung ein- oder ausplanen. Auch, wenn nichts mehr zu pruefen
+  /// ist: Die Pruefung liest die Datei bei jedem Lauf.
+  Future<void> _beobachtungUndPlan() async {
+    _beobachtungTimer?.cancel();
+    await _beobachtungSchreiben();
+    await PreisAlarmKanal.planen(_wirdGeprueft);
   }
 
   /// Vergleichsstand beim Einschalten: die Preise von heute, genau wie die App sie zeigt.
@@ -267,10 +308,7 @@ class HomePageState extends State<HomePage> {
     final warAn = _alarm.an;
     setState(() => _alarm = neu);
     if (neu.an && !warAn) await _standSetzen();
-    _beobachtungTimer?.cancel();
-    // Auch beim Ausschalten schreiben: Die Pruefung liest "an" bei jedem Lauf
-    await _beobachtungSchreiben();
-    await PreisAlarmKanal.planen(neu.an);
+    await _beobachtungUndPlan();
   }
 
   Future<void> preisaenderungenOeffnen() async {
@@ -290,6 +328,8 @@ class HomePageState extends State<HomePage> {
           alarm: _alarm,
           onAlarmAendern: _alarmAendern,
           dateien: _alarmDateien,
+          zielpreise: _zielpreise,
+          karteVon: (id) => _matcher?.byId(id),
         ),
       );
     } finally {
@@ -339,6 +379,7 @@ class HomePageState extends State<HomePage> {
         wahlVon: (k) => _versionWahl[k.id],
         historyStore: _historyStore,
         wunschliste: _wunschliste,
+        zielpreise: _zielpreise,
         setInfos: _setInfos,
         preisStand: _priceAsOf,
         stand: _datenStand,
@@ -439,10 +480,19 @@ class HomePageState extends State<HomePage> {
     if (!_sammlungGeladen.isCompleted) _sammlungGeladen.complete();
     // Nach der Sammlung und ohne Speichervorgang - laden ist keine Aenderung
     _wunschliste.laden(state.wishlist);
+    _zielpreise.laden(state.ziele);
     _meineDecks.laden(state.myDecks);
     _geloescht.laden(state.deleted);
     return state;
   }
+
+  Future<void> _sicherungOeffnen() => SicherungSeite.oeffnen(
+        context,
+        sicherung: widget.sicherung!,
+        onZurueckgeholt: (s) async {
+          if (s == spiel) await _sammlungNeuLaden();
+        },
+      );
 
   /// Nach dem Wiederherstellen einer Sicherung.
   Future<void> _sammlungNeuLaden() async {
@@ -452,6 +502,8 @@ class HomePageState extends State<HomePage> {
     } else {
       await _sammlungLaden(matcher);
     }
+    // Andere Karten, andere Zielpreise - die Pruefung soll nicht die alten weiterverfolgen
+    if (mounted) await _beobachtungUndPlan();
   }
 
   // ------------------------------------------------------------------- Laden der anderen Spiele
@@ -628,6 +680,7 @@ class HomePageState extends State<HomePage> {
       wishlist: _wunschliste.eintraege,
       myDecks: _meineDecks.decks,
       deleted: _geloescht.karten,
+      ziele: _zielpreise.eintraege,
     ));
     // Der Preisalarm soll dieselben Karten pruefen, die hier liegen
     _beobachtungVormerken();
@@ -660,6 +713,7 @@ class HomePageState extends State<HomePage> {
       }
     });
     _persist();
+    _zielpreise.neuerBezug(card.id, _priceOf(card));
     _melden(version == null
         ? '${card.name}: Preis wieder automatisch'
         : '${card.name}: ${version.ausgabe} · ${formatEuro(version.preis)}');
@@ -992,6 +1046,7 @@ class HomePageState extends State<HomePage> {
     });
     if (umgestellt == 0) return;
     _persist();
+    if (wahlZuruecksetzen) _zielpreise.neuerBezug(replacement.id, _priceOf(replacement));
     final motiv = replacement.produkt == null
         ? replacement.motivName
         : '${_ausgabeText(replacement)} · ${replacement.produkt}';
@@ -1234,7 +1289,7 @@ class HomePageState extends State<HomePage> {
                       color: folder.id == _activeFolderId ? kGold : kDim,
                     ),
                     title: Text(folder.name, style: const TextStyle(fontSize: 14.5)),
-                    subtitle: Text('${_collection.where((e) => e.folderId == folder.id).length} Karten',
+                    subtitle: Text(kartenZahl(_collection.where((e) => e.folderId == folder.id).length),
                         style: const TextStyle(color: kDim, fontSize: 12)),
                     trailing: _folders.length > 1
                         ? IconButton(
@@ -1450,6 +1505,7 @@ class HomePageState extends State<HomePage> {
                 onImport: _import,
                 onKarteSuchen: _karteSuchen,
                 onCheckUpdate: () => unawaited(_updateSuchen()),
+                onSicherung: widget.sicherung == null ? null : () => unawaited(_sicherungOeffnen()),
                 appVersion: update?.version ?? '',
                 priceOf: _priceOf,
                 versionenVon: _versionenVon,
@@ -1458,6 +1514,7 @@ class HomePageState extends State<HomePage> {
                 priceAsOf: _priceAsOf,
                 historyStore: _historyStore,
                 wunschliste: _wunschliste,
+                zielpreise: _zielpreise,
                 onPreisaenderungen: _matcher == null ? null : () => unawaited(preisaenderungenOeffnen()),
                 neueMeldungen: _neueMeldungen,
               ),
@@ -1472,6 +1529,7 @@ class HomePageState extends State<HomePage> {
                 historyStore: _historyStore,
                 aktiv: _tab == 3,
                 wunschliste: _wunschliste,
+                zielpreise: _zielpreise,
                 karteVon: (id) => _matcher?.byId(id),
                 aufWunschliste: _aufWunschliste,
               ),

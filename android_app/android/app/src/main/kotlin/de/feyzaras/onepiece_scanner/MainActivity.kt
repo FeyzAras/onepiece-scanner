@@ -16,6 +16,8 @@ class MainActivity : FlutterActivity() {
         LinkChannel.register(this, messenger)
         // Preisalarm: Hintergrundpruefung, Mitteilungen, Erlaubnis
         PreisAlarm.register(this, messenger)
+        // Ordner fuer die automatische Sicherung
+        SicherungChannel.register(this, messenger)
         // Per Mitteilung gestartet? Flutter fragt das Ziel nach dem Laden ab.
         PreisAlarm.merkeZiel(intent)
     }
@@ -24,6 +26,13 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         PreisAlarm.neuesZiel(intent)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!SicherungChannel.onErgebnis(requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

@@ -74,7 +74,7 @@ class GeloeschtSeite extends StatelessWidget {
                   itemCount: zeilen.length + 1,
                   itemBuilder: (_, i) => i == 0
                       ? Text(
-                          '${geloescht.anzahl} Karten · die letzten ${GeloeschteKarten.hoechstens} bleiben erhalten',
+                          '${kartenZahl(geloescht.anzahl)} · die letzten ${GeloeschteKarten.hoechstens} bleiben erhalten',
                           style: const TextStyle(fontSize: 11.5, color: kDim),
                         )
                       : zeilen[i - 1](),

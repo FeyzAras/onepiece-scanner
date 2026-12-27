@@ -362,16 +362,28 @@ class CollectionImport {
 
   // --- Sicherung -------------------------------------------------------------
 
+  /// Der Zustand in einer Sicherungsdatei: entweder mit Umschlag (state) oder nackt.
+  static Map _zustand(String text) {
+    final map = jsonDecode(CsvReader.stripBom(text).trim());
+    if (map is! Map) throw const FormatException('kein Objekt');
+    final state = map['state'] is Map ? map['state'] as Map : map;
+    if (state['scans'] is! List) throw const FormatException('keine Scans enthalten');
+    return state;
+  }
+
+  /// Derselbe Zustand als Text fuer CollectionStore.importRaw. Null, wenn die Datei keine
+  /// lesbare Sicherung ist.
+  static String? zustandAusSicherung(String text) {
+    try {
+      return jsonEncode(_zustand(text));
+    } catch (_) {
+      return null;
+    }
+  }
+
   static ImportResult lesSicherung(String text, CardMatcher matcher, {Spiel spiel = Spiel.onePiece}) {
     try {
-      final map = jsonDecode(CsvReader.stripBom(text).trim());
-      if (map is! Map) throw const FormatException('kein Objekt');
-
-      // Entweder mit Umschlag (state) oder der nackte Zustand
-      final state = map['state'] is Map ? map['state'] : map;
-      if (state is! Map || state['scans'] is! List) {
-        throw const FormatException('keine Scans enthalten');
-      }
+      final state = _zustand(text);
 
       // Jedes Spiel hat seine eigene Sammlung. Ohne Angabe ist es One Piece - so waren alle
       // Sicherungen, bevor es mehrere Spiele gab.

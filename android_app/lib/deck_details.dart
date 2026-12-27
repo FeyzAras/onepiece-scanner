@@ -195,7 +195,7 @@ Future<void> zeigeDeck(BuildContext context, Deck deck, DeckKontext kontext) {
                 children: [
                   Text('${besitz.owned} von ${besitz.needed} Karten',
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  Text(besitz.missing == 0 ? 'Du hast alles!' : 'Es fehlen ${besitz.missing} Karten',
+                  Text(besitz.missing == 0 ? 'Du hast alles!' : esFehlen(besitz.missing),
                       style: TextStyle(color: besitz.missing == 0 ? kOk : kDim, fontSize: 12)),
                 ],
               ),

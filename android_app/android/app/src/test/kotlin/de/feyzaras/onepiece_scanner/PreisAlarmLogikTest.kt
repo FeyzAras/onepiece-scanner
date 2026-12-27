@@ -270,6 +270,120 @@ class PreisAlarmLogikTest {
         assertEquals("−2,50 €", PreisAlarmLogik.mitVorzeichen(-250))
     }
 
+    // ------------------------------------------------------------------ Zielpreis
+
+    private fun ziel(unter: Int? = null, ueber: Int? = null, ab: Int? = null) = JSONObject().also {
+        if (unter != null) it.put("u", unter)
+        if (ueber != null) it.put("o", ueber)
+        if (ab != null) it.put("ab", ab)
+    }
+
+    private fun JSONObject.mitZiel(z: JSONObject) = put("ziel", z)
+
+    @Test
+    fun `Zielpreis - gemeldet wird der Schritt unter die Grenze, einmal`() {
+        // Alarm aus, Karte nicht in der Sammlung: Der Zielpreis gilt trotzdem
+        val b = beobachtung(karte("OP01-016", anzahl = 0).mitZiel(ziel(unter = 400, ab = 450))).put("an", false)
+        assertTrue(PreisAlarmLogik.aktiv(b))
+        val (treffer, _) = tage(
+            b, stand("2026-12-15"),
+            "2026-12-16" to preise("OP01-016" to 4.20),
+            "2026-12-17" to preise("OP01-016" to 4.00),
+            "2026-12-18" to preise("OP01-016" to 3.50),
+            "2026-12-19" to preise("OP01-016" to 4.10),
+            "2026-12-20" to preise("OP01-016" to 3.90),
+        )
+        assertEquals(listOf(400, 390), treffer.map { it.jetzt })
+        assertEquals(listOf(420, 410), treffer.map { it.vorher })
+        assertEquals(listOf("u", "u"), treffer.map { it.lage })
+        assertEquals("2026-12-16", treffer[0].seit)
+        assertEquals(400, treffer[0].grenze)
+    }
+
+    @Test
+    fun `Zielpreis - schon bei der ersten Pruefung erreicht`() {
+        fun erste(z: JSONObject, heute: Double): List<PreisAlarmLogik.Treffer> {
+            val b = beobachtung(karte("OP01-016", anzahl = 0).mitZiel(z))
+            return tage(b, stand("2026-12-15"), "2026-12-16" to preise("OP01-016" to heute)).first
+        }
+        // Beim Setzen lag der Preis noch darueber
+        val t = erste(ziel(unter = 400, ab = 450), 3.90).single()
+        assertEquals(450, t.vorher)
+        assertNull(t.seit)
+        // Beim Setzen lag er schon darunter: Das hat die App gleich gesagt
+        assertTrue(erste(ziel(unter = 400, ab = 380), 3.90).isEmpty())
+        // Ohne bekannten Preis beim Setzen ist jeder Treffer neu
+        assertEquals(390, erste(ziel(unter = 400), 3.90).single().vorher)
+        assertEquals("o", erste(ziel(ueber = 1000, ab = 450), 12.00).single().lage)
+    }
+
+    @Test
+    fun `Zielpreis - ein Tag ohne Preis vergisst nichts, ein neues Ziel faengt neu an`() {
+        val b = beobachtung(karte("OP01-016").mitZiel(ziel(unter = 400, ab = 450)))
+        val (treffer, stand) = tage(
+            b, stand("2026-12-15"),
+            "2026-12-16" to preise("OP01-016" to 3.90),
+            "2026-12-17" to preise(),
+            "2026-12-18" to preise("OP01-016" to 3.80),
+        )
+        assertEquals(1, treffer.size)
+        // Neues Ziel 3,00 bei einem Preis von 3,80
+        val neu = beobachtung(karte("OP01-016").mitZiel(ziel(unter = 300, ab = 380)))
+        assertTrue(PreisAlarmLogik.basis(PreisAlarmLogik.karten(b)) != PreisAlarmLogik.basis(PreisAlarmLogik.karten(neu)))
+        assertEquals(290, tage(neu, stand, "2026-12-19" to preise("OP01-016" to 2.90)).first.single().jetzt)
+    }
+
+    @Test
+    fun `Zielpreis und Preisalarm - je Karte nur eine Meldung, der Vergleichspreis geht mit`() {
+        val b = beobachtung(
+            karte("OP01-016").mitZiel(ziel(ueber = 1000, ab = 800)), karte("OP05-100"), schwelleCent = 100,
+        )
+        val (treffer, stand) = tage(
+            b, stand("2026-12-15", "OP01-016" to 800, "OP05-100" to 100),
+            "2026-12-16" to preise("OP01-016" to 11.00, "OP05-100" to 9.00),
+        )
+        // Zielpreise stehen vorn, auch wenn die andere Aenderung groesser ist
+        assertEquals(listOf("OP01-016", "OP05-100"), treffer.map { it.karte.id })
+        assertEquals(listOf(true, false), treffer.map { it.istZiel })
+        assertEquals(1100, stand.preis("OP01-016"))
+        assertEquals("Zielpreis erreicht: Karte OP01-016 11,00 € · 1 weitere Preisänderung", PreisAlarmLogik.titel(treffer))
+        assertEquals("Karte OP01-016 (OP01-016) 11,00 € · Ziel: mindestens 10,00 €", PreisAlarmLogik.text(treffer))
+    }
+
+    @Test
+    fun `Zielpreis - Karten ausserhalb der Sammlung bekommen keinen Vergleichspreis`() {
+        val b = beobachtung(karte("OP01-016", anzahl = 0).mitZiel(ziel(unter = 100, ab = 450)))
+        val (treffer, stand) = tage(
+            b, stand("2026-12-15"),
+            "2026-12-16" to preise("OP01-016" to 5.00),
+            "2026-12-17" to preise("OP01-016" to 50.00),
+        )
+        assertTrue(treffer.isEmpty())
+        assertFalse(stand.getJSONObject("preise").has("OP01-016"))
+    }
+
+    @Test
+    fun `Zielpreis - Texte und gespeicherte Meldung`() {
+        val k = PreisAlarmLogik.Karte("OP01-016", "OP01-016", "Nami", 0, null, PreisAlarmLogik.Ziel(400, null, 450))
+        val t = PreisAlarmLogik.Treffer(k, 450, 390, null, "u")
+        assertEquals("Zielpreis erreicht: Nami 3,90 €", PreisAlarmLogik.titel(listOf(t)))
+        assertEquals("OP01-016: 4,50 € → 3,90 € · dein Ziel: höchstens 4,00 €", PreisAlarmLogik.text(listOf(t)))
+        assertEquals("OP01-016: 3,90 € · dein Ziel: höchstens 4,00 €", PreisAlarmLogik.text(listOf(t.copy(vorher = 390))))
+        assertEquals("2 Zielpreise erreicht", PreisAlarmLogik.titel(listOf(t, t)))
+        val m = PreisAlarmLogik.meldungen(null, listOf(t), "2026-12-19").getJSONArray("meldungen").getJSONObject(0)
+        assertEquals("u", m.getString("lage"))
+        assertEquals(400, m.getInt("grenze"))
+        val ohne = PreisAlarmLogik.meldungen(null, listOf(t.copy(lage = "")), "x").getJSONArray("meldungen").getJSONObject(0)
+        assertFalse(ohne.has("lage"))
+    }
+
+    @Test
+    fun `nichts zu pruefen ohne Alarm und ohne gueltigen Zielpreis`() {
+        assertFalse(PreisAlarmLogik.aktiv(beobachtung(karte("OP01-001")).put("an", false)))
+        assertFalse(PreisAlarmLogik.aktiv(beobachtung(karte("OP01-001").mitZiel(ziel(ab = 100))).put("an", false)))
+        assertTrue(PreisAlarmLogik.aktiv(beobachtung(karte("OP01-001"))))
+    }
+
     @Test
     fun `Meldungen werden vorn angehaengt und begrenzt`() {
         val k = PreisAlarmLogik.Karte("OP01-001", "OP01-001", "Zoro", 1, null)

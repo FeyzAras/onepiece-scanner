@@ -41,7 +41,7 @@ Gezielt nachsehen: Sammlung → **⋮** oben rechts → **Nach Update suchen**. 
 installierte Version.
 
 > ⚠️ **Falls die App meldet, dass Android das Update ablehnt: nicht deinstallieren.** Damit wäre
-> die Sammlung weg. Die bisherige Version läuft normal weiter. Im selben Dialog lässt sich die
+> die Sammlung weg (außer du nutzt die [automatische Sicherung](#automatische-sicherung-ab-version-0210)). Die bisherige Version läuft normal weiter. Im selben Dialog lässt sich die
 > Sammlung sofort sichern — danach den Fehler melden.
 
 Wer ein Update nicht will, tippt **„Diese Version überspringen"** — dann fragt die App erst bei der
@@ -282,6 +282,39 @@ Die Decklisten stammen immer von onepiecetopdecks.com, auch bei der Quelle Limit
 Listen aus allen Sets von OP01 bis OP18, aus dem neuesten Set bis zu 25 je Deck-Typ, sonst fünf. Die
 App holt sich neue Daten selbst, eine neue App-Version ist dafür nicht nötig.
 
+### Automatische Sicherung (ab Version 0.21.0)
+
+Die App legt deine Sammlungen als Datei in einen Ordner, den du auswählst. Ein Konto brauchst du nicht.
+
+**Einschalten:** auf der Startseite ganz unten **Automatische Sicherung** antippen (oder in der Sammlung
+**⋮ → Automatische Sicherung**), dann **Ordner auswählen**. Im Auswahlfenster von Android einen Ordner
+öffnen, unten auf **Diesen Ordner verwenden** und danach auf **Zulassen** tippen.
+
+> Die oberste Ebene des Speichers und „Download" selbst sperrt Android für alle Apps. Nimm einen
+> Unterordner, etwa in „Documents", oder lege im Auswahlfenster einen neuen an.
+
+**Danach geht es von selbst:** Sobald du die App verlässt oder das Spiel wechselst, schreibt sie für jedes
+Spiel, in dem sich etwas geändert hat, eine Datei. Darin steckt alles: Karten mit Sprache und Zustand,
+Ordner, Wunschliste, eigene Decks, Zielpreise und der Verlauf der gelöschten Karten. Auf der Startseite
+steht, wann zuletzt gesichert wurde. Klappt es einmal nicht, etwa weil der Ordner gelöscht wurde, wird die
+Kachel rot und sagt, was los ist.
+
+**Wie viele Dateien werden das?** Je Spiel bleibt die neueste Datei der letzten sieben Tage, an denen sich
+etwas geändert hat, dazu eine je Monat für zwölf Monate. Ältere löscht die App. Andere Dateien im Ordner
+rührt sie nicht an.
+
+**Zurückholen:** auf derselben Seite unter **Sicherungen im Ordner** auf **Zurückholen** tippen. Die App
+zeigt vorher, was in der Datei steckt und was sie ersetzt. Rückgängig geht es danach in der Sammlung über
+das Symbol **Liste einlesen**.
+
+**Neues Handy oder App neu installiert?** Die App installieren, unter **Automatische Sicherung** den Ordner
+mit den alten Dateien auswählen und jedes Spiel zurückholen. Nicht in der Sicherung sind die Einstellungen
+des Preisalarms: Den schaltest du neu ein. Für Zielpreise fragt die Seite **Preisänderungen** nach der
+Erlaubnis für Mitteilungen.
+
+> ⚠️ **Ein Ordner im Handy hilft nicht, wenn das Handy weg ist.** Dafür brauchst du eine SD-Karte oder einen
+> Ordner, den eine Cloud-App abgleicht.
+
 ### Exportieren und sichern (ab Version 0.15.0)
 
 In der Sammlung unter dem Kopf auf **Exportieren** tippen. Oben wählst du **was**: die ganze
@@ -293,7 +326,7 @@ Darunter **das Format**:
 | **Cardmarket-Datei (CSV)** | Eine Zeile je Cardmarket-Version, mit deren Produktnummer, Anzahl, Zustand, Sprache und Trendpreis. Karten ohne Angabe gelten als NM und englisch. Für den Bestands-Upload über TCGPowerTools — und die App liest sie selbst wieder ein, samt deiner Versionswahl |
 | **Cardmarket-Wunschliste (Text)** | Zeilen wie `4x Nami OP01-016`. Auf Cardmarket unter **Wants** in eine Liste einfügen. Das Kopiersymbol legt sie gleich in die Zwischenablage |
 | **Tabelle für Excel (CSV)** | Alle Spalten auf Deutsch. Öffnet in Excel direkt richtig — Semikolon als Trennzeichen, Komma als Dezimalzeichen, kein Importdialog |
-| **Sicherung (JSON)** | **Die eigentliche Sicherung**: Sammlung, Ordner, Wunschliste, Decks. Nur diese Datei stellt alles verlustfrei wieder her. Sie enthält immer die ganze Sammlung |
+| **Sicherung (JSON)** | **Die Sicherung von Hand**: Sammlung, Ordner, Wunschliste, Decks, Zielpreise. Nur diese Datei stellt alles verlustfrei wieder her. Sie enthält immer die ganze Sammlung |
 
 **Speichern** legt die Datei in den Ordner **„Download"** des Handys — die Meldung danach hat einen
 Knopf **Öffnen**. **Teilen** schickt sie an eine andere App (Drive, Mail, Messenger). Der Dateiname
@@ -471,6 +504,9 @@ nach Rückfrage.
 die Wunschliste herunter und meldet es kurz. Eine **Alt-Art erfüllt dabei auch den Wunsch nach
 der Normalversion** (zum Spielen ist das Artwork egal) — umgekehrt nicht: Wer die Alt-Art sucht,
 will die Alt-Art.
+
+Wartest du auf einen guten Preis? Tippe unter der Karte auf **Zielpreis setzen**, dann meldet sich die App
+(siehe [Zielpreis](#zielpreis-je-karte-ab-version-0210)).
 
 Die Wunschliste steckt in der **Sicherung** mit drin und kommt beim Wiederherstellen zurück.
 
@@ -761,6 +797,27 @@ mit nach unten: Erholt sie sich danach um den Betrag, kommt eine Meldung.
 > auf dem Handy, keine Nachricht von einem Server: Ist das Handy lange aus, kommt die Meldung beim
 > nächsten Lauf.
 
+### Zielpreis je Karte (ab Version 0.21.0)
+
+Der Preisalarm oben gilt für die ganze Sammlung. Ein Zielpreis gilt für genau eine Karte, auch wenn du sie
+noch nicht hast, und auch bei ausgeschaltetem Preisalarm.
+
+1. Karte antippen, im Reiter **Karten** oder in der Sammlung.
+2. **Zielpreis setzen**. Auf der Wunschliste steht der Knopf direkt unter jeder Karte.
+3. Betrag eintragen: **höchstens so viel kostet** (zum Kaufen), **mindestens so viel kostet** (zum
+   Verkaufen) oder beides. Die Knöpfe −10 %, +25 % und so weiter rechnen vom heutigen Preis aus.
+4. **Speichern**. Beim ersten Mal fragt Android, ob die App Mitteilungen senden darf → **Zulassen**.
+
+Die Mitteilung sieht so aus: *„Zielpreis erreicht: Roronoa Zoro 2,72 €"*, darunter *„OP01-001: 3,50 € →
+2,72 € · dein Ziel: höchstens 3,00 €"*.
+
+Alle Zielpreise stehen unter **Preisänderungen**, die erreichten zuerst. Dort oder im Kartenblatt änderst
+oder entfernst du sie.
+
+> **Gemeldet wird der Moment, in dem die Grenze überschritten wird**, nicht jeder Tag danach. Ist der Betrag
+> beim Setzen schon erreicht, sagt die App das gleich und meldet sich erst, wenn der Preis zurückgeht und
+> die Grenze danach wieder erreicht. Geprüft wird der Cardmarket-Trend, nicht das günstigste Angebot.
+
 ---
 
 ## 6. Wenn etwas nicht klappt
@@ -786,6 +843,9 @@ nicht geht.
 | „Angebote aus Deutschland" verlangt eine Anmeldung bei Cardmarket | So war es in Version 0.16.0. Die App auf 0.16.1 oder neuer aktualisieren ([Aktualisieren](#aktualisieren--ab-version-090-aus-der-app-heraus)) — dann öffnet der Knopf die Produktseite direkt |
 | „Angebote aus Deutschland" zeigt auch andere Länder | Auf der Cardmarket-Seite unter **Filter** das Verkäuferland **Deutschland** wählen — und bitte Bescheid geben: Dann hat Cardmarket seine Adressen geändert |
 | Cardmarket zeigt „Seite nicht gefunden" | Bitte Bescheid geben, mit Kartennummer und Version — dann stimmt eine Adresse nicht mehr. Bis dahin hilft **Auf Cardmarket suchen** über die Kartennummer |
+| Kein Zielpreis kommt an | **Preisänderungen** öffnen. Steht dort „Mitteilungen sind für die App noch nicht erlaubt", auf **Erlauben** tippen. Erreichte Zielpreise stehen in jedem Fall unter **Zuletzt gemeldet** |
+| Kachel „Automatische Sicherung" ist rot | Der Ordner wurde gelöscht, umbenannt, oder die SD-Karte fehlt. Kachel antippen → **Anderer Ordner** |
+| Bei der Ordnerwahl lässt sich der Ordner nicht verwenden | Android sperrt die oberste Ebene des Speichers und „Download". Einen Unterordner öffnen oder anlegen |
 | Karten versehentlich gelöscht | Sammlung → **Gelöscht** → **Alle zurückholen** (ab Version 0.17.0, für alles, was seitdem entfernt wurde) |
 | Ein Leader steht in der Tierlist ohne Bild | Er ist neuer als der Kartenkatalog der App. Bild und Farben kommen mit der nächsten App-Version, der Rang stimmt trotzdem |
 | „Kein Browser gefunden" | Auf dem Handy ist kein Browser eingerichtet. **Adresse kopieren** und in einem Browser deiner Wahl einfügen |

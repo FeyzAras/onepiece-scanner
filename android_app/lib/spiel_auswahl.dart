@@ -7,6 +7,8 @@ import 'collection_export.dart';
 import 'collection_store.dart';
 import 'home_page.dart';
 import 'preis_alarm.dart';
+import 'sicherung.dart';
+import 'sicherung_view.dart';
 import 'spiel.dart';
 import 'update_view.dart';
 import 'widgets.dart';
@@ -25,6 +27,10 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
   static const _logoDunkel = Color(0xFF101218);
 
   final AppUpdate _update = AppUpdate();
+  final AutoSicherung _sicherung = AutoSicherung();
+
+  /// Diese Seite bleibt unter dem offenen Spiel bestehen und sichert deshalb fuer alle.
+  late final AppLifecycleListener _lebenszyklus;
 
   Map<String, int> _karten = const {};
   Map<String, int> _meldungen = const {};
@@ -37,6 +43,8 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
     super.initState();
     unawaited(_zaehlen());
     unawaited(_update.vorbereiten());
+    _lebenszyklus = AppLifecycleListener(onHide: () => unawaited(_sicherung.sichern()));
+    unawaited(_sicherung.laden().then((_) => _sicherung.sichern(pruefen: true)));
     PreisAlarmKanal.horchen(_zielOeffnen);
     unawaited(PreisAlarmKanal.startZiel().then((ziel) {
       if (ziel != null && mounted) _zielOeffnen(ziel);
@@ -45,6 +53,8 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
 
   @override
   void dispose() {
+    _lebenszyklus.dispose();
+    _sicherung.dispose();
     _update.dispose();
     super.dispose();
   }
@@ -53,10 +63,11 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
     final karten = await CollectionStore.kartenJeSpiel();
     if (mounted) setState(() => _karten = karten);
     final meldungen = <String, int>{};
-    for (final id in karten.keys) {
-      final dateien = PreisAlarmDateien.fuer(Spiel.finde(id)!);
+    // Auch ohne eigene Karten: Zielpreise gelten fuer jede Karte
+    for (final spiel in Spiel.alle) {
+      final dateien = PreisAlarmDateien.fuer(spiel);
       final n = PreisAlarmDateien.neue(await dateien.meldungen(), await dateien.gesehen());
-      if (n > 0) meldungen[id] = n;
+      if (n > 0) meldungen[spiel.id] = n;
     }
     if (mounted) setState(() => _meldungen = meldungen);
   }
@@ -78,9 +89,11 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
     final offen = (spiel: spiel, seite: GlobalKey<HomePageState>());
     _offen = offen;
     await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => HomePage(key: offen.seite, spiel: spiel, update: _update, preiseZeigen: preise),
+      builder: (_) =>
+          HomePage(key: offen.seite, spiel: spiel, update: _update, sicherung: _sicherung, preiseZeigen: preise),
     ));
     if (_offen == offen) _offen = null;
+    unawaited(_sicherung.sichern());
     if (!mounted) return;
     // Ein Hinweis mit "Rückgängig" gehoert zu dem Spiel, das gerade geschlossen wird
     ScaffoldMessenger.of(context)
@@ -113,7 +126,15 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
                     style: TextStyle(fontSize: 13.5, color: kDim)),
                 const SizedBox(height: 18),
                 for (final s in Spiel.alle) _kachel(s),
-                const SizedBox(height: 10),
+                SicherungsKachel(
+                  sicherung: _sicherung,
+                  onTap: () => SicherungSeite.oeffnen(
+                    context,
+                    sicherung: _sicherung,
+                    onZurueckgeholt: (_) => _zaehlen(),
+                  ),
+                ),
+                const SizedBox(height: 14),
                 ListenableBuilder(
                   listenable: _update,
                   builder: (_, _) => Text(
@@ -194,11 +215,11 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
                       Text(s.kurz, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 2),
                       Text(s.untertitel, style: const TextStyle(fontSize: 12, color: kDim, height: 1.3)),
-                      if (karten > 0) ...[
+                      if (karten > 0 || meldungen > 0) ...[
                         const SizedBox(height: 5),
                         Text(
                           [
-                            karten == 1 ? '1 Karte' : '$karten Karten',
+                            if (karten > 0) kartenZahl(karten),
                             if (meldungen > 0) meldungen == 1 ? '1 neue Preismeldung' : '$meldungen neue Preismeldungen',
                           ].join(' · '),
                           style: const TextStyle(fontSize: 12, color: kGold, fontWeight: FontWeight.w600),

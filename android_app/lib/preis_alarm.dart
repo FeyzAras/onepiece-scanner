@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'card_model.dart';
 import 'collection_view.dart';
 import 'spiel.dart';
+import 'zielpreis.dart';
 
 /// Einstellungen des Preisalarms.
 class PreisAlarmEinstellungen {
@@ -47,13 +49,24 @@ class BeobachteteKarte {
   final String id;
   final String baseId;
   final String name;
+
+  /// Exemplare in der Sammlung. 0 bei Karten, die nur ein [ziel] haben - fuer sie gilt die
+  /// allgemeine Schwelle nicht.
   final int anzahl;
 
   /// Vom Nutzer gewaehlte Cardmarket-Version (Produktnummer). Dann zaehlt deren Preis aus
   /// versions.json, sonst der Tagespreis der Karte aus prices.json - wie in der App.
   final int? wahl;
+  final Zielpreis? ziel;
 
-  const BeobachteteKarte({required this.id, required this.baseId, required this.name, required this.anzahl, this.wahl});
+  const BeobachteteKarte({
+    required this.id,
+    required this.baseId,
+    required this.name,
+    required this.anzahl,
+    this.wahl,
+    this.ziel,
+  });
 
   Map<String, Object> toJson() => {
         'id': id,
@@ -61,6 +74,7 @@ class BeobachteteKarte {
         'name': name,
         'anzahl': anzahl,
         'wahl': ?wahl,
+        'ziel': ?ziel?.toJson(),
       };
 }
 
@@ -78,6 +92,9 @@ class PreisMeldung {
   final int jetztCent;
   final int anzahl;
 
+  /// Der erreichte Zielpreis. Null bei einer Meldung des allgemeinen Preisalarms.
+  final Zielpreis? ziel;
+
   const PreisMeldung({
     required this.datum,
     required this.seit,
@@ -86,6 +103,7 @@ class PreisMeldung {
     required this.vorherCent,
     required this.jetztCent,
     required this.anzahl,
+    this.ziel,
   });
 
   double get vorher => vorherCent / 100;
@@ -104,6 +122,11 @@ class PreisMeldung {
       vorherCent: vorher.toInt(),
       jetztCent: jetzt.toInt(),
       anzahl: j['anzahl'] is num ? (j['anzahl'] as num).toInt() : 1,
+      ziel: switch ((j['lage'], j['grenze'])) {
+        ('u', final num grenze) => Zielpreis(unterCent: grenze.toInt()),
+        ('o', final num grenze) => Zielpreis(ueberCent: grenze.toInt()),
+        _ => null,
+      },
     );
   }
 }
@@ -112,9 +135,11 @@ class PreisMeldung {
 /// App-Verzeichnis unter "preisalarm/" - die Pruefung laeuft in Kotlin
 /// (PreisAlarmWorker), ohne die Flutter-Seite zu starten:
 ///
-/// * `beobachtung.json` (App -> Pruefung): Einstellungen und die Karten der Sammlung
+/// * `beobachtung.json` (App -> Pruefung): Einstellungen, die Karten der Sammlung und die
+///   Karten mit Zielpreis
 /// * `stand.json` (beide): Vergleichspreis je Karte in Cent - beim Einschalten der
-///   aktuelle, danach der zuletzt gemeldete (Regeln in PreisAlarmLogik.vergleichen)
+///   aktuelle, danach der zuletzt gemeldete (Regeln in PreisAlarmLogik.vergleichen). Unter
+///   `ziele` merkt sich die Pruefung, welche Zielpreise schon erreicht sind
 /// * `meldungen.json` (Pruefung -> App): was zuletzt aufgefallen ist
 class PreisAlarmDateien {
   final Future<Directory> Function() _ordner;
@@ -163,6 +188,13 @@ class PreisAlarmDateien {
 
   Future<PreisAlarmEinstellungen> einstellungen() async => PreisAlarmEinstellungen.ausJson(await _lesen('beobachtung.json'));
 
+  /// Verfolgt die Pruefung in diesem Spiel noch Zielpreise? So kann es sein, obwohl die Sammlung
+  /// keine mehr hat: wenn sie bei geschlossenem Spiel durch eine Sicherung ersetzt wurde.
+  Future<bool> beobachtetZiele() async => switch (await _lesen('beobachtung.json')) {
+        {'karten': final List karten} => karten.any((k) => k is Map && k['ziel'] != null),
+        _ => false,
+      };
+
   Future<void> beobachtungSchreiben(PreisAlarmEinstellungen e, List<BeobachteteKarte> karten) => _schreiben('beobachtung.json', {
         'v': 1,
         'an': e.an,
@@ -175,8 +207,18 @@ class PreisAlarmDateien {
   /// nicht Aenderungen aus der Zeit enthaelt, in der der Alarm aus war. [wahl] nennt die
   /// Version, zu der ein Preis gehoert; wechselt sie spaeter, vergleicht die Pruefung nicht
   /// ueber den Wechsel hinweg.
-  Future<void> standSchreiben(String asOf, Map<String, int> preiseCent, {Map<String, int> wahl = const {}}) =>
-      _schreiben('stand.json', {'asOf': asOf, 'preise': preiseCent, 'wahl': wahl});
+  ///
+  /// Was die Pruefung ueber die Zielpreise weiss, bleibt stehen - sonst kaeme fuer jedes schon
+  /// erreichte Ziel eine zweite Meldung.
+  Future<void> standSchreiben(String asOf, Map<String, int> preiseCent, {Map<String, int> wahl = const {}}) async {
+    final bisher = await _lesen('stand.json');
+    await _schreiben('stand.json', {
+      'asOf': asOf,
+      'preise': preiseCent,
+      'wahl': wahl,
+      if (bisher case {'ziele': final Map ziele}) 'ziele': ziele,
+    });
+  }
 
   /// Neueste Meldung zuerst.
   Future<List<PreisMeldung>> meldungen() async {
@@ -208,23 +250,35 @@ class PreisAlarmDateien {
   static int neue(List<PreisMeldung> meldungen, String gesehen) =>
       meldungen.where((m) => m.datum.compareTo(gesehen) > 0).length;
 
-  /// Die Karten der Sammlung fuer die Pruefung: je Karte einmal, mit Anzahl und Wahl.
-  static List<BeobachteteKarte> beobachtungAus(List<CollectionEntry> sammlung, Map<String, int> versionWahl) {
+  /// Die Karten fuer die Pruefung: je Karte der Sammlung eine, mit Anzahl und Wahl, dazu die
+  /// Karten mit Zielpreis, die nicht in der Sammlung liegen. Kennt [karteVon] eine davon nicht
+  /// mehr, faellt sie hier weg - gespeichert bleibt ihr Ziel.
+  static List<BeobachteteKarte> beobachtungAus(
+    List<CollectionEntry> sammlung,
+    Map<String, int> versionWahl, {
+    Map<String, Zielpreis> ziele = const {},
+    OpCard? Function(String id)? karteVon,
+  }) {
     final anzahl = <String, int>{};
-    final karten = <String, CollectionEntry>{};
+    final karten = <String, OpCard>{};
     for (final e in sammlung) {
       anzahl[e.card.id] = (anzahl[e.card.id] ?? 0) + 1;
-      karten.putIfAbsent(e.card.id, () => e);
+      karten[e.card.id] = e.card;
     }
-    final ids = anzahl.keys.toList()..sort();
+    for (final id in ziele.keys) {
+      final karte = karten[id] ?? karteVon?.call(id);
+      if (karte != null) karten[id] = karte;
+    }
+    final ids = karten.keys.toList()..sort();
     return [
       for (final id in ids)
         BeobachteteKarte(
           id: id,
-          baseId: karten[id]!.card.baseId,
-          name: karten[id]!.card.name,
-          anzahl: anzahl[id]!,
+          baseId: karten[id]!.baseId,
+          name: karten[id]!.name,
+          anzahl: anzahl[id] ?? 0,
           wahl: versionWahl[id],
+          ziel: ziele[id],
         ),
     ];
   }
@@ -259,7 +313,7 @@ class PreisAlarmKanal {
 
   /// Hintergrundpruefung einplanen (alle 6 Stunden, nur mit Netz) oder abbestellen. Es ist
   /// ein Auftrag fuer alle Spiele: Abbestellt wird er erst, wenn kein Spiel mehr den Alarm an
-  /// hat - das entscheidet die Android-Seite anhand der Dateien.
+  /// oder einen Zielpreis hat - das entscheidet die Android-Seite anhand der Dateien.
   static Future<void> planen(bool an) => _rufen<void>('planen', {'an': an});
 
   /// Duerfen Mitteilungen erscheinen?

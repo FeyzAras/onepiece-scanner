@@ -7,6 +7,8 @@ import 'spiel.dart';
 import 'spiel_decks.dart';
 import 'widgets.dart';
 import 'wishlist.dart';
+import 'zielpreis.dart';
+import 'zielpreis_view.dart';
 
 /// Stern zum Vormerken einer Karte. Hoert selbst auf die Wunschliste - ein gesetzter
 /// Stern erscheint sofort ueberall.
@@ -41,6 +43,7 @@ class WunschStern extends StatelessWidget {
 /// Zusammenfassung fuer die Uebersicht: wie viele Karten, was sie kosten.
 class WunschlistenKarte extends StatelessWidget {
   final Wunschliste wunschliste;
+  final Zielpreise? zielpreise;
   final OpCard? Function(String id) karteVon;
   final double Function(OpCard card) preisVon;
   final Spiel spiel;
@@ -48,6 +51,7 @@ class WunschlistenKarte extends StatelessWidget {
   const WunschlistenKarte({
     super.key,
     required this.wunschliste,
+    this.zielpreise,
     required this.karteVon,
     required this.preisVon,
     this.spiel = Spiel.onePiece,
@@ -65,8 +69,13 @@ class WunschlistenKarte extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) =>
-                  WunschlisteSeite(wunschliste: wunschliste, karteVon: karteVon, preisVon: preisVon, spiel: spiel),
+              builder: (_) => WunschlisteSeite(
+                wunschliste: wunschliste,
+                zielpreise: zielpreise,
+                karteVon: karteVon,
+                preisVon: preisVon,
+                spiel: spiel,
+              ),
             )),
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -83,7 +92,7 @@ class WunschlistenKarte extends StatelessWidget {
                         Text(
                           wunschliste.leer
                               ? 'Noch leer — Karten mit ☆ vormerken, etwa in den Set-Details.'
-                              : '${wunschliste.exemplare} Karten · ${wunschliste.verschiedene} verschiedene',
+                              : '${kartenZahl(wunschliste.exemplare)} · ${wunschliste.verschiedene} verschiedene',
                           style: const TextStyle(fontSize: 12, color: kDim),
                         ),
                       ],
@@ -109,6 +118,9 @@ class WunschlistenKarte extends StatelessWidget {
 /// Die ganze Wunschliste: Mengen aendern, entfernen, als Deckliste teilen.
 class WunschlisteSeite extends StatelessWidget {
   final Wunschliste wunschliste;
+
+  /// Null = ohne Zielpreise.
+  final Zielpreise? zielpreise;
   final OpCard? Function(String id) karteVon;
   final double Function(OpCard card) preisVon;
   final Spiel spiel;
@@ -116,6 +128,7 @@ class WunschlisteSeite extends StatelessWidget {
   const WunschlisteSeite({
     super.key,
     required this.wunschliste,
+    this.zielpreise,
     required this.karteVon,
     required this.preisVon,
     this.spiel = Spiel.onePiece,
@@ -138,7 +151,7 @@ class WunschlisteSeite extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: wunschliste,
+      listenable: Listenable.merge([wunschliste, zielpreise]),
       builder: (context, _) {
         final ids = wunschliste.eintraege.keys.toList()..sort();
         final k = Wunschliste.kosten(wunschliste.eintraege, karteVon, preisVon);
@@ -172,11 +185,17 @@ class WunschlisteSeite extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Text('${wunschliste.exemplare} Karten',
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                        Text(' · ${wunschliste.verschiedene} verschiedene',
-                            style: const TextStyle(fontSize: 13, color: kDim)),
-                        const Spacer(),
+                        Expanded(
+                          child: Text.rich(TextSpan(children: [
+                            TextSpan(
+                                text: kartenZahl(wunschliste.exemplare),
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                            TextSpan(
+                                text: ' · ${wunschliste.verschiedene} verschiedene',
+                                style: const TextStyle(fontSize: 13, color: kDim)),
+                          ])),
+                        ),
+                        const SizedBox(width: 8),
                         Text(formatEuro(k.summe),
                             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kGold)),
                       ],
@@ -206,6 +225,7 @@ class WunschlisteSeite extends StatelessWidget {
     final karte = karteVon(id);
     final anzahl = wunschliste.anzahl(id);
     final preis = karte == null ? 0.0 : preisVon(karte);
+    final ziele = zielpreise, ziel = ziele?.von(id);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
@@ -227,6 +247,28 @@ class WunschlisteSeite extends StatelessWidget {
                   '${karte is DruckKarte ? karte.kurzzeile : '$id${karte?.alt == true ? ' · Alt-Art' : ''}'} · ${preis > 0 ? formatEuro(preis) : 'kein Preis'}',
                   style: const TextStyle(fontSize: 11, color: kDim),
                 ),
+                if (karte != null && ziele != null)
+                  InkWell(
+                    onTap: () => ZielpreisBlatt.zeigen(context, zielpreise: ziele, karte: karte, preis: preis),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          Icon(ziel == null ? Icons.notification_add_outlined : Icons.notifications_active,
+                              size: 14, color: ziel == null ? kDim : kGold),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              ziel == null
+                                  ? 'Zielpreis setzen'
+                                  : '${ziel.erreicht(preis) ? 'erreicht: ' : 'Ziel: '}${ziel.text}',
+                              style: TextStyle(fontSize: 11, color: ziel == null ? kDim : kGold),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

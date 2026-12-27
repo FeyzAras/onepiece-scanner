@@ -12,6 +12,8 @@ import 'spiel.dart';
 import 'widgets.dart';
 import 'wishlist.dart';
 import 'wishlist_view.dart';
+import 'zielpreis.dart';
+import 'zielpreis_view.dart';
 
 /// Was die Kartenansichten ausserhalb der Sammlung brauchen - der Reiter "Karten" und die
 /// Preisaenderungen. Wird in main.dart bei jedem Aufbau neu gebaut; die Funktionen lesen
@@ -41,6 +43,7 @@ class KartenUmgebung {
 
   final HistoryStore? historyStore;
   final Wunschliste? wunschliste;
+  final Zielpreise? zielpreise;
   final Map<String, SetInfo> setInfos;
 
   /// Stand der Preisdaten, z.B. "2026-12-19".
@@ -63,6 +66,7 @@ class KartenUmgebung {
     this.wahlVon,
     this.historyStore,
     this.wunschliste,
+    this.zielpreise,
     this.setInfos = const {},
     this.preisStand = '',
     this.stand = 0,
@@ -183,6 +187,7 @@ class _KartenDetailsBlattState extends State<_KartenDetailsBlatt> {
                 ],
               ),
               CardmarketAngebote(karte: k, versionen: u.versionenVon(k), wahl: u.wahlVon?.call(k)),
+              if (u.zielpreise != null) ZielpreisZeile(zielpreise: u.zielpreise!, karte: k, preis: preis),
               _ausgaben(k),
               _motive(k),
               _versionen(k),

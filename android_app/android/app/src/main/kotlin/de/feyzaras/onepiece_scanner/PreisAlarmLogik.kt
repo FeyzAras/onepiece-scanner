@@ -15,13 +15,40 @@ import kotlin.math.roundToInt
  * sonst der Tagespreis der Karte aus prices.json.
  */
 object PreisAlarmLogik {
-    data class Karte(val id: String, val baseId: String, val name: String, val anzahl: Int, val wahl: Long?)
+    /** [anzahl] 0: Die Karte liegt nicht in der Sammlung, sie wird nur wegen ihres Zielpreises beobachtet. */
+    data class Karte(
+        val id: String, val baseId: String, val name: String, val anzahl: Int, val wahl: Long?, val ziel: Ziel? = null,
+    )
+
+    /**
+     * Zielpreis einer Karte in Cent (App: lib/zielpreis.dart). Melden, wenn sie hoechstens [unter]
+     * oder mindestens [ueber] kostet. [ab] ist der Preis, als der Nutzer das Ziel gesetzt hat.
+     */
+    data class Ziel(val unter: Int?, val ueber: Int?, val ab: Int?) {
+        /** "u": Ziel nach unten erreicht, "o": nach oben, "": dazwischen. */
+        fun lage(cent: Int): String = when {
+            unter != null && cent <= unter -> "u"
+            ueber != null && cent >= ueber -> "o"
+            else -> ""
+        }
+
+        val kennung: String get() = "${unter ?: 0}/${ueber ?: 0}/${ab ?: 0}"
+    }
 
     data class Einstellungen(val an: Boolean, val schwelleCent: Int, val auchFallend: Boolean)
 
-    /** [vorher] ist der Vergleichspreis der Karte, [seit] der Tag, an dem er galt. */
-    data class Treffer(val karte: Karte, val vorher: Int, val jetzt: Int, val seit: String? = null) {
+    /**
+     * [vorher] ist der Vergleichspreis der Karte, [seit] der Tag, an dem er galt. [lage] steht nur
+     * bei einem erreichten Zielpreis, siehe [Ziel.lage].
+     */
+    data class Treffer(
+        val karte: Karte, val vorher: Int, val jetzt: Int, val seit: String? = null, val lage: String = "",
+    ) {
         val differenz: Int get() = jetzt - vorher
+        val istZiel: Boolean get() = lage.isNotEmpty()
+
+        /** Der gesetzte Betrag, der erreicht wurde. */
+        val grenze: Int get() = (if (lage == "u") karte.ziel?.unter else karte.ziel?.ueber) ?: 0
     }
 
     /** [stand] haelt die Vergleichspreise fuer den naechsten Lauf. */
@@ -41,16 +68,27 @@ object PreisAlarmLogik {
             val id = k.optString("id", "")
             if (id.isEmpty()) continue
             val wahl = if (k.has("wahl") && !k.isNull("wahl")) k.optLong("wahl", 0L).takeIf { it > 0 } else null
+            val ziel = k.optJSONObject("ziel")?.let(::ziel)
             ergebnis += Karte(
                 id = id,
                 baseId = k.optString("baseId", id),
                 name = k.optString("name", id),
-                anzahl = k.optInt("anzahl", 1).coerceAtLeast(1),
+                anzahl = k.optInt("anzahl", 1).coerceAtLeast(if (ziel == null) 1 else 0),
                 wahl = wahl,
+                ziel = ziel,
             )
         }
         return ergebnis
     }
+
+    private fun ziel(j: JSONObject): Ziel? {
+        fun cent(name: String) = j.optInt(name, 0).takeIf { it > 0 }
+        return Ziel(cent("u"), cent("o"), cent("ab")).takeIf { it.unter != null || it.ueber != null }
+    }
+
+    /** Gibt es etwas zu pruefen? Zielpreise gelten auch bei ausgeschaltetem Preisalarm. */
+    fun aktiv(beobachtung: JSONObject): Boolean =
+        einstellungen(beobachtung).an || karten(beobachtung).any { it.ziel != null }
 
     /** versions.json wird nur gebraucht, wenn irgendwo eine Version gewaehlt ist. */
     fun brauchtVersionen(karten: List<Karte>) = karten.any { it.wahl != null }
@@ -61,7 +99,9 @@ object PreisAlarmLogik {
      * es noch keinen neuen Preisstand gibt.
      */
     fun basis(karten: List<Karte>): String =
-        karten.joinToString("|") { "${it.id}:${it.wahl ?: 0}" }.hashCode().toString()
+        karten.joinToString("|") { k ->
+            "${k.id}:${k.wahl ?: 0}" + (k.ziel?.let { ":${it.kennung}:${if (k.anzahl == 0) "x" else ""}" } ?: "")
+        }.hashCode().toString()
 
     /**
      * Preis in Cent, oder null.
@@ -108,8 +148,13 @@ object PreisAlarmLogik {
      * von 0,20 auf 74 EUR waere sonst ein Alarm, obwohl sich am Markt nichts bewegt hat. Eine
      * Karte ohne heutigen Preis behaelt ihren Vergleichspreis.
      *
-     * Stand: `{asOf, basis, preise:{id:Cent}, seit:{id:Datum}, wahl:{id:idProduct}}`. Fehlt
-     * `seit` - so schreibt ihn die App beim Einschalten -, gilt fuer alle Karten `asOf`.
+     * Zielpreise laufen daneben und unabhaengig davon, ob der Alarm an ist ([zielPruefen]). Hat
+     * eine Karte ihr Ziel erreicht, ist das ihre Meldung - nicht noch eine zweite ueber die
+     * Aenderung.
+     *
+     * Stand: `{asOf, basis, preise:{id:Cent}, seit:{id:Datum}, wahl:{id:idProduct},
+     * ziele:{id:{k, l, p}}}`. Fehlt `seit` - so schreibt ihn die App beim Einschalten -, gilt fuer
+     * alle Karten `asOf`.
      */
     fun vergleichen(
         karten: List<Karte>,
@@ -122,14 +167,20 @@ object PreisAlarmLogik {
         val altePreise = alterStand?.optJSONObject("preise")
         val alteSeit = alterStand?.optJSONObject("seit")
         val alteWahl = alterStand?.optJSONObject("wahl")
+        val alteZiele = alterStand?.optJSONObject("ziele")
         val standDatum = alterStand?.optString("asOf", "")?.takeIf { it.isNotEmpty() }
         val neuePreise = JSONObject()
         val neueSeit = JSONObject()
         val neueWahl = JSONObject()
+        val neueZiele = JSONObject()
         val treffer = ArrayList<Treffer>()
         val gesehen = HashSet<String>()
         for (k in karten) {
             if (!gesehen.add(k.id)) continue
+            val heute = preisVon(k, preise, versionen)
+            val zielTreffer = k.ziel?.let { zielPruefen(k, it, heute, alteZiele, neueZiele, standDatum) }
+            if (zielTreffer != null) treffer += zielTreffer
+            if (!einstellungen.an || k.anzahl == 0) continue
             if (k.wahl != null) neueWahl.put(k.id, k.wahl)
             val gleicheWahl = (alteWahl?.optLong(k.id, 0L) ?: 0L) == (k.wahl ?: 0L)
             val vergleich = if (gleicheWahl) altePreise?.optInt(k.id, 0)?.takeIf { it > 0 } else null
@@ -139,7 +190,6 @@ object PreisAlarmLogik {
                 neuePreise.put(k.id, cent)
                 if (datum != null) neueSeit.put(k.id, datum)
             }
-            val heute = preisVon(k, preise, versionen)
             when {
                 heute == null -> if (vergleich != null) merken(vergleich, vergleichSeit)
                 vergleich == null -> merken(heute, asOf)
@@ -149,7 +199,7 @@ object PreisAlarmLogik {
                     val gefallen = einstellungen.auchFallend && -d >= einstellungen.schwelleCent
                     when {
                         gestiegen || gefallen -> {
-                            treffer += Treffer(k, vergleich, heute, vergleichSeit)
+                            if (zielTreffer == null) treffer += Treffer(k, vergleich, heute, vergleichSeit)
                             merken(heute, asOf)
                         }
                         // Nur Anstiege gemeldet: ab dem Tief messen
@@ -159,14 +209,43 @@ object PreisAlarmLogik {
                 }
             }
         }
-        treffer.sortWith(compareByDescending<Treffer> { abs(it.differenz) }.thenBy { it.karte.id })
+        treffer.sortWith(
+            compareByDescending<Treffer> { it.istZiel }.thenByDescending { abs(it.differenz) }.thenBy { it.karte.id }
+        )
         val stand = JSONObject()
             .put("asOf", asOf)
             .put("basis", basis(karten))
             .put("preise", neuePreise)
             .put("seit", neueSeit)
             .put("wahl", neueWahl)
+            .put("ziele", neueZiele)
         return Ergebnis(treffer, stand)
+    }
+
+    /**
+     * Prueft den Zielpreis einer Karte. Gemeldet wird der Schritt ueber die Grenze, nicht der
+     * Zustand: Bleibt die Karte darunter, kommt keine zweite Meldung; steigt sie und faellt sie
+     * wieder, schon.
+     *
+     * Bei der ersten Pruefung nach dem Setzen zaehlt der Preis beim Setzen ([Ziel.ab]). War das
+     * Ziel da schon erreicht, weiss es der Nutzer - die App sagt es ihm im selben Moment.
+     *
+     * Stand je Karte: `k` Kennung des Ziels, `l` letzte Lage, `p` letzter Preis.
+     */
+    private fun zielPruefen(
+        k: Karte, ziel: Ziel, heute: Int?, alt: JSONObject?, neu: JSONObject, standDatum: String?,
+    ): Treffer? {
+        val bisher = alt?.optJSONObject(k.id)?.takeIf { it.optString("k", "") == ziel.kennung }
+        if (heute == null) {
+            if (bisher != null) neu.put(k.id, bisher)
+            return null
+        }
+        val lage = ziel.lage(heute)
+        neu.put(k.id, JSONObject().put("k", ziel.kennung).put("l", lage).put("p", heute))
+        val alteLage = bisher?.optString("l", "") ?: ziel.ab?.let(ziel::lage) ?: ""
+        if (lage.isEmpty() || lage == alteLage) return null
+        val vorher = bisher?.optInt("p", 0)?.takeIf { it > 0 }
+        return Treffer(k, vorher ?: ziel.ab ?: heute, heute, if (vorher == null) null else standDatum, lage)
     }
 
     // ------------------------------------------------------------------ Texte
@@ -184,7 +263,20 @@ object PreisAlarmLogik {
         return if (t.size == 3) "${t[2]}.${t[1]}." else iso
     }
 
+    /** "höchstens 4,00 €" bzw. "mindestens 10,00 €" */
+    private fun zielText(t: Treffer) = "${if (t.lage == "u") "höchstens" else "mindestens"} ${euro(t.grenze)}"
+
     fun titel(treffer: List<Treffer>): String {
+        val ziele = treffer.filter { it.istZiel }
+        if (ziele.isNotEmpty()) {
+            val anfang = if (ziele.size == 1) {
+                "Zielpreis erreicht: ${ziele[0].karte.name} ${euro(ziele[0].jetzt)}"
+            } else {
+                "${ziele.size} Zielpreise erreicht"
+            }
+            val rest = treffer.size - ziele.size
+            return if (rest == 0) anfang else "$anfang · $rest weitere ${if (rest == 1) "Preisänderung" else "Preisänderungen"}"
+        }
         if (treffer.size == 1) {
             val t = treffer[0]
             return "${t.karte.name} ${if (t.differenz > 0) "ist teurer geworden" else "ist günstiger geworden"}: ${mitVorzeichen(t.differenz)}"
@@ -202,6 +294,7 @@ object PreisAlarmLogik {
 
     /** Eine Zeile je Karte: "Edward.Newgate (OP17-040) +2,50 € · 0,20 € → 2,70 € seit 15.12. · 2×" */
     fun zeile(t: Treffer): String {
+        if (t.istZiel) return "${t.karte.name} (${t.karte.baseId}) ${euro(t.jetzt)} · Ziel: ${zielText(t)}"
         val anzahl = if (t.karte.anzahl > 1) " · ${t.karte.anzahl}×" else ""
         return "${t.karte.name} (${t.karte.baseId}) ${mitVorzeichen(t.differenz)} · " +
             "${euro(t.vorher)} → ${euro(t.jetzt)}${seitText(t)}$anzahl"
@@ -210,6 +303,11 @@ object PreisAlarmLogik {
     /** Kurztext unter dem Titel. */
     fun text(treffer: List<Treffer>): String {
         val t = treffer[0]
+        if (t.istZiel) {
+            if (treffer.size > 1) return zeile(t)
+            val weg = if (t.differenz == 0) "" else "${euro(t.vorher)} → "
+            return "${t.karte.baseId}: $weg${euro(t.jetzt)} · dein Ziel: ${zielText(t)}"
+        }
         if (treffer.size == 1) {
             val anzahl = if (t.karte.anzahl > 1) " · du hast ${t.karte.anzahl}×" else ""
             return "${t.karte.baseId}: ${euro(t.vorher)} → ${euro(t.jetzt)}${seitText(t)}$anzahl"
@@ -231,6 +329,7 @@ object PreisAlarmLogik {
                     .put("vorher", t.vorher)
                     .put("jetzt", t.jetzt)
                     .put("anzahl", t.karte.anzahl)
+                    .also { if (t.istZiel) it.put("lage", t.lage).put("grenze", t.grenze) }
             )
         }
         val bisher = alt?.optJSONArray("meldungen")

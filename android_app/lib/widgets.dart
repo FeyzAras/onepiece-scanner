@@ -114,6 +114,12 @@ class Chip2 extends StatelessWidget {
   }
 }
 
+/// "1 Karte", "3 Karten".
+String kartenZahl(int n) => n == 1 ? '1 Karte' : '$n Karten';
+
+/// "Es fehlt 1 Karte", "Es fehlen 3 Karten".
+String esFehlen(int n) => n == 1 ? 'Es fehlt 1 Karte' : 'Es fehlen $n Karten';
+
 /// 103854 -> "103.854".
 String tausender(int n) => n.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]}.');
 

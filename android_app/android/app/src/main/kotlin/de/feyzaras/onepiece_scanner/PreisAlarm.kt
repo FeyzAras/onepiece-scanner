@@ -33,7 +33,8 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 
 /**
- * Preisalarm: meldet, wenn Karten der Sammlung deutlich teurer (oder guenstiger) werden.
+ * Preisalarm: meldet, wenn Karten der Sammlung deutlich teurer (oder guenstiger) werden, und wenn
+ * eine Karte ihren Zielpreis erreicht - auch eine, die nicht in der Sammlung liegt.
  *
  * Die Pruefung laeuft als WorkManager-Auftrag alle 6 Stunden, auch bei geschlossener App,
  * und komplett in Kotlin - ohne die Flutter-Seite zu starten. Die App legt dafuer die
@@ -176,9 +177,9 @@ object PreisAlarm {
         val wm = WorkManager.getInstance(context)
         if (!an) {
             // Der Auftrag gilt fuer alle Spiele - weg darf er erst, wenn keins mehr den Alarm
-            // an hat. Die App schreibt die Einstellung in die Datei, bevor sie hier anruft.
+            // an oder einen Zielpreis hat. Die App schreibt die Datei, bevor sie hier anruft.
             val nochAn = PreisAlarmSpiele.alle.any { s ->
-                lesen(File(ordner(context, s), "beobachtung.json"))?.let { PreisAlarmLogik.einstellungen(it).an } == true
+                lesen(File(ordner(context, s), "beobachtung.json"))?.let(PreisAlarmLogik::aktiv) == true
             }
             if (!nochAn) wm.cancelUniqueWork(ARBEIT)
             return
@@ -214,9 +215,10 @@ object PreisAlarm {
     private fun pruefen(context: Context, spiel: AlarmSpiel) {
         val dir = ordner(context, spiel)
         val beobachtung = lesen(File(dir, "beobachtung.json")) ?: return
+        if (!PreisAlarmLogik.aktiv(beobachtung)) return
         val einstellungen = PreisAlarmLogik.einstellungen(beobachtung)
-        if (!einstellungen.an) return
-        val karten = PreisAlarmLogik.karten(beobachtung)
+        // Bei ausgeschaltetem Alarm zaehlen nur die Karten mit Zielpreis
+        val karten = PreisAlarmLogik.karten(beobachtung).filter { einstellungen.an || it.ziel != null }
         if (karten.isEmpty()) return
 
         val standDatei = File(dir, "stand.json")
@@ -301,9 +303,10 @@ object PreisAlarm {
 
     private fun kanalAnlegen(context: Context, nm: NotificationManager) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        if (nm.getNotificationChannel(KANAL_ID) != null) return
+        // Bei einem vorhandenen Kanal aendert das nur Name und Beschreibung, nicht das, was der
+        // Nutzer dafuer eingestellt hat
         val kanal = NotificationChannel(KANAL_ID, "Preisalarm", NotificationManager.IMPORTANCE_DEFAULT)
-        kanal.description = "Meldet, wenn Karten deiner Sammlung deutlich teurer oder günstiger werden"
+        kanal.description = "Meldet deutliche Preisänderungen deiner Karten und erreichte Zielpreise"
         nm.createNotificationChannel(kanal)
     }
 

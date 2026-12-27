@@ -13,8 +13,8 @@ in [README.md](README.md).
 # Android-App bauen
 cd android_app
 flutter pub get
-flutter test                                  # 590 Tests, laufen ohne Gerät (14 weitere mit SPIEL_DATEN)
-(cd android && ./gradlew :app:testDebugUnitTest)  # 20 Kotlin-Tests: Rechnung des Preisalarms
+flutter test                                  # 630 Tests, laufen ohne Gerät (14 weitere mit SPIEL_DATEN)
+(cd android && ./gradlew :app:testDebugUnitTest)  # 27 Kotlin-Tests: Rechnung des Preisalarms
 flutter build apk --release --split-per-abi   # -> build/app/outputs/flutter-apk/
 
 # Daten aktualisieren
@@ -91,8 +91,12 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     datei_ablage.dart   Brücke zu DateiChannel.kt: in „Download" speichern, öffnen, teilen
     cardmarket_link.dart Angebote auf Cardmarket: Produktseite je Version (Filter Deutschland), Ersatzwege, Knopf, Brücke zu LinkChannel.kt
     preis_aenderungen.dart Preisänderungen je Karte aus dem Verlauf, Filter, Sortierung — ohne UI
-    preis_aenderungen_view.dart Seite „Preisänderungen", Spannen-Blatt, Preisalarm-Blatt
+    preis_aenderungen_view.dart Seite „Preisänderungen", Zielpreise, Spannen-Blatt, Preisalarm-Blatt
     preis_alarm.dart    Preisalarm: Einstellungen, Dateien zur Kotlin-Prüfung, MethodChannel
+    zielpreis.dart      Zielpreis je Karte als gemeinsames Modell (ChangeNotifier) — ohne UI
+    zielpreis_view.dart Zeile im Kartenblatt, Blatt zum Setzen
+    sicherung.dart      Automatische Sicherung: wann, was, Dateinamen, Aufräumen — ohne UI
+    sicherung_view.dart Kachel auf der Startseite, Seite „Automatische Sicherung" mit Zurückholen
     collection_import.dart Listen einlesen — Formaterkennung und Zuordnung, ohne UI
     import_view.dart    Import-Blatt: Quelle, Vorschau, Zielordner, Einfügemodus
     csv_reader.dart     CSV zerlegen (Quoting, Trennzeichen, Kodierung)
@@ -124,12 +128,14 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     netz_datei.dart     Eine Datendatei von One Piece laden, aufheben und neben der Oberfläche lesen
     widgets.dart        Gemeinsame Bausteine und Farben (inkl. geprüfter Diagrammfarben)
   assets/             cards.json, decks.json, meta.json, sets.json, versions.json (in die App eingebacken), logos/
-  test/               590 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
+  test/               630 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
                       echten One-Piece-Katalog, spiel_app_test.dart die anderen Spiele bei 360 dp
   android/app/src/main/kotlin/…/InstallChannel.kt, InstallStatusReceiver.kt
                       PackageInstaller-Sitzung für die Aktualisierung aus der App
   android/app/src/main/kotlin/…/DateiChannel.kt
                       Datei über MediaStore in „Download" legen und öffnen
+  android/app/src/main/kotlin/…/SicherungChannel.kt
+                      Ordner wählen und darin schreiben, lesen, löschen (Storage Access Framework)
   android/app/src/main/kotlin/…/LinkChannel.kt
                       Cardmarket-Seite als Browser-Tab (Custom Tab) über der App
   android/app/src/main/kotlin/…/PreisAlarm.kt, PreisAlarmLogik.kt, PreisAlarmSpiele.kt
@@ -361,6 +367,27 @@ daran, als drei freiwillige Felder `spr`, `zst`, `tausch`.
 „Lightly Played" ist deren zweite Stufe und wird zu **EX**, „Moderately Played" zu GD, „Heavily Played" zu
 PL, „Damaged" zu PO. Das Kürzel „LP" allein bleibt Cardmarkets „Light Played": Welche Skala eine fremde
 Datei meint, lässt sich daran nicht erkennen.
+
+### Automatische Sicherung (seit v0.21.0)
+
+Dateien statt Konto: Der Nutzer wählt einen Ordner, die App legt dort je Spiel eine Sicherung ab. Der Inhalt
+ist derselbe wie bei der Sicherung von Hand (`CollectionExport.buildBackupJson`), sie lässt sich also auch
+über „Liste einlesen" öffnen.
+
+| Entscheidung | Begründung |
+| --- | --- |
+| Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE` mit dauerhaftem Recht) | der einzige Weg, der ohne Speicherberechtigung eine Deinstallation übersteht. MediaStore scheidet aus: Nach einer Neuinstallation darf die App ihre eigenen alten Dateien dort nicht mehr lesen |
+| Gesichert wird bei `AppLifecycleListener.onHide`, beim Start und nach dem Verlassen eines Spiels, nur bei geänderter Prüfsumme | ein Hintergrundauftrag wäre nutzlos: Ohne die App ändert sich nichts. Die Prüfsumme gilt dem gespeicherten Rohtext |
+| Jede Sicherung ist eine **neue** Datei, danach wird aufgeräumt | Überschreiben ließe bei einem Abbruch eine halbe Datei zurück. Eine zu kurz geschriebene Datei löscht `SicherungChannel` sofort |
+| Es bleibt je Spiel die neueste Datei der letzten 7 Tage *mit Sicherung* und die neueste der letzten 12 Monate *mit Sicherung* | Kalendertage würden bei einer langen Pause alles löschen |
+| Gelöscht wird nur, was diese Installation selbst geschrieben hat (`_eigene`) | im selben Ordner liegen nach einer Neuinstallation die alten Dateien, oder ein zweites Handy schreibt mit |
+| Leere und unlesbare Sammlungen werden nicht gesichert (`hatInhalt`) | sonst verdrängte eine beschädigte Sammlung nach und nach die guten Dateien |
+| Beim Start wird nachgesehen, ob die eigenen Dateien noch da sind (`pruefen`) | wer den Ordner leert, bekommt sonst erst nach der nächsten Änderung wieder eine Sicherung und merkt es nicht |
+| Zurückholen geht über `CollectionStore.importRaw` | damit gibt es „Rückgängig" unter „Liste einlesen" geschenkt. Ein offenes Spiel liest danach neu (`onZurueckgeholt`), sonst schriebe es den alten Stand zurück |
+| Dateiname `<spiel>-autosicherung-<Tag>_<Uhrzeit>.json` | Spiel und Zeit stehen im Namen, die Liste braucht keine Datei zu öffnen. `Spiel.dateiName` und das Muster **nicht ändern** |
+
+Grenzen: Android sperrt die oberste Speicherebene und „Download" für die Ordnerwahl (Unterordner gehen).
+Versionswahl und Zielpreise stecken in der Sicherung, die Einstellungen des Preisalarms nicht.
 
 ### Meta: Ranglisten aus zwei Quellen (seit v0.17.0)
 
@@ -652,8 +679,23 @@ gesehenSetzen()  ─────────────────►  gesehen
 | Antippen öffnet die Seite über das Intent-Extra `ziel=preisaenderungen` | `MainActivity` merkt es sich beim Kaltstart (`startZiel`) oder meldet es per `onNewIntent`; die App öffnet die Seite erst, wenn die Sammlung geladen ist |
 | `POST_NOTIFICATIONS` erst beim Einschalten erfragt | nicht beim App-Start — wer den Alarm nie nutzt, wird nie gefragt |
 
-**Nur am Gerät prüfbar:** ob WorkManager im Energiesparmodus des Handys verlässlich läuft, die
-Berechtigungsabfrage ab Android 13 und das Antippen der Mitteilung bei geschlossener App.
+**Zielpreis je Karte (seit v0.21.0).** Liegt in `collection_v2` unter `ziele` (`{id: {u, o, ab}}`, Cent:
+höchstens, mindestens, Preis beim Setzen) und geht mit der Karte als `ziel` in `beobachtung.json`.
+
+| Entscheidung | Begründung |
+| --- | --- |
+| Gemeldet wird der **Schritt über die Grenze**, nicht der Zustand | sonst käme alle 6 Stunden dieselbe Mitteilung. Der Stand merkt sich je Karte Kennung, Lage und Preis (`ziele: {id: {k, l, p}}`) |
+| `ab` = Preis beim Setzen | ist das Ziel da schon erreicht, weiß es der Nutzer; das Blatt sagt es ihm sofort. Eine andere Cardmarket-Version setzt `ab` neu (`neuerBezug`) |
+| Zielpreise gelten auch bei ausgeschaltetem Preisalarm und für Karten außerhalb der Sammlung (`anzahl: 0`) | auf der Wunschliste stehen gerade die Karten, die man nicht hat. `PreisAlarmLogik.aktiv` entscheidet, ob ein Spiel geprüft wird; mit ausgeschaltetem Alarm nur seine Zielkarten |
+| Eine Karte kann beides auslösen, gemeldet wird sie dann einmal, als Zielpreis | das ist die genauere Nachricht |
+| Die Seite „Preisänderungen" weist auf fehlende Erlaubnis hin | nach einer Neuinstallation bringt die Sicherung die Zielpreise zurück, die Erlaubnis für Mitteilungen aber nicht |
+
+**Im Emulator prüfen:** `adb root`, in `files/preisalarm[/<spiel>]/beobachtung.json` `u` und `ab` so
+setzen, dass der heutige Preis dazwischen liegt, die Uhr um 7 Stunden vorstellen (WorkManager weist sonst auch
+einen erzwungenen Lauf ab) und die Auftragsnummer aus `dumpsys jobscheduler` starten: `cmd jobscheduler run
+-f -n androidx.work.systemjobscheduler de.feyzaras.onepiece_scanner <Nr>`.
+
+**Nur am Gerät prüfbar:** ob WorkManager im Energiesparmodus des Handys verlässlich läuft.
 
 ### Angebote auf Cardmarket (seit v0.16.0, Produktseite seit v0.16.1)
 
@@ -1430,6 +1472,9 @@ müssen die Adressen in `price_store.dart`, `card_versions.dart`, `deck_model.da
   die Vorgabe da? Kommt die verschickte Tauschliste in WhatsApp gut lesbar an? Nimmt TCGPowerTools die
   Datei mit Sprache und Zustand an?
 
+- v0.21.0: Kommt die Mitteilung zum Zielpreis auch im Energiesparmodus? Klappt die Ordnerwahl auf einer
+  SD-Karte und in einem Cloud-Ordner? Geprüft ist beides nur im Emulator mit einem Ordner im Gerätespeicher.
+
 **Offen seit v0.19.0:**
 - **Final Fantasy** hat keine freie Quelle mit Ranglisten, die Sperrliste prüft die App nicht, und Full
   Art erkennt sie nicht von selbst.
@@ -1473,17 +1518,15 @@ Angebote aus Deutschland je Karte (v0.16.0, Produktseite statt Anmeldung seit v0
 gelöschter Karten, Mehrfachauswahl, Plus für weitere Exemplare und Meta mit wählbarer Quelle
 (v0.17.0), Magic, Pokémon, Lorcana und Dragon Ball mit Spielauswahl beim Start (v0.18.0), Final Fantasy, Lampe,
 Logos auf der Startseite und schnelleres Scannen (v0.19.0), Sprache und Zustand je Exemplar und
-Tauschliste (v0.20.0).
+Tauschliste (v0.20.0), automatische Sicherung in einen gewählten Ordner und Zielpreis je Karte (v0.21.0).
 
-**Vom Nutzer freigegeben (Fragerunde am 2026-12-27), in dieser Reihenfolge:** automatische Sicherung in
-einen gewählten Ordner und Zielpreis je Karte (v0.21.0), Set-Fortschritt mit Foils und Varianten und
-Spielprotokoll je Deck (v0.22.0). Zurückgestellt: Kaufpreis und Gewinn. Abgelehnt: mehrere Karten auf
+**Vom Nutzer freigegeben (Fragerunde am 2026-12-27), noch offen:** Set-Fortschritt mit Foils und Varianten
+und Spielprotokoll je Deck (v0.22.0). Zurückgestellt: Kaufpreis und Gewinn. Abgelehnt: mehrere Karten auf
 einmal scannen.
 
 **Offen seit v0.15.0:**
 - Preisverlauf je Cardmarket-Version archivieren. Dann könnten Preisänderungen und Wertverlauf
   auch Karten mit eigener Versionswahl zeigen — heute fehlen sie dort (der Alarm prüft sie).
-- Preisalarm je Karte (eigene Schwelle oder Zielpreis) — heute gilt eine Schwelle für alle.
 - `npm test` scheitert an „über 95 % der Karten haben einen Preis": Seit alle Motive im Katalog
   stehen (v0.13), sind es 93 % — 355 der 357 Karten ohne Preis sind Alternativ-Motive ohne
   eigenes Cardmarket-Produkt. Die Prüfung sollte auf Normalversionen zielen. Sie liest übrigens

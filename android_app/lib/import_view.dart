@@ -387,7 +387,7 @@ class _ImportSheetState extends State<_ImportSheet> {
           style: const TextStyle(color: kGold, fontWeight: FontWeight.bold, fontSize: 19),
         ),
         TextSpan(
-          text: ' Karten · ${r.verschiedene} verschiedene',
+          text: ' ${r.kartenAnzahl == 1 ? 'Karte' : 'Karten'} · ${r.verschiedene} verschiedene',
           style: const TextStyle(fontSize: 13, color: kDim),
         ),
       ])),

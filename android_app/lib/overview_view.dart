@@ -9,6 +9,7 @@ import 'spiel.dart';
 import 'widgets.dart';
 import 'wishlist.dart';
 import 'wishlist_view.dart';
+import 'zielpreis.dart';
 
 /// Vierter Reiter: Wert der Sammlung ueber die Zeit und Fortschritt je Set.
 ///
@@ -25,6 +26,7 @@ class OverviewView extends StatefulWidget {
   final bool aktiv;
 
   final Wunschliste wunschliste;
+  final Zielpreise? zielpreise;
   final OpCard? Function(String id) karteVon;
 
   /// Mehrere Karten vormerken, mit Rueckmeldung (liegt in main.dart).
@@ -46,6 +48,7 @@ class OverviewView extends StatefulWidget {
     required this.historyStore,
     required this.aktiv,
     required this.wunschliste,
+    this.zielpreise,
     required this.karteVon,
     required this.aufWunschliste,
   });
@@ -143,6 +146,7 @@ class _OverviewViewState extends State<OverviewView> {
           WunschlistenKarte(
             spiel: widget.spiel,
             wunschliste: widget.wunschliste,
+            zielpreise: widget.zielpreise,
             karteVon: widget.karteVon,
             preisVon: widget.priceOf,
           ),
@@ -491,7 +495,7 @@ class SetDetailView extends StatelessWidget {
           else ...[
             Row(
               children: [
-                Text('Es fehlen ${s.fehlend.length} Karten',
+                Text(esFehlen(s.fehlend.length),
                     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 const Spacer(),
                 Text(formatEuro(s.kostenKomplett),

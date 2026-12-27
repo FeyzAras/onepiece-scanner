@@ -108,6 +108,9 @@ je Version, Anzahl, Sprache, Zustand — für den Bestands-Upload über TCGPower
 Cardmarkets „Wants", als **Excel-Tabelle** oder als **Sicherung**, die sich verlustfrei wieder
 einlesen lässt. Speichern landet direkt im Ordner „Download".
 
+**Automatische Sicherung** — einmal einen Ordner wählen, danach legt die App nach jeder Änderung selbst eine
+Datei je Spiel ab, ohne Konto. Nach einer Neuinstallation holt man sie mit einem Tipp zurück.
+
 **Alle Karten** — eigener Reiter mit dem ganzen Katalog, wie die Suche bei Cardmarket: „op18"
 zeigt alle OP-18-Karten samt SP-Karten aus dem Display, sortiert nach Preis, Name, Nummer oder
 Seltenheit, gefiltert nach Seltenheit, Farbe, Typ, Motiv, Besitz und Preisspanne.
@@ -116,6 +119,9 @@ Seltenheit, gefiltert nach Seltenheit, Farbe, Typ, Motiv, Besitz und Preisspanne
 teurer oder günstiger wurden, mit eigener Spanne („Bulk wird wertvoll": heute ab 1 €, um
 mindestens 0,50 € gestiegen). Auf Wunsch eine Mitteilung aufs Handy, sobald eine Karte um einen
 selbst gewählten Betrag teurer wird — auch wenn sie dafür mehrere Tage braucht.
+
+**Zielpreis je Karte** — „melde dich, wenn diese Karte höchstens 3 € kostet" oder mindestens 20 €. Geht auch
+für Karten, die man noch nicht hat, und ohne den allgemeinen Preisalarm.
 
 **Übersicht** — der Wert deiner Sammlung als Kurve, zurück bis Oktober 2026, mit Veränderung
 seit 7 und 30 Tagen. Je Set der Fortschritt („OP01 · Romance Dawn — 87 von 175"), Alt-Arts
@@ -179,8 +185,8 @@ auf dem Gerät auf. Kartenbilder werden nachgeladen und zwischengespeichert.
 ```bash
 cd android_app
 flutter pub get
-flutter test                        # 590 Tests, laufen ohne Gerät
-(cd android && ./gradlew :app:testDebugUnitTest)  # 20 Kotlin-Tests des Preisalarms
+flutter test                        # 630 Tests, laufen ohne Gerät
+(cd android && ./gradlew :app:testDebugUnitTest)  # 27 Kotlin-Tests des Preisalarms
 npm run test:data                   # 93 Tests der Datenaufbereitung (aus dem Hauptordner)
 flutter build apk --release --split-per-abi
 # Ergebnis: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk

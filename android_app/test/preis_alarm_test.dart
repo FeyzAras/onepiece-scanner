@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onepiece_scanner/card_model.dart';
 import 'package:onepiece_scanner/collection_view.dart';
 import 'package:onepiece_scanner/preis_alarm.dart';
+import 'package:onepiece_scanner/zielpreis.dart';
 
 /// Die Dateien zwischen App und Hintergrundpruefung (PreisAlarm.kt). Das Format muss zu
 /// PreisAlarmLogik passen - deren Gegenstueck steht in PreisAlarmLogikTest.kt.
@@ -48,6 +49,32 @@ void main() {
     expect(liste[1].wahl, 923820);
     expect(liste[0].toJson(), {'id': 'OP01-001', 'baseId': 'OP01-001', 'name': 'Zoro', 'anzahl': 1});
     expect(liste[1].toJson()['wahl'], 923820);
+  });
+
+  test('Beobachtung: Karten mit Zielpreis kommen dazu, auch wenn sie nicht in der Sammlung liegen', () {
+    final zoro = karte('OP01-001', name: 'Zoro'), nami = karte('OP01-016', name: 'Nami');
+    final liste = PreisAlarmDateien.beobachtungAus(
+      [eintrag(zoro)],
+      const {},
+      ziele: const {
+        'OP01-016': Zielpreis(unterCent: 400, abCent: 450),
+        'OP01-001': Zielpreis(ueberCent: 900),
+        'WEG-001': Zielpreis(unterCent: 1),
+      },
+      karteVon: (id) => id == nami.id ? nami : null,
+    );
+    expect(liste.map((k) => k.toJson()), [
+      {'id': 'OP01-001', 'baseId': 'OP01-001', 'name': 'Zoro', 'anzahl': 1, 'ziel': {'o': 900}},
+      {'id': 'OP01-016', 'baseId': 'OP01-016', 'name': 'Nami', 'anzahl': 0, 'ziel': {'u': 400, 'ab': 450}},
+    ]);
+  });
+
+  test('neuer Vergleichsstand vergisst nicht, welche Zielpreise schon gemeldet sind', () async {
+    const ziele = {'OP01-016': {'k': '400/0/450', 'l': 'u', 'p': 390}};
+    await datei('stand.json').writeAsString(jsonEncode({'asOf': '2026-12-18', 'preise': {'X': 1}, 'ziele': ziele}));
+    await dateien.standSchreiben('2026-12-19', const {'OP01-001': 120});
+    expect(jsonDecode(await datei('stand.json').readAsString()),
+        {'asOf': '2026-12-19', 'preise': {'OP01-001': 120}, 'wahl': <String, Object>{}, 'ziele': ziele});
   });
 
   test('Einstellungen und Karten stehen in einer Datei, vollstaendig geschrieben', () async {
@@ -95,10 +122,11 @@ void main() {
       'meldungen': [
         {'datum': '2026-12-19', 'seit': '2026-12-18', 'id': 'OP01-001', 'name': 'Zoro', 'vorher': 20, 'jetzt': 150, 'anzahl': 2},
         {'kaputt': true},
-        {'datum': '2026-12-17', 'seit': '', 'id': 'OP01-002', 'name': 'Nami', 'vorher': 500, 'jetzt': 300, 'anzahl': 1},
+        {'datum': '2026-12-17', 'seit': '', 'id': 'OP01-002', 'name': 'Nami', 'vorher': 500, 'jetzt': 300, 'anzahl': 1, 'lage': 'u', 'grenze': 350},
       ],
     }));
     final m = await dateien.meldungen();
+    expect(m.map((x) => x.ziel?.text), [null, 'höchstens 3,50 €']);
     expect(m, hasLength(2));
     expect(m.first.differenz, closeTo(1.30, 1e-9));
     expect(m.first.anzahl, 2);
