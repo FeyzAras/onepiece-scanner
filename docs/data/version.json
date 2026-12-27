@@ -1,23 +1,24 @@
 {
-    "version":  "0.21.0",
-    "versionCode":  4100,
+    "version":  "0.22.0",
+    "versionCode":  4200,
     "released":  "2026-12-27",
     "minSdk":  24,
     "abi":  "arm64-v8a",
     "apk":  {
-                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.21.0/onepiece-scanner-arm64.apk",
-                "bytes":  42160813,
-                "sha256":  "baaef2cceab9d27b26038a7a81316b854e2bf18c57f3db2cf2b544d9c1e187db"
+                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.22.0/onepiece-scanner-arm64.apk",
+                "bytes":  42226393,
+                "sha256":  "ad970045de789b8758d207a72450615f8057524c2f924935445a3bb7b3cf46a2"
             },
     "notes":  [
-                  "Automatische Sicherung: Auf der Startseite einmal einen Ordner auswählen. Danach legt die App nach jeder Änderung selbst eine Datei je Spiel ab, sobald du sie verlässt. Ohne Konto",
-                  "Zurückholen mit einem Tipp, auch nach einer Neuinstallation oder auf einem neuen Handy: denselben Ordner auswählen, fertig",
-                  "Zielpreis je Karte: In den Kartendetails oder auf der Wunschliste einen Betrag setzen. Du bekommst eine Mitteilung, wenn die Karte höchstens oder mindestens so viel kostet. Das geht auch für Karten, die du noch nicht hast",
-                  "„Preisänderungen“ zeigt alle deine Zielpreise, die erreichten zuerst",
-                  "Die Seite ist auch ohne eigene Karten erreichbar, wenn du Zielpreise gesetzt hast",
-                  "Android sperrt die oberste Ebene des Speichers und den Ordner „Download“ selbst. Nimm einen Unterordner, zum Beispiel in „Documents“",
-                  "Ein Ordner im Handy hilft nicht, wenn das Handy weg ist. Dagegen hilft eine SD-Karte oder ein Ordner, den eine Cloud-App abgleicht",
-                  "Zielpreise richten sich nach dem Cardmarket-Trend, nicht nach dem günstigsten Angebot. Neue Preise gibt es einmal am Tag"
+                  "Master-Set: In der Übersicht siehst du je Set getrennt, wie weit das normale Set ist und wie weit das komplette mit allen Alternativ-Motiven und Foils",
+                  "Auf der Seite des Sets nach Grundkarten, Motiven und Foils filtern und alle fehlenden davon mit einem Tipp auf die Wunschliste setzen",
+                  "Spielprotokoll: Im eigenen Deck nach der Partie eintragen, gegen wen es ging und wie es ausging, auf Wunsch mit Notiz. Die App rechnet daraus deine Siegquote je Deck und je Gegner. Geht in allen Spielen, bei Commander auch mit mehreren Gegnern",
+                  "Magic: Bei Sets ab 2023 zählen Sondermotive nicht mehr zum normalen Set. Bloomburrow hat damit 281 statt 397 Grundkarten",
+                  "Fehlende Karten ohne Preis stehen am Ende der Liste statt ganz oben",
+                  "Scannst du eine Foil-Karte mit Alternativ-Motiv, wird zuerst der Wunsch nach genau diesem Motiv abgehakt",
+                  "Das Spielprotokoll liegt im Deck und steckt in jeder Sicherung. Löschst du das Deck, ist auch das Protokoll weg",
+                  "Unentschieden zählen nicht in die Siegquote",
+                  "Viele Commander-Decks und Promos von Magic haben kein Grundset. Dort zählen alle Motive zum normalen Set"
               ],
     "mandatory":  false
 }
