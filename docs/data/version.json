@@ -1,25 +1,24 @@
 {
-    "version":  "0.19.0",
-    "versionCode":  3900,
+    "version":  "0.20.0",
+    "versionCode":  4000,
     "released":  "2026-12-27",
     "minSdk":  24,
     "abi":  "arm64-v8a",
     "apk":  {
-                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.19.0/onepiece-scanner-arm64.apk",
-                "bytes":  41947381,
-                "sha256":  "ef01c6356e7da2e3811f72dbe73bd8eea70632f6d10957044ac39e8c038ca60f"
+                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.20.0/onepiece-scanner-arm64.apk",
+                "bytes":  42013169,
+                "sha256":  "823abd6a763bd024fccc14ae3c67b1771a9ed8485fa6f3e759dbb887281ff7e6"
             },
     "notes":  [
-                  "Final Fantasy ist das sechste Spiel: 5.692 Karten scannen, sammeln, Cardmarket-Preise mit eigenem Foil-Preis, Preisverlauf, Preisalarm und eigene Decks mit Regelprüfung",
-                  "Lampe: Oben im Scanner schaltet ein Knopf die Taschenlampe des Handys ein und aus",
-                  "Die Startseite zeigt die Original-Logos der Kartenspiele",
-                  "Die Zeile mit dem Spielnamen über dem Scanner wird nicht mehr vom Kamerabild verdeckt",
-                  "Scannen ist schneller: Nach dem ersten Treffer folgt die Bestätigung sofort, und das Handy verarbeitet nur noch die Kamerabilder, die es braucht",
-                  "Der Scanner bleibt nicht mehr bei „Prüfe …“ oder „suche die Ausgabe …“ stehen, wenn das Handy langsam liest, und erholt sich selbst, wenn die Kamera oder die Texterkennung nicht antwortet",
-                  "Eine Karte, die liegen bleibt, wird nicht mehr alle paar Sekunden noch einmal aufgenommen. Weitere Exemplare gehen über das Plus oder indem du die Karte kurz wegnimmst",
-                  "Die App startet flüssiger: Decklisten und Preise werden im Hintergrund gelesen",
-                  "Full-Art-Karten von Final Fantasy tragen dieselbe Nummer wie die normalen. Die App nimmt die normale, über „Andere Ausgabe wählen\" stellst du um",
-                  "Für Final Fantasy gibt es keine freie Rangliste, dort führen Links zu FFDecks und Materia Hunter. Die Sperrliste prüft die App nicht"
+                  "Sprache und Zustand je Karte: Im Scanner unter „Neue Karten“ einmal einstellen, was du gerade scannst, zum Beispiel „Deutsch · NM“. In der Sammlung änderst du es für einzelne Karten oder für viele auf einmal",
+                  "Bei Magic, Pokémon und Lorcana liest der Scanner die Sprache mit, wenn das Kürzel oder der deutsche Name auf der Karte lesbar ist",
+                  "Tauschliste: Karten mit ⇄ markieren, die Liste mit Preisen zum Beispiel per WhatsApp verschicken und getauschte Karten mit einem Tipp austragen. Beim Antippen siehst du den Wert zusammen",
+                  "Der Cardmarket-Export enthält jetzt Sprache und Zustand jeder Karte. Ohne Angabe gelten wie bisher Near Mint und Englisch",
+                  "Beim Einlesen einer Liste kommen Sprache und Zustand mit, auch aus Dateien anderer Sammel-Apps",
+                  "„Auf Anzahl auffüllen“ rechnet richtig, wenn dieselbe Karte in mehreren Zeilen der Liste steht",
+                  "Deine Sammlung bleibt, wie sie ist. Karten von früher haben noch keine Angabe zu Sprache und Zustand",
+                  "Der Preis ist weiter der Cardmarket-Trend, und der unterscheidet weder Sprache noch Zustand",
+                  "Bei One Piece, Dragon Ball und Final Fantasy liest der Scanner die Sprache nicht, dort gilt deine Einstellung"
               ],
     "mandatory":  false
 }
