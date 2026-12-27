@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onepiece_scanner/angaben.dart';
 import 'package:onepiece_scanner/anzahl_regler.dart';
 import 'package:onepiece_scanner/card_matcher.dart';
 import 'package:onepiece_scanner/collection_store.dart';
@@ -142,6 +143,52 @@ void main() {
     stand = await gespeichert(tester);
     expect(stand.scans.map((s) => s.cardId), ['OP01-025']);
     expect(stand.deleted, hasLength(3));
+    await abbauen(tester);
+  });
+
+  testWidgets('Sprache vorgeben, nach dem Scan aendern, anbieten, eintauschen, rueckgaengig', (tester) async {
+    await starten(tester, [scan('OP01-025', 'default', 20)]);
+    final scanner = tester.widget<ScannerView>(find.byType(ScannerView));
+    scanner.onVorgabe!();
+    await weiter(tester);
+    await tippe(tester, find.text('Japanisch'));
+    await tippe(tester, find.text('NM'));
+    await tippe(tester, find.text('Übernehmen'));
+    expect(tester.widget<ScannerView>(find.byType(ScannerView)).vorgabe.kurz, 'Japanisch · NM');
+
+    final nami = scanner.matcher!.byId('OP01-016')!;
+    scanner.onScanned(MatchResult(nami, true, [nami], ArtworkPick.single));
+    await weiter(tester);
+    await tippe(tester, find.byTooltip('Noch eine gleiche Karte'));
+    // Aendern gilt fuer alle, die seit dem Scan dazukamen - und nicht fuer die Vorgabe
+    await tippe(tester, find.byTooltip('Sprache und Zustand ändern'));
+    await tippe(tester, find.text('EX'));
+    await tippe(tester, find.text('Übernehmen'));
+    var stand = await gespeichert(tester);
+    expect(stand.scans.map((s) => s.angaben.kurz), ['Japanisch · EX', 'Japanisch · EX', '']);
+    expect(await tester.runAsync(() => AngabenVorgabe.laden(scanner.spiel)),
+        const Angaben(sprache: Sprache.ja, zustand: Zustand.nm));
+
+    await tippe(tester, reiter('Sammlung'));
+    await tester.longPress(find.text('Nami'));
+    await weiter(tester);
+    await tippe(tester, find.text('Zum Tauschen'));
+    await tippe(tester, find.text('2 Karten anbieten'));
+    await tippe(tester, find.text('Ansehen'));
+    expect(find.text('2× Nami'), findsOneWidget);
+    await tippe(tester, find.text('2× Nami'));
+    await tippe(tester, find.byTooltip('Eine weniger'));
+    await tippe(tester, find.text('Getauscht'));
+    expect(find.text('Nami getauscht'), findsOneWidget);
+    stand = await gespeichert(tester);
+    expect(stand.scans, hasLength(2));
+    expect(stand.deleted.single.scan.angaben, const Angaben(sprache: Sprache.ja, zustand: Zustand.ex, tausch: true));
+
+    await tippe(tester, find.text('Rückgängig'));
+    expect(find.text('2× Nami'), findsOneWidget, reason: 'die Tauschliste zieht mit');
+    stand = await gespeichert(tester);
+    expect(stand.scans.map((s) => (s.cardId, s.angaben.tausch)),
+        [('OP01-016', true), ('OP01-016', true), ('OP01-025', false)]);
     await abbauen(tester);
   });
 

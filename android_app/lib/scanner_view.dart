@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
+import 'angaben.dart';
 import 'card_matcher.dart';
 import 'image_hash.dart';
 import 'scan_ablauf.dart';
@@ -54,6 +55,10 @@ class ScannerView extends StatefulWidget {
   final bool foilAn;
   final ValueChanged<bool>? onFoil;
 
+  /// Sprache und Zustand, mit denen neue Karten aufgenommen werden. Ohne [onVorgabe] kein Knopf.
+  final Angaben vorgabe;
+  final VoidCallback? onVorgabe;
+
   const ScannerView({
     super.key,
     this.spiel = Spiel.onePiece,
@@ -66,6 +71,8 @@ class ScannerView extends StatefulWidget {
     this.leiste,
     this.foilAn = false,
     this.onFoil,
+    this.vorgabe = Angaben.leer,
+    this.onVorgabe,
   });
 
   @override
@@ -599,6 +606,43 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
         ),
       );
 
+  /// "Neue Karten: Deutsch · NM"
+  Widget _vorgabeKnopf() {
+    final kurz = widget.vorgabe.kurz;
+    return Tooltip(
+      message: 'Sprache und Zustand für neue Karten',
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: kGold.withValues(alpha: 0.5)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: widget.onVorgabe,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Neue Karten', maxLines: 1, style: TextStyle(fontSize: 10, color: kDim)),
+                // "Chinesisch (vereinfacht) · NM" soll auch noch ganz zu lesen sein
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(kurz.isEmpty ? 'Sprache, Zustand' : kurz,
+                      style: TextStyle(
+                          fontSize: 12.5, fontWeight: FontWeight.w600, color: kurz.isEmpty ? Colors.white : kGold)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _foilSchalter() {
     final an = widget.foilAn, name = widget.spiel.foilName!;
     return Tooltip(
@@ -758,20 +802,37 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
               ),
             ),
             const SizedBox(height: 10),
-            GestureDetector(
-              onTap: () => setState(() {
-                _scanning = !_scanning;
-                _ablauf.verwerfen();
-              }),
-              child: Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white24, width: 4),
-                ),
-                child: Icon(_scanning ? Icons.pause : Icons.play_arrow, color: kAccent, size: 28),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: widget.onVorgabe == null ? null : _vorgabeKnopf(),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  GestureDetector(
+                    onTap: () => setState(() {
+                      _scanning = !_scanning;
+                      _ablauf.verwerfen();
+                    }),
+                    child: Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white24, width: 4),
+                      ),
+                      child: Icon(_scanning ? Icons.pause : Icons.play_arrow, color: kAccent, size: 28),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  // Gegengewicht, damit der Pausenknopf in der Mitte bleibt
+                  const Expanded(child: SizedBox()),
+                ],
               ),
             ),
           ],

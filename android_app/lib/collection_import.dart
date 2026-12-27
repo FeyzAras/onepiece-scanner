@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'angaben.dart';
 import 'card_matcher.dart';
 import 'card_model.dart';
 import 'card_versions.dart';
@@ -77,6 +78,9 @@ class ImportRow {
   /// Gewaehlte Preisversion aus der Datei, falls vorhanden.
   final int? preiswahl;
 
+  /// Sprache, Zustand und Tausch-Merker aus der Datei.
+  final Angaben angaben;
+
   /// Erklaerung, wenn die Zuordnung nicht geradlinig war.
   final String? hinweis;
 
@@ -88,10 +92,40 @@ class ImportRow {
     this.ordnerName,
     this.ordnerId,
     this.preiswahl,
+    this.angaben = Angaben.leer,
     this.hinweis,
   });
 
   bool get zugeordnet => card != null;
+}
+
+/// Die Spalten fuer Sprache, Zustand und Tausch-Merker einer Tabelle.
+class AngabenSpalten {
+  final int? _sprache, _zustand, _tausch;
+  int _unbekannt = 0;
+
+  AngabenSpalten(Map<String, int> index)
+      : _sprache = CsvReader.findColumn(index, ['language', 'sprache', 'idlanguage', 'card language']),
+        _zustand = CsvReader.findColumn(index, ['condition', 'zustand', 'card condition']),
+        _tausch = CsvReader.findColumn(index, ['zum tauschen']);
+
+  Angaben lies(List<String> zeile) {
+    final sprache = CsvReader.field(zeile, _sprache), zustand = CsvReader.field(zeile, _zustand);
+    final a = Angaben(
+      sprache: Sprache.ausText(sprache) ?? Sprache.ausCardmarketNummer(sprache),
+      zustand: Zustand.ausText(zustand),
+      tausch: CsvReader.field(zeile, _tausch).toLowerCase() == 'ja',
+    );
+    if ((sprache.isNotEmpty && a.sprache == null) || (zustand.isNotEmpty && a.zustand == null)) _unbekannt++;
+    return a;
+  }
+
+  /// Nach dem Lesen aller Zeilen: Was die App nicht verstand, darf nicht unbemerkt wegfallen.
+  List<String> get warnungen => [
+        if (_unbekannt > 0)
+          'Bei $_unbekannt Zeile(n) steht eine Sprache oder ein Zustand, den die App nicht kennt. '
+              'Diese Karten kommen ohne die Angabe in die Sammlung.',
+      ];
 }
 
 /// Ergebnis des Einlesens - Grundlage fuer die Vorschau.
@@ -281,6 +315,37 @@ class CollectionImport {
     );
   }
 
+  /// "Auf Anzahl auffuellen": wie viele Exemplare je Zeile noch dazukommen. [stelle] ist die
+  /// Karte in ihrem Ordner.
+  ///
+  /// Dieselbe Karte steht je Sprache und Zustand in einer eigenen Zeile. Zuerst zaehlt, was
+  /// genau passt; andere Exemplare derselben Karte decken danach, was noch offen ist - vor
+  /// v0.20 aufgenommene haben ja keine Angaben.
+  static List<int> nochFehlend(
+    List<({String stelle, Angaben angaben, int anzahl})> zeilen,
+    Iterable<({String stelle, Angaben angaben})> bestand,
+  ) {
+    final genau = <(String, Angaben), int>{}, frei = <String, int>{};
+    for (final b in bestand) {
+      final k = (b.stelle, b.angaben.mitTausch(false));
+      genau[k] = (genau[k] ?? 0) + 1;
+      frei[b.stelle] = (frei[b.stelle] ?? 0) + 1;
+    }
+    final offen = [for (final z in zeilen) z.anzahl];
+    for (final nurGenau in [true, false]) {
+      for (var i = 0; i < zeilen.length; i++) {
+        final s = zeilen[i].stelle, k = (s, zeilen[i].angaben.mitTausch(false));
+        final da = nurGenau ? genau[k] ?? 0 : frei[s] ?? 0;
+        final n = da < offen[i] ? da : offen[i];
+        if (n <= 0) continue;
+        offen[i] -= n;
+        frei[s] = frei[s]! - n;
+        if (nurGenau) genau[k] = da - n;
+      }
+    }
+    return offen;
+  }
+
   static List<String> mengenWarnungen(List<ImportRow> zeilen) {
     final warnungen = <String>[];
     final gekappt = zeilen.where((z) => z.anzahl >= maxProZeile).length;
@@ -329,28 +394,22 @@ class CollectionImport {
       };
 
       // Fuer die Vorschau: je Karte eine Zeile mit Anzahl
-      final gezaehlt = <String, int>{};
-      final erster = <String, Map>{};
+      final gezaehlt = <(String, String?, Angaben), int>{};
       for (final s in scans) {
-        final id = '${s['id']}';
-        final schluessel = '$id\u0000${s['folder']}';
+        final schluessel = ('${s['id']}', s['folder'] as String?, Angaben.fromJson(s));
         gezaehlt[schluessel] = (gezaehlt[schluessel] ?? 0) + 1;
-        erster.putIfAbsent(schluessel, () => s);
       }
 
-      var nr = 0;
       gezaehlt.forEach((schluessel, anzahl) {
-        nr++;
-        final s = erster[schluessel]!;
-        final id = '${s['id']}';
-        final folderId = s['folder'] as String?;
+        final (id, folderId, angaben) = schluessel;
         zeilen.add(ImportRow(
-          zeile: nr,
+          zeile: zeilen.length + 1,
           roh: id,
           card: matcher.byId(id),
           anzahl: anzahl,
           ordnerId: folderId,
           ordnerName: folderId == null ? null : ordner[folderId],
+          angaben: angaben,
           hinweis: matcher.byId(id) == null ? 'im Katalog nicht gefunden' : null,
         ));
       });
@@ -398,6 +457,7 @@ class CollectionImport {
     final spOrdner = CsvReader.findColumn(index, ['ordner']);
     final spOrdnerId = CsvReader.findColumn(index, ['ordner-id', 'ordnerid']);
     final spWahl = CsvReader.findColumn(index, ['preiswahl', 'preisversion']);
+    final angaben = AngabenSpalten(index);
 
     final ergebnis = <ImportRow>[];
     for (var i = 1; i < zeilen.length; i++) {
@@ -414,11 +474,12 @@ class CollectionImport {
         ordnerName: _oderNull(CsvReader.field(z, spOrdner)),
         ordnerId: _oderNull(CsvReader.field(z, spOrdnerId)),
         preiswahl: int.tryParse(CsvReader.field(z, spWahl)),
+        angaben: angaben.lies(z),
         hinweis: treffer.hinweis,
       ));
     }
 
-    return ImportResult(format: ImportFormat.eigeneCsv, sicher: true, zeilen: ergebnis);
+    return ImportResult(format: ImportFormat.eigeneCsv, sicher: true, zeilen: ergebnis, warnungen: angaben.warnungen);
   }
 
   // --- Cardmarket ------------------------------------------------------------
@@ -440,6 +501,7 @@ class CollectionImport {
     final spNummer = CsvReader.findColumn(index, ['cn', 'collector number', 'number']);
     final spAnzahl = CsvReader.findColumn(index, ['quantity', 'amount', 'anzahl', 'menge', 'count']);
     final spPlayset = CsvReader.findColumn(index, ['isplayset']);
+    final angaben = AngabenSpalten(index);
 
     final ergebnis = <ImportRow>[];
     var playsets = 0;
@@ -493,13 +555,14 @@ class CollectionImport {
         card: card,
         anzahl: anzahl,
         preiswahl: wahl,
+        angaben: angaben.lies(z),
         hinweis: hinweis,
       ));
     }
 
     final warnungen = <String>[
-      'Zustand, Sprache, Folierung und deine eigenen Verkaufspreise werden nicht übernommen — '
-          'dafür hat die App kein Feld.',
+      'Deine eigenen Verkaufspreise werden nicht übernommen — dafür hat die App kein Feld.',
+      ...angaben.warnungen,
     ];
     if (playsets > 0) {
       warnungen.add('$playsets Zeile(n) waren als Playset markiert und wurden vervierfacht.');
@@ -523,6 +586,7 @@ class CollectionImport {
     final index = CsvReader.headerIndex(zeilen.first);
     final spAnzahl =
         CsvReader.findColumn(index, ['anzahl', 'menge', 'quantity', 'amount', 'count', 'qty']);
+    final angaben = AngabenSpalten(index);
 
     final ergebnis = <ImportRow>[];
     for (var i = 1; i < zeilen.length; i++) {
@@ -535,6 +599,7 @@ class CollectionImport {
         roh: roh,
         card: treffer.card,
         anzahl: menge(CsvReader.field(z, spAnzahl)),
+        angaben: angaben.lies(z),
         hinweis: treffer.hinweis,
       ));
     }
@@ -543,7 +608,7 @@ class CollectionImport {
       format: ImportFormat.allgemeineCsv,
       sicher: false,
       zeilen: ergebnis,
-      warnungen: ['Spalte "${zeilen.first[spalte]}" wurde als Kartennummer gelesen.'],
+      warnungen: ['Spalte "${zeilen.first[spalte]}" wurde als Kartennummer gelesen.', ...angaben.warnungen],
     );
   }
 

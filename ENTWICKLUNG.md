@@ -13,7 +13,7 @@ in [README.md](README.md).
 # Android-App bauen
 cd android_app
 flutter pub get
-flutter test                                  # 544 Tests, laufen ohne Gerät (14 weitere mit SPIEL_DATEN)
+flutter test                                  # 590 Tests, laufen ohne Gerät (14 weitere mit SPIEL_DATEN)
 (cd android && ./gradlew :app:testDebugUnitTest)  # 20 Kotlin-Tests: Rechnung des Preisalarms
 flutter build apk --release --split-per-abi   # -> build/app/outputs/flutter-apk/
 
@@ -106,6 +106,10 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     wishlist.dart       Wunschliste als gemeinsames Modell (ChangeNotifier) — ohne UI
     wishlist_view.dart  Wunschlisten-Seite, Zusammenfassung, Stern zum Vormerken
     anzahl_regler.dart  Minus/Anzahl/Plus, Leiste „zuletzt gescannt" im Scanner
+    angaben.dart        Sprache, Zustand, Tausch-Merker je Exemplar; Schreibweisen anderer Apps — ohne UI
+    angaben_blatt.dart  Blatt zum Ändern dieser Angaben, Exemplar-Zeilen im Kartenblatt
+    tauschliste.dart    Tauschliste: zusammenfassen, Wert, Text zum Verschicken — ohne UI
+    tauschliste_view.dart Seite „Tauschliste"
     geloescht.dart      Verlauf der entfernten Karten, Plan fürs Zurückholen — ohne UI
     geloescht_view.dart Seite „Gelöschte Karten"
     decks_view.dart     Deck-Tab: Umschalter Meta | Meine Decks
@@ -120,7 +124,7 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     netz_datei.dart     Eine Datendatei von One Piece laden, aufheben und neben der Oberfläche lesen
     widgets.dart        Gemeinsame Bausteine und Farben (inkl. geprüfter Diagrammfarben)
   assets/             cards.json, decks.json, meta.json, sets.json, versions.json (in die App eingebacken), logos/
-  test/               544 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
+  test/               590 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
                       echten One-Piece-Katalog, spiel_app_test.dart die anderen Spiele bei 360 dp
   android/app/src/main/kotlin/…/InstallChannel.kt, InstallStatusReceiver.kt
                       PackageInstaller-Sitzung für die Aktualisierung aus der App
@@ -325,6 +329,38 @@ Vorher entfernte ein Knopf im Kartenblatt genau ein Exemplar, endgültig und ohn
 | Auswahl gilt je Ordner-Filter; ein Wechsel leert sie | sonst gingen nach einem Wechsel auf „Alle Ordner" auch Exemplare aus anderen Ordnern mit |
 | Leiste „zuletzt gescannt" im Scanner statt eines Dialogs | wer 30 Karten scannt, will nicht 30-mal gefragt werden. Dieselbe Karte erneut zu scannen geht wegen der 5-Sekunden-Sperre nur langsam |
 | Plus legt mit `how: 'manual'` an und streicht von der Wunschliste | wie jeder andere Zugang |
+
+### Sprache, Zustand und Tauschliste (seit v0.20.0)
+
+Jedes Exemplar war schon immer ein eigener Eintrag (`StoredScan`). Die Angaben hängen deshalb direkt
+daran, als drei freiwillige Felder `spr`, `zst`, `tausch`.
+
+| Entscheidung | Begründung |
+| --- | --- |
+| Fehlt ein Feld, hat der Nutzer nie etwas angegeben | alte Sammlungen brauchen keine Umwandlung und sehen gespeichert aus wie vorher. „Ohne Angabe" ist etwas anderes als „Englisch". **Zurück auf eine ältere Fassung** heißt aber: Beim ersten Speichern dort fallen die Felder weg |
+| Die Codes (`de`, `zhs`, `NM`, …) sind fest | sie stehen in jeder gespeicherten Sammlung und Sicherung |
+| Die Tauschliste ist ein Merker am Exemplar, kein Ordner | die Karte bleibt in ihrem Ordner, und zwei von drei Exemplaren lassen sich anbieten |
+| „Getauscht" entfernt über denselben Weg wie jedes Entfernen | Verlauf und „Rückgängig" gibt es damit geschenkt |
+| Geändert wird nach **Identität** der Einträge (`Map<CollectionEntry, Angaben>`) | wie beim Entfernen: „diese zwei" dürfen keine beliebigen sein |
+| Bei verschiedenen Angaben ist im Blatt nichts vorgewählt (`AngabenAenderung`, null = bleibt) | sonst überschriebe „Sprache setzen" für 50 Karten auch deren Zustand |
+| Plus übernimmt die Angaben des neuesten gleichen Exemplars, ohne den Tausch-Merker | wer eine deutsche Nami hat und Plus tippt, hat meist noch eine deutsche |
+| „Auf Anzahl auffüllen" zählt zuerst genau passende Exemplare, dann die übrigen derselben Karte (`CollectionImport.nochFehlend`) | dieselbe Karte steht jetzt je Sprache und Zustand in einer eigenen Zeile. Vorher prüfte jede Zeile für sich gegen den Bestand und füllte zu wenig auf |
+
+**Sprache lesen (`spiel_matcher.dart`, `MatchResult.sprache`).**
+- *Sicher:* das Kürzel hinter dem Set („NEO • DE", „SVI DE 063/198", „42/204 • DE • 1") — nur, wenn es zum
+  gewählten Druck gehört —, oder der deutsche Name steht da und der englische nicht. Schlägt die Vorgabe.
+- *Unsicher:* Nur der englische Name steht da. Pokémon-Karten heißen auch auf Italienisch und Spanisch oft
+  so; das widerlegt nur die Vorgabe „Deutsch".
+- `ScanAblauf` sammelt die Sprache über alle Bilder einer Karte: Das winzige Kürzel ist selten auf jedem
+  Bild lesbar.
+- One Piece, Fusion World: Dort steht kein Kürzel auf der Karte (Abschnitt 6, „Englischen vom japanischen
+  Druck unterscheiden"), es gilt die Vorgabe. Final Fantasy: nur über einen deutschen Namen, und den kennt
+  der Katalog dort nicht.
+
+**Zustände anderer Apps (`Zustand.ausText`).** Cardmarket hat sieben Stufen, die amerikanische Skala fünf.
+„Lightly Played" ist deren zweite Stufe und wird zu **EX**, „Moderately Played" zu GD, „Heavily Played" zu
+PL, „Damaged" zu PO. Das Kürzel „LP" allein bleibt Cardmarkets „Light Played": Welche Skala eine fremde
+Datei meint, lässt sich daran nicht erkennen.
 
 ### Meta: Ranglisten aus zwei Quellen (seit v0.17.0)
 
@@ -570,8 +606,9 @@ die Seite „Preisänderungen" benutzt.
 | Entscheidung | Begründung |
 | --- | --- |
 | Cardmarket-CSV im Format von TCGPowerTools: Komma, Dezimalpunkt, UTF-8 ohne BOM, Spalten `cardmarketId, quantity, name, set, cn, condition, language, price, comment` | Cardmarket selbst nimmt von privaten Konten keine Datei an (Abschnitt 6); TCGPowerTools ist der Weg dorthin |
-| Eine Zeile je Produktnummer und Sprache | zwei Exemplare derselben Version sind `quantity 2`; dieselbe Nummer in zwei Versionen sind zwei Zeilen. Ohne Produktnummer: eine Zeile je Karte mit leerer `cardmarketId` |
-| `language` = Japanese bei `jpOnly` und „(Non-English)"-Ausgaben | sonst ginge ein japanischer Druck als englischer ins Angebot |
+| Eine Zeile je Produktnummer, Sprache und Zustand | zwei gleiche Exemplare derselben Version sind `quantity 2`; dieselbe Nummer in zwei Versionen sind zwei Zeilen. Ohne Produktnummer: eine Zeile je Karte mit leerer `cardmarketId` |
+| `language` = Angabe des Nutzers, sonst English; bei `jpOnly` und „(Non-English)"-Ausgaben Japanese, wenn nichts oder „Englisch" angegeben ist | sonst ginge ein japanischer Druck als englischer ins Angebot |
+| `condition` = Angabe des Nutzers, sonst NM | die Werte MT, NM, EX, GD, LP, PL, PO und die ausgeschriebenen Sprachen („German", „Simplified Chinese") stehen so in der [TCGPowerTools-Anleitung von neosatoshi](https://neosatoshi.com/de/guides/tcgpowertools-guide). **Aus zweiter Hand:** Eine Beschreibung von TCGPowerTools selbst war am 2026-12-27 nicht erreichbar, ein echter Upload ist nicht ausprobiert |
 | `set` = Ausgabe ohne „· Nr. N", leer bei „Sonderausgabe", „Promo-Sammlung", „Cardmarket-Ausgabe" | das sind Namen der App, nicht Cardmarkets |
 | Wunschliste als Text `4x Name NUMMER`, Klammern im Namen durch Leerzeichen ersetzt | Cardmarkets „Wants" lesen Klammern als Versionsangabe |
 | Die eigene Cardmarket-CSV wird wieder eingelesen | `cardmarketId` → `findeProdukt` → Motiv; ist es nicht die automatische Version, wird sie als Versionswahl übernommen. Rundlauf-Test in `export_cardmarket_test.dart` |
@@ -1389,6 +1426,10 @@ müssen die Adressen in `price_store.dart`, `card_versions.dart`, `deck_model.da
   kleine Nummer von **Final Fantasy**? Im Emulator nicht prüfbar, dort gibt es weder Lampe noch echte
   Karten. Fühlt sich der Scanner schneller an?
 
+- v0.20.0: Liest die Kamera bei Magic, Pokémon und Lorcana das Sprachkürzel oft genug, oder steht meist nur
+  die Vorgabe da? Kommt die verschickte Tauschliste in WhatsApp gut lesbar an? Nimmt TCGPowerTools die
+  Datei mit Sprache und Zustand an?
+
 **Offen seit v0.19.0:**
 - **Final Fantasy** hat keine freie Quelle mit Ranglisten, die Sperrliste prüft die App nicht, und Full
   Art erkennt sie nicht von selbst.
@@ -1431,7 +1472,13 @@ Wunschliste (v0.11.0), eigene Decks mit Regelprüfung (v0.12.0).
 Angebote aus Deutschland je Karte (v0.16.0, Produktseite statt Anmeldung seit v0.16.1), Verlauf
 gelöschter Karten, Mehrfachauswahl, Plus für weitere Exemplare und Meta mit wählbarer Quelle
 (v0.17.0), Magic, Pokémon, Lorcana und Dragon Ball mit Spielauswahl beim Start (v0.18.0), Final Fantasy, Lampe,
-Logos auf der Startseite und schnelleres Scannen (v0.19.0).
+Logos auf der Startseite und schnelleres Scannen (v0.19.0), Sprache und Zustand je Exemplar und
+Tauschliste (v0.20.0).
+
+**Vom Nutzer freigegeben (Fragerunde am 2026-12-27), in dieser Reihenfolge:** automatische Sicherung in
+einen gewählten Ordner und Zielpreis je Karte (v0.21.0), Set-Fortschritt mit Foils und Varianten und
+Spielprotokoll je Deck (v0.22.0). Zurückgestellt: Kaufpreis und Gewinn. Abgelehnt: mehrere Karten auf
+einmal scannen.
 
 **Offen seit v0.15.0:**
 - Preisverlauf je Cardmarket-Version archivieren. Dann könnten Preisänderungen und Wertverlauf
@@ -1449,10 +1496,10 @@ Logos auf der Startseite und schnelleres Scannen (v0.19.0).
 - Version je Exemplar statt je Karte: Heute gilt eine gewählte Cardmarket-Version für alle
   Exemplare derselben Karte; wer eine englische und eine asiatische hat, kann das nicht abbilden
 - Sperrliste in die Deckprüfung (bräuchte eine gepflegte Datenquelle)
-- Zustand der Karten erfassen (bei 4 von 6 Konkurrenz-Apps vorhanden)
-- Mehrere Karten gleichzeitig scannen (Binderseite) — riskant, die Stärke der App ist Treffsicherheit
 - Die Web-Version nachziehen — sie steht auf dem Stand vor den Tabs
 
 **Bewusst nicht gemacht:**
+- Mehrere Karten gleichzeitig scannen (Binderseite) — vom Nutzer abgelehnt; die Stärke der App ist
+  Treffsicherheit
 - Web-Version aktuell halten (vom Nutzer als nicht benötigt eingestuft)
 - Play-Store-Veröffentlichung (bräuchte Signaturschlüssel, Datenschutzerklärung, Bildrechte-Klärung)

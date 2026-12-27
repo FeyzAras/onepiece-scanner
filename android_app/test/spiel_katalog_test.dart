@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onepiece_scanner/angaben.dart';
 import 'package:onepiece_scanner/card_matcher.dart';
 import 'package:onepiece_scanner/druck_karte.dart';
 import 'package:onepiece_scanner/preis_alarm.dart';
@@ -141,6 +142,26 @@ void main() {
     test('Lorcana: letzte Zahl ist das Set', () {
       expect(lies('lor', 'ELSA\nSnow Queen\n42/204 • EN • 1').match!.card.id, 'S1-42');
       expect(lies('lor', 'MICKEY MOUSE\nBrave Little Tailor\n42/204 • EN • 2').match!.card.id, 'S2-42');
+    });
+
+    test('Sprache: das Kuerzel hinter dem Set, sonst der Name', () {
+      (Sprache?, bool) sprache(String spiel, String text) {
+        final r = lies(spiel, text).match!;
+        return (r.sprache, r.spracheSicher);
+      }
+
+      expect(sprache('mtg', 'Sol Ring\nArtifact\nU 0396\nCMM • JP  Mike Bierek\n™ & © 2023 Wizards'), (Sprache.ja, true));
+      expect(sprache('mtg', 'Blitzschlag\nSpontanzauber\n© 1993 Wizards'), (Sprache.de, true));
+      expect(sprache('mtg', 'Lightning Bolt\nInstant\n© 1993 Wizards'), (Sprache.en, false));
+      expect(sprache('mtg', 'Sol Ring\nArtifact'), (null, false), reason: 'heisst auf Deutsch vielleicht genauso');
+      expect(sprache('pkm', 'Pikachu KP 60\nSVI DE 063/198\n©2023'), (Sprache.de, true));
+      expect(sprache('pkm', 'Pikachu PV 60\nSVI IT 063/198\n©2023'), (Sprache.it, true));
+      expect(sprache('pkm', 'Glurak 120 KP\n4/102\n©1999'), (Sprache.de, true));
+      expect(sprache('pkm', 'Charizard 120 HP\n4/102\n©1999'), (Sprache.en, false));
+      expect(sprache('lor', 'ELSA\nSchneekönigin\n42/204 • DE • 1'), (Sprache.de, true));
+      expect(sprache('lor', 'ELSA\nSnow Queen\n42/204 • EN • 1'), (Sprache.en, true));
+      expect(sprache('fw', 'SON GOKU\nFB01-001 L'), (null, false));
+      expect(sprache('ff', 'Tifa\nRe-137C/16-099C'), (null, false));
     });
 
     test('Fusion World: Nummer mit Lesefehler, Alt-Art zur Wahl, Masters-Hinweis', () {

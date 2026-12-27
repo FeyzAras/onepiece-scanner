@@ -5,6 +5,7 @@ import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onepiece_scanner/angaben.dart';
 import 'package:onepiece_scanner/card_matcher.dart';
 import 'package:onepiece_scanner/scanner_view.dart';
 import 'package:onepiece_scanner/spiel.dart';
@@ -97,8 +98,9 @@ void main() {
   }
 
   final aktiv = ValueNotifier(true);
+  var vorgabeGetippt = 0;
 
-  Future<List<MatchResult>> starten(WidgetTester tester, {String spiel = 'ff', double schrift = 1}) async {
+  Future<List<MatchResult>> starten(WidgetTester tester, {String spiel = 'ff', double schrift = 1, Angaben vorgabe = Angaben.leer}) async {
     aktiv.value = true;
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 3;
@@ -127,6 +129,8 @@ void main() {
             onPickFolder: () {},
             onKarteSuchen: () {},
             onFoil: (_) {},
+            vorgabe: vorgabe,
+            onVorgabe: () => vorgabeGetippt++,
             aktiv: an,
           ),
         ),
@@ -274,6 +278,21 @@ void main() {
     expect(find.text('Scannt automatisch'), findsOneWidget);
     expect(find.text('Kamera konnte nicht gestartet werden'), findsNothing);
     await abbauen(tester);
+  });
+
+  testWidgets('Vorgabe fuer neue Karten: steht unten links, der Pausenknopf bleibt in der Mitte', (tester) async {
+    for (final (vorgabe, text) in const [
+      (Angaben.leer, 'Sprache, Zustand'),
+      (Angaben(sprache: Sprache.zhs, zustand: Zustand.nm), 'Chinesisch (vereinfacht) · NM'),
+    ]) {
+      await starten(tester, vorgabe: vorgabe, schrift: 1.3);
+      expect(tester.takeException(), isNull);
+      vorgabeGetippt = 0;
+      await tester.tap(find.text(text));
+      expect(vorgabeGetippt, 1);
+      expect(tester.getCenter(find.byIcon(Icons.pause)).dx, closeTo(180, 0.5));
+      await abbauen(tester);
+    }
   });
 
   testWidgets('Kopfzeile: passt auf 360 dp mit 130 % Schrift, das Kamerabild ragt nicht hinein', (tester) async {

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'angaben.dart';
+import 'angaben_blatt.dart';
 import 'anzahl_regler.dart';
 import 'app_update.dart';
 import 'ausgaben_wahl.dart';
@@ -41,6 +43,7 @@ import 'spiel_decks_view.dart';
 import 'spiel_einrichtung.dart';
 import 'spiel_matcher.dart';
 import 'spiel_meta.dart';
+import 'tauschliste_view.dart';
 import 'update_view.dart';
 import 'widgets.dart';
 import 'wishlist.dart';
@@ -85,6 +88,9 @@ class HomePageState extends State<HomePage> {
 
   /// Neue Karten als Foil bzw. Reverse Holo aufnehmen (Schalter im Scanner).
   bool _alsFoil = false;
+
+  /// Sprache und Zustand fuer neue Karten, im Scanner einzustellen.
+  Angaben _vorgabe = Angaben.leer;
 
   CardMatcher? _matcher;
   final List<CollectionEntry> _collection = [];
@@ -159,6 +165,9 @@ class HomePageState extends State<HomePage> {
     _lebenszyklus = AppLifecycleListener(onResume: () => unawaited(_meldungenZaehlen()));
     unawaited(spiel.istOnePiece ? _load() : _ladeSpiel());
     unawaited(_alarmVorbereiten());
+    unawaited(AngabenVorgabe.laden(spiel).then((a) {
+      if (mounted && a != Angaben.leer) setState(() => _vorgabe = a);
+    }));
   }
 
   @override
@@ -169,14 +178,19 @@ class HomePageState extends State<HomePage> {
       _beobachtungTimer!.cancel();
       unawaited(_beobachtungSchreiben());
     }
+    _stand.dispose();
     super.dispose();
   }
+
+  /// Zaehlt jede Aenderung - fuer Seiten, die ueber dieser liegen und mitziehen muessen.
+  final ValueNotifier<int> _stand = ValueNotifier(0);
 
   /// Jede Aenderung laeuft ueber setState - danach stimmt der gezaehlte Besitz nicht mehr.
   @override
   void setState(VoidCallback fn) {
     super.setState(fn);
     _besitzJeMotivCache = null;
+    _stand.value++;
   }
 
   // ------------------------------------------------------------------- Preisalarm
@@ -399,7 +413,7 @@ class HomePageState extends State<HomePage> {
     for (final s in state.scans) {
       final card = matcher.byId(s.cardId);
       if (card != null) {
-        restored.add(CollectionEntry(card: card, folderId: s.folderId, how: s.how, at: s.at));
+        restored.add(CollectionEntry.ausScan(card, s));
       } else {
         // Katalog kennt diese ID nicht (mehr). Aufbewahren statt verwerfen.
         unresolved.add(s);
@@ -521,9 +535,7 @@ class HomePageState extends State<HomePage> {
     final bekannt = <CollectionEntry>[], unbekannt = <StoredScan>[];
     for (final s in [..._collection.map((e) => e.toStored()), ..._unresolvedScans]) {
       final card = matcher.byId(s.cardId);
-      card == null
-          ? unbekannt.add(s)
-          : bekannt.add(CollectionEntry(card: card, folderId: s.folderId, how: s.how, at: s.at));
+      card == null ? unbekannt.add(s) : bekannt.add(CollectionEntry.ausScan(card, s));
     }
     // Zuvor unbekannte Karten stehen hinten - wieder nach Zeit ordnen, neueste zuerst
     if (unbekannt.length != _unresolvedScans.length) bekannt.sort((a, b) => b.at.compareTo(a.at));
@@ -666,8 +678,10 @@ class HomePageState extends State<HomePage> {
     // Glanz erkennt die Kamera nicht - den Schalter setzt der Nutzer
     if (_alsFoil && card is DruckKarte) card = _katalog?.foilVon(card) ?? card;
     final jetzt = DateTime.now();
+    final angaben = _vorgabe.gelesen(result.sprache, sicher: result.spracheSicher).fuerNeue(card);
     setState(() {
-      _collection.insert(0, CollectionEntry(card: card, folderId: _activeFolderId, how: result.how, at: jetzt));
+      _collection.insert(
+          0, CollectionEntry(card: card, folderId: _activeFolderId, how: result.how, at: jetzt, angaben: angaben));
       _zuletzt = (card: card, folderId: _activeFolderId, seit: jetzt);
     });
     _persist();
@@ -707,10 +721,14 @@ class HomePageState extends State<HomePage> {
     ));
   }
 
-  /// Plus im Scanner und im Kartenblatt: ein weiteres Exemplar derselben Karte.
+  /// Plus im Scanner und im Kartenblatt: ein weiteres Exemplar derselben Karte, in Sprache und
+  /// Zustand wie das neueste, das schon da ist.
   void _einsDazu(OpCard card, String folderId) {
+    final gleiche = _collection.where((e) => e.card.id == card.id);
+    final vorlage = gleiche.where((e) => e.folderId == folderId).firstOrNull ?? gleiche.firstOrNull;
+    final angaben = vorlage == null ? _vorgabe.fuerNeue(card) : vorlage.angaben.mitTausch(false);
     setState(() => _collection.insert(
-        0, CollectionEntry(card: card, folderId: folderId, how: 'manual', at: DateTime.now())));
+        0, CollectionEntry(card: card, folderId: folderId, how: 'manual', at: DateTime.now(), angaben: angaben)));
     _persist();
     _vonWunschlisteStreichen(card);
   }
@@ -729,6 +747,8 @@ class HomePageState extends State<HomePage> {
     return ZuletztGescannt(
       karte: z.card,
       anzahl: exemplare.length,
+      angaben: exemplare.first.angaben,
+      onAngaben: () => unawaited(_zuletztAngabenWaehlen()),
       onPlus: () => _einsDazu(z.card, z.folderId),
       // Solange noch eine da ist, reicht das Plus daneben als "Rückgängig"
       onMinus: () => _entfernen([exemplare.first], melden: exemplare.length == 1),
@@ -761,6 +781,66 @@ class HomePageState extends State<HomePage> {
     if (_wunschliste.anzahl(neu.id) > 0) _vonWunschlisteStreichen(neu);
   }
 
+  /// Sprache und Zustand der zuletzt gescannten Karte - fuer alle, die seit dem Scan dazukamen.
+  Future<void> _zuletztAngabenWaehlen() async {
+    final z = _zuletzt;
+    if (z == null) return;
+    final neue = _zuletztExemplare.where((e) => !e.at.isBefore(z.seit)).toList();
+    final betroffen = neue.isEmpty ? _zuletztExemplare.take(1).toList() : neue;
+    if (betroffen.isEmpty) return;
+    final e = await AngabenBlatt.zeigen(
+      context,
+      spiel: spiel,
+      titel: z.card.name,
+      bisher: [for (final x in betroffen) x.angaben],
+    );
+    if (e == null || !mounted) return;
+    _angabenAendern({for (final x in betroffen) x: e.aenderung.auf(x.angaben)});
+  }
+
+  /// Sprache und Zustand fuer alles, was ab jetzt dazukommt.
+  Future<void> _vorgabeWaehlen() async {
+    final e = await AngabenBlatt.zeigen(
+      context,
+      spiel: spiel,
+      titel: 'Neue Karten',
+      hinweis: 'Gilt für alles, was du scannst oder von Hand hinzufügst, bis du es änderst.'
+          '${spiel.vieleAusgaben ? ' Kann der Scanner die Sprache auf der Karte lesen, gilt die.' : ''}',
+      bisher: [_vorgabe],
+    );
+    if (e == null || !mounted) return;
+    setState(() => _vorgabe = e.aenderung.auf(_vorgabe));
+    unawaited(AngabenVorgabe.speichern(spiel, _vorgabe));
+  }
+
+  /// Schreibt neue Angaben an genau diese Exemplare.
+  void _angabenAendern(Map<CollectionEntry, Angaben> neu) {
+    setState(() {
+      for (var i = 0; i < _collection.length; i++) {
+        final a = neu[_collection[i]];
+        if (a != null) _collection[i] = _collection[i].mit(angaben: a);
+      }
+    });
+    _persist();
+  }
+
+  Future<void> _tauschlisteOeffnen() => TauschlisteSeite.oeffnen(
+        context,
+        TauschlisteSeite(
+          spiel: spiel,
+          sammlung: () => _collection,
+          stand: _stand,
+          preisVon: _priceOf,
+          ausgabeVon: (k) => switch (_versionWahl[k.id]) {
+            null => null,
+            final wahl => _versionen?.produkt(k.baseId, wahl)?.ausgabe,
+          },
+          preisStand: () => _priceAsOf,
+          onGetauscht: (l) => _entfernen(l, text: l.length == 1 ? '${l.single.card.name} getauscht' : '${l.length} Karten getauscht'),
+          onNichtMehr: (l) => _angabenAendern({for (final e in l) e: e.angaben.mitTausch(false)}),
+        ),
+      );
+
   /// Suche oeffnen und Karten von Hand aufnehmen.
   Future<void> _karteSuchen() async {
     final matcher = _matcher;
@@ -782,9 +862,10 @@ class HomePageState extends State<HomePage> {
   /// Sammlung, und eine gesuchte Karte wird von der Wunschliste gestrichen. "Rueckgaengig"
   /// nimmt beides zurueck.
   void _karteHinzufuegen(OpCard card, int anzahl, String folderId) {
-    final jetzt = DateTime.now();
+    final jetzt = DateTime.now(), angaben = _vorgabe.fuerNeue(card);
     final neu = [
-      for (var i = 0; i < anzahl; i++) CollectionEntry(card: card, folderId: folderId, how: 'manual', at: jetzt),
+      for (var i = 0; i < anzahl; i++)
+        CollectionEntry(card: card, folderId: folderId, how: 'manual', at: jetzt, angaben: angaben),
     ];
     final wunschVorher = Map.of(_wunschliste.eintraege);
     setState(() => _collection.insertAll(0, neu));
@@ -796,7 +877,7 @@ class HomePageState extends State<HomePage> {
     if (!mounted) return;
     final ordnerName = _folders.firstWhere((f) => f.id == folderId, orElse: () => _activeFolder).name;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('$anzahl× ${card.name} (${_ausgabeText(card)}) in „$ordnerName"'),
+      content: Text('$anzahl× ${[card.name, '(${_ausgabeText(card)})', if (angaben.kurz.isNotEmpty) '· ${angaben.kurz}'].join(' ')} in „$ordnerName"'),
       duration: const Duration(seconds: 5),
       persist: false, // sonst bleibt ein Hinweis mit Knopf stehen, bis man ihn wegwischt
       action: SnackBarAction(
@@ -827,7 +908,7 @@ class HomePageState extends State<HomePage> {
   // ------------------------------------------------------------------- Entfernen und Zurueckholen
 
   /// Entfernt genau diese Exemplare, merkt sie im Verlauf und bietet "Rückgängig" an.
-  void _entfernen(List<CollectionEntry> eintraege, {bool melden = true}) {
+  void _entfernen(List<CollectionEntry> eintraege, {bool melden = true, String? text}) {
     final menge = Set<CollectionEntry>.identity()..addAll(eintraege);
     final weg = _collection.where(menge.contains).toList();
     if (weg.isEmpty) return;
@@ -842,9 +923,8 @@ class HomePageState extends State<HomePage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        content: Text(namen.length == 1
-            ? '${weg.length}× ${weg.first.card.name} entfernt'
-            : '${weg.length} Karten entfernt'),
+        content: Text(text ??
+            (namen.length == 1 ? '${weg.length}× ${weg.first.card.name} entfernt' : '${weg.length} Karten entfernt')),
         duration: const Duration(seconds: 6),
         persist: false,
         action: SnackBarAction(label: 'Rückgängig', onPressed: () => _zurueckholen(gemerkt)),
@@ -869,9 +949,7 @@ class HomePageState extends State<HomePage> {
     final unbekannt = <StoredScan>[];
     for (final s in plan.scans) {
       final card = matcher.byId(s.cardId);
-      card == null
-          ? unbekannt.add(s)
-          : bekannt.add(CollectionEntry(card: card, folderId: s.folderId, how: s.how, at: s.at));
+      card == null ? unbekannt.add(s) : bekannt.add(CollectionEntry.ausScan(card, s));
     }
     setState(() {
       _folders = plan.ordner;
@@ -907,7 +985,7 @@ class HomePageState extends State<HomePage> {
       for (final entry in entries) {
         final index = _collection.indexOf(entry);
         if (index == -1) continue;
-        _collection[index] = CollectionEntry(card: replacement, folderId: entry.folderId, how: entry.how, at: entry.at);
+        _collection[index] = entry.mit(card: replacement);
         umgestellt++;
       }
       if (wahlZuruecksetzen) _versionWahl.remove(replacement.id);
@@ -1011,12 +1089,12 @@ class HomePageState extends State<HomePage> {
     }
 
     // Was soll am Ende wo liegen
-    final zuSchreiben = <({OpCard card, String folder, int anzahl})>[];
+    final zuSchreiben = <({OpCard card, String folder, int anzahl, Angaben angaben})>[];
     final zielOrdner = <String>{};
     for (final z in r.treffer) {
       final ordner = ordnerFuer(z);
       zielOrdner.add(ordner);
-      zuSchreiben.add((card: z.card!, folder: ordner, anzahl: z.anzahl));
+      zuSchreiben.add((card: z.card!, folder: ordner, anzahl: z.anzahl, angaben: z.angaben));
     }
 
     final neu = [..._collection];
@@ -1025,33 +1103,27 @@ class HomePageState extends State<HomePage> {
       neu.removeWhere((e) => zielOrdner.contains(e.folderId));
     }
 
-    // Bestand je (Karte, Ordner) - fuer "auffuellen"
-    final bestand = <String, int>{};
-    for (final e in neu) {
-      final k = '${e.card.id}\u0000${e.folderId}';
-      bestand[k] = (bestand[k] ?? 0) + 1;
-    }
+    String stelle(OpCard card, String folder) => '${card.id}\u0000$folder';
+    final mengen = plan.modus == ImportMode.auffuellen
+        ? CollectionImport.nochFehlend(
+            [for (final s in zuSchreiben) (stelle: stelle(s.card, s.folder), angaben: s.angaben, anzahl: s.anzahl)],
+            neu.map((e) => (stelle: stelle(e.card, e.folderId), angaben: e.angaben)),
+          )
+        : [for (final s in zuSchreiben) s.anzahl];
 
     final jetzt = DateTime.now();
     var geschrieben = 0;
     var gekappt = false;
 
-    for (final s in zuSchreiben) {
-      final k = '${s.card.id}\u0000${s.folder}';
-      var wieviele = s.anzahl;
-      if (plan.modus == ImportMode.auffuellen) {
-        wieviele = s.anzahl - (bestand[k] ?? 0);
-        if (wieviele <= 0) continue;
-      }
-      for (var i = 0; i < wieviele; i++) {
+    for (final (zeile, s) in zuSchreiben.indexed) {
+      for (var i = 0; i < mengen[zeile]; i++) {
         if (geschrieben >= CollectionImport.maxGesamt) {
           gekappt = true;
           break;
         }
-        neu.add(CollectionEntry(card: s.card, folderId: s.folder, how: 'import', at: jetzt));
+        neu.add(CollectionEntry(card: s.card, folderId: s.folder, how: 'import', at: jetzt, angaben: s.angaben));
         geschrieben++;
       }
-      bestand[k] = (bestand[k] ?? 0) + wieviele;
       if (gekappt) break;
     }
 
@@ -1357,6 +1429,8 @@ class HomePageState extends State<HomePage> {
                 onScanned: _onScanned,
                 onPickFolder: _manageFolders,
                 onKarteSuchen: _karteSuchen,
+                vorgabe: _vorgabe,
+                onVorgabe: () => unawaited(_vorgabeWaehlen()),
                 leiste: _zuletztLeiste(),
               ),
               CollectionView(
@@ -1366,6 +1440,8 @@ class HomePageState extends State<HomePage> {
                 loadFailed: _loadFailed,
                 onEntfernen: _entfernen,
                 onEinsDazu: _einsDazu,
+                onAngaben: _angabenAendern,
+                onTauschliste: () => unawaited(_tauschlisteOeffnen()),
                 onGeloeschte: () => unawaited(_geloeschteOeffnen()),
                 geloeschteAnzahl: _geloescht.anzahl,
                 onSwitchArtwork: _switchArtwork,

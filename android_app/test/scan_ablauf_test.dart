@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onepiece_scanner/angaben.dart';
 import 'package:onepiece_scanner/card_matcher.dart';
 import 'package:onepiece_scanner/scan_ablauf.dart';
 
@@ -28,6 +29,16 @@ void main() {
     expect(a.pruefling(t(100)), isNotNull);
     expect(a.gelesen(lesung('FB01-010'), t(150)).stand, ScanStand.fertig);
     expect(a.pruefling(t(160)), isNull);
+  });
+
+  test('Sprache: eine sichere Lesung genuegt, auch wenn das letzte Bild sie nicht zeigt', () {
+    final a = ScanAblauf(vieleAusgaben: false);
+    a.gelesen(lesung('FB01-010').mitSprache(Sprache.de, sicher: true), t(0));
+    final r = a.gelesen(lesung('FB01-010').mitSprache(Sprache.en, sicher: false), t(150));
+    expect((r.stand, r.treffer.sprache, r.treffer.spracheSicher), (ScanStand.fertig, Sprache.de, true));
+    leer(a, 7);
+    a.gelesen(lesung('FB01-010'), t(5000));
+    expect(a.gelesen(lesung('FB01-010'), t(5200)).treffer.sprache, isNull, reason: 'die Sprache der vorigen Karte zaehlt nicht');
   });
 
   test('Eine falsche Lesung dazwischen setzt nicht zurueck', () {

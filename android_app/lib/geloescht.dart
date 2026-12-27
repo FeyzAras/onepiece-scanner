@@ -103,7 +103,7 @@ class GeloeschteKarten extends ChangeNotifier {
         alle.add(ScanFolder(id: ziel, name: name));
       }
     }
-    scans.add(StoredScan(cardId: s.cardId, folderId: ziel, how: s.how, at: s.at));
+    scans.add(s.inOrdner(ziel));
   }
   return (scans: scans, ordner: alle);
 }

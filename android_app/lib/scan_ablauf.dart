@@ -1,3 +1,4 @@
+import 'angaben.dart';
 import 'card_matcher.dart';
 import 'druck_karte.dart' show ohneKlammern;
 
@@ -128,7 +129,22 @@ class ScanAblauf {
     _aufgenommen = bester;
     _aufgenommenUm = _gesehenUm = jetzt;
     _gesehenBild = _bild;
-    return (stand: ScanStand.fertig, treffer: bester);
+    return (stand: ScanStand.fertig, treffer: _mitSprache(bester, liste));
+  }
+
+  /// Das Sprachkuerzel ist winzig und nicht auf jedem Bild lesbar - es zaehlt, was alle
+  /// Lesungen zusammen sagen: sichere vor unsicheren, dann die haeufigste.
+  static MatchResult _mitSprache(MatchResult bester, List<({MatchResult treffer, DateTime zeit, int bild})> liste) {
+    final stimmen = <(Sprache, bool), int>{};
+    for (final e in liste) {
+      if (e.treffer.sprache case final s?) {
+        final k = (s, e.treffer.spracheSicher);
+        stimmen[k] = (stimmen[k] ?? 0) + (k.$2 ? 100 : 1);
+      }
+    }
+    if (stimmen.isEmpty) return bester;
+    final (sprache, sicher) = stimmen.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+    return bester.mitSprache(sprache, sicher: sicher);
   }
 
   /// Unter welcher Karte eine Lesung zaehlt. Nur am Namen erkannte gehoeren zu der Karte dieses

@@ -1,3 +1,4 @@
+import 'angaben.dart';
 import 'card_matcher.dart';
 import 'card_model.dart';
 import 'druck_karte.dart';
@@ -99,7 +100,7 @@ class SpielMatcher implements CardMatcher {
   // ------------------------------------------------------------------------ Magic
 
   static const _sprachen = 'EN|DE|FR|IT|ES|SP|PT|JA|JP|KO|KR|RU|CS|CT|PH|ZH|ZHS|ZHT';
-  static final _setSpracheRe = RegExp('\\b([A-Z0-9]{3,6}?)[^A-Za-z0-9\\n]{0,4}(?:$_sprachen)\\b');
+  static final _setSpracheRe = RegExp('\\b([A-Z0-9]{3,6}?)[^A-Za-z0-9\\n]{0,4}($_sprachen)\\b');
   static final _setWortRe = RegExp(r'\b[A-Z0-9]{3,6}\b');
   static final _nummerGesamtRe = RegExp(r'\b(\d{1,4})\s?/\s?\d{2,4}\b');
   static final _nummerSeltenRe = RegExp(r'\b[CURMSTLB]\s?(\d{3,4})\b');
@@ -112,9 +113,12 @@ class SpielMatcher implements CardMatcher {
   MatchOutcome _magic(_Gelesen g) {
     final stark = <SpielSet>{};
     final schwach = <SpielSet>{};
+    final sprachen = <SpielSet, Sprache?>{};
     for (final m in _setSpracheRe.allMatches(g.roh)) {
       final s = _set(m.group(1)!);
-      if (s != null) stark.add(s);
+      if (s == null) continue;
+      stark.add(s);
+      sprachen[s] = Sprache.ausText(m.group(2)!);
     }
     for (final m in _setWortRe.allMatches(g.roh)) {
       final s = _set(m.group(0)!);
@@ -169,7 +173,7 @@ class SpielMatcher implements CardMatcher {
         punkte: wahl.punkte,
       );
     }
-    if (bestes != null) return MatchOutcome(match: bestes);
+    if (bestes != null) return MatchOutcome(match: _mitSprache(bestes, g, sprachen));
 
     // Kein Name lesbar, aber Setkuerzel mit Sprache und eine Nummer: Das reicht
     final treffer = <DruckKarte>{
@@ -179,7 +183,7 @@ class SpielMatcher implements CardMatcher {
     if (treffer.length == 1) {
       final k = treffer.single;
       return MatchOutcome(
-        match: MatchResult(k, false, k.karte.drucke, ArtworkPick.byImage, punkte: 8),
+        match: _mitSprache(MatchResult(k, false, k.karte.drucke, ArtworkPick.byImage, punkte: 8), g, sprachen),
       );
     }
     return const MatchOutcome();
@@ -329,9 +333,11 @@ class SpielMatcher implements CardMatcher {
     // Setkuerzel: mit Sprache dahinter ("SVI EN") verlaesslich, allein nur ein Hinweis
     final stark = <SpielSet>{};
     final schwach = <SpielSet>{};
+    final sprachen = <SpielSet, Sprache?>{};
     for (final m in RegExp(r'\b([A-Z0-9]{2,5}?)[^A-Za-z0-9\n]{0,3}(EN|DE|FR|IT|ES|PT)\b[^\dA-Za-z\n]{0,4}(\d{1,3})?').allMatches(g.roh)) {
       for (final s in _jeKuerzel[m.group(1)!] ?? const <SpielSet>[]) {
         stark.add(s);
+        sprachen[s] = Sprache.ausText(m.group(2)!);
         // "SVP EN 012": Promos haben keine Gesamtzahl
         if (m.group(3) != null) gib(s.aufgedruckt(m.group(3)!), 3);
       }
@@ -339,23 +345,26 @@ class SpielMatcher implements CardMatcher {
     for (final m in RegExp(r'\b[A-Z0-9]{2,5}\b').allMatches(g.roh)) {
       schwach.addAll(_jeKuerzel[m.group(0)!] ?? const []);
     }
-    return _ausKandidaten(g, kandidaten, stark, schwach);
+    return _ausKandidaten(g, kandidaten, stark, schwach, sprachen);
   }
 
   // ------------------------------------------------------------------------ Lorcana
 
   static final _lorcanaRe =
-      RegExp(r'\b([\dOIl]{1,3})\s?/\s?([\dOIl]{1,3}|[PCQD]\d{1,2})\b(?:[^A-Za-z0-9\n]{0,4}(?:EN|DE|FR|IT|JA|JP|ZH)[^A-Za-z0-9\n]{0,4}(\d{1,2}|Q\d)?)?');
+      RegExp(r'\b([\dOIl]{1,3})\s?/\s?([\dOIl]{1,3}|[PCQD]\d{1,2})\b(?:[^A-Za-z0-9\n]{0,4}(EN|DE|FR|IT|JA|JP|ZH)(?![A-Za-z])[^A-Za-z0-9\n]{0,4}(\d{1,2}|Q\d)?)?');
 
   MatchOutcome _lorcana(_Gelesen g) {
     final kandidaten = <DruckKarte, int>{};
     final stark = <SpielSet>{};
+    final sprachen = <SpielSet, Sprache?>{};
     for (final m in _lorcanaRe.allMatches(g.roh)) {
-      final nr = _ziffern(m.group(1)!), hinten = m.group(2)!;
+      final nr = _ziffern(m.group(1)!), hinten = m.group(2)!, setNr = m.group(4);
+      final sprache = m.group(3) == null ? null : Sprache.ausText(m.group(3)!);
       final promo = katalog.jeCode[hinten];
-      final genannt = m.group(3) == null ? null : katalog.jeCode[m.group(3)!.startsWith('Q') ? m.group(3)! : 'S${m.group(3)}'];
+      final genannt = setNr == null ? null : katalog.jeCode[setNr.startsWith('Q') ? setNr : 'S$setNr'];
       if (promo != null) {
         stark.add(promo);
+        sprachen[promo] = sprache;
         for (final k in promo.aufgedruckt(nr)) {
           kandidaten[k] = 3;
         }
@@ -365,12 +374,13 @@ class SpielMatcher implements CardMatcher {
       for (final s in katalog.sets) {
         if (gesamt == 0 || s.gesamt != gesamt) continue;
         if (s == genannt) stark.add(s);
+        sprachen[s] ??= sprache;
         for (final k in s.aufgedruckt(nr)) {
           kandidaten[k] = 3;
         }
       }
     }
-    if (kandidaten.isNotEmpty) return _ausKandidaten(g, kandidaten, stark, const {});
+    if (kandidaten.isNotEmpty) return _ausKandidaten(g, kandidaten, stark, const {}, sprachen);
 
     // Nur der Name: Titel und Untertitel muessen beide dastehen, und nur eine Karte darf passen
     final treffer = <SpielKarte>[];
@@ -384,7 +394,10 @@ class SpielMatcher implements CardMatcher {
     final wahl = _besterDruck(karte.drucke, (d) => d.set.gesamt > 0 && (int.tryParse(d.nr) ?? 999) <= d.set.gesamt ? 1 : 0);
     final einzig = karte.drucke.length == 1;
     return MatchOutcome(
-      match: MatchResult(wahl.karte, true, karte.drucke, einzig ? ArtworkPick.single : ArtworkPick.fallback, sicher: einzig),
+      match: _mitSprache(
+        MatchResult(wahl.karte, true, karte.drucke, einzig ? ArtworkPick.single : ArtworkPick.fallback, sicher: einzig),
+        g,
+      ),
     );
   }
 
@@ -403,6 +416,7 @@ class SpielMatcher implements CardMatcher {
     Map<DruckKarte, int> kandidaten,
     Set<SpielSet> stark,
     Set<SpielSet> schwach,
+    Map<SpielSet, Sprache?> sprachen,
   ) {
     final bewertet = <({DruckKarte karte, int punkte, bool name})>[];
     for (final e in kandidaten.entries) {
@@ -428,13 +442,17 @@ class SpielMatcher implements CardMatcher {
       if (genug) {
         final drucke = beste.karte.karte.drucke;
         return MatchOutcome(
-          match: MatchResult(
-            beste.karte,
-            beste.name,
-            drucke,
-            gleich > 1 ? ArtworkPick.fallback : (drucke.length > 1 ? ArtworkPick.byImage : ArtworkPick.single),
-            sicher: gleich == 1,
-            punkte: beste.punkte,
+          match: _mitSprache(
+            MatchResult(
+              beste.karte,
+              beste.name,
+              drucke,
+              gleich > 1 ? ArtworkPick.fallback : (drucke.length > 1 ? ArtworkPick.byImage : ArtworkPick.single),
+              sicher: gleich == 1,
+              punkte: beste.punkte,
+            ),
+            g,
+            sprachen,
           ),
         );
       }
@@ -454,12 +472,26 @@ class SpielMatcher implements CardMatcher {
         for (final t in name.contains(' - ') ? name.split(' - ') : [name.split(' // ').first]) falte(t),
       ];
 
+  List<String> _teileVon(String name) => _namensTeile(katalog.spiel.id == 'ff' ? ohneKlammern(name) : name);
+
+  /// Traegt die Sprache ein: das Kuerzel hinter dem Set ("NEO • DE"), sonst der Name, wenn nur
+  /// der deutsche oder nur der englische dasteht.
+  MatchResult _mitSprache(MatchResult r, _Gelesen g, [Map<SpielSet, Sprache?> sprachen = const {}]) {
+    final druck = r.card as DruckKarte, kuerzel = sprachen[druck.set];
+    if (kuerzel != null) return r.mitSprache(kuerzel, sicher: true);
+    final deutsch = druck.karte.nameDe;
+    if (deutsch == null) return r;
+    final istDe = _teileVon(deutsch).every(g.steht);
+    if (istDe == _teileVon(druck.karte.name).every(g.steht)) return r;
+    return r.mitSprache(istDe ? Sprache.de : Sprache.en, sicher: istDe);
+  }
+
   /// Steht der Name der Karte im gelesenen Text, englisch oder deutsch? 2 = woertlich,
   /// 1 = mit kleinen Lesefehlern, 0 = nein.
   int _nameSteht(SpielKarte k, _Gelesen g) {
     var beste = 0;
     for (final name in [k.name, ?k.nameDe]) {
-      final teile = _namensTeile(katalog.spiel.id == 'ff' ? ohneKlammern(name) : name);
+      final teile = _teileVon(name);
       if (teile.every(g.steht)) return 2;
       if (teile.every(g.stehtUngefaehr)) beste = 1;
     }
@@ -537,13 +569,16 @@ class SpielMatcher implements CardMatcher {
     final drucke = druck.karte.drucke;
     final motive = drucke.where((d) => d.set == druck.set && d.baseId == druck.baseId).length;
     return MatchOutcome(
-      match: MatchResult(
-        druck,
-        beste.name,
-        drucke,
-        drucke.length == 1 ? ArtworkPick.single : (motive > 1 ? ArtworkPick.fallback : ArtworkPick.byImage),
-        sicher: beste.name && !beste.nummer.hinten,
-        punkte: (beste.name ? 4 : 0) + (beste.nummer.selten ? 1 : 0) + (beste.nummer.hinten ? 0 : 3),
+      match: _mitSprache(
+        MatchResult(
+          druck,
+          beste.name,
+          drucke,
+          drucke.length == 1 ? ArtworkPick.single : (motive > 1 ? ArtworkPick.fallback : ArtworkPick.byImage),
+          sicher: beste.name && !beste.nummer.hinten,
+          punkte: (beste.name ? 4 : 0) + (beste.nummer.selten ? 1 : 0) + (beste.nummer.hinten ? 0 : 3),
+        ),
+        g,
       ),
     );
   }

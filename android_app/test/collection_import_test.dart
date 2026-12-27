@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onepiece_scanner/angaben.dart';
 import 'package:onepiece_scanner/card_matcher.dart';
 import 'package:onepiece_scanner/card_model.dart';
 import 'package:onepiece_scanner/collection_export.dart';
@@ -344,7 +345,42 @@ void main() {
 
     test('es wird gesagt, was nicht uebernommen werden kann', () {
       final r = lies('$kopf' '1;690368;Roronoa Zoro;OP01;NM;1;false;false;1\n');
-      expect(r.warnungen.any((w) => w.contains('Zustand')), isTrue);
+      expect(r.warnungen.single, contains('Verkaufspreise'));
+      expect(r.treffer.single.angaben, const Angaben(sprache: Sprache.en, zustand: Zustand.nm));
+    });
+
+    test('unbekannte Sprache oder unbekannter Zustand wird gemeldet, die Karte kommt trotzdem', () {
+      final r = lies('$kopf' '1;690368;Roronoa Zoro;OP01;PSA 10;1;false;false;1\n');
+      expect(r.treffer.single.angaben, const Angaben(sprache: Sprache.en));
+      expect(r.warnungen.any((w) => w.startsWith('Bei 1 Zeile(n) steht eine Sprache oder ein Zustand')), isTrue);
+    });
+  });
+
+  group('Auf Anzahl auffuellen', () {
+    const de = Angaben(sprache: Sprache.de), en = Angaben(sprache: Sprache.en);
+    List<int> fehlend(List<(String, Angaben, int)> zeilen, List<(String, Angaben)> bestand) => CollectionImport.nochFehlend(
+          [for (final (s, a, n) in zeilen) (stelle: s, angaben: a, anzahl: n)],
+          [for (final (s, a) in bestand) (stelle: s, angaben: a)],
+        );
+
+    test('nur was fehlt, je Karte und Ordner', () {
+      expect(fehlend([('A', Angaben.leer, 4), ('B', Angaben.leer, 1)], [('A', Angaben.leer), ('A', Angaben.leer)]), [2, 1]);
+      expect(fehlend([('A', Angaben.leer, 1)], [('A', Angaben.leer), ('A', Angaben.leer)]), [0]);
+      expect(fehlend(const [], [('A', de)]), isEmpty);
+    });
+
+    test('genau Passendes zaehlt fuer seine Zeile, nicht fuer die erste', () {
+      expect(fehlend([('A', de, 2), ('A', en, 1)], [('A', en)]), [2, 0]);
+      expect(fehlend([('A', de, 2), ('A', en, 1)], [('A', en.mitTausch(true)), ('A', de)]), [1, 0]);
+    });
+
+    test('Exemplare ohne Angabe fuellen auf, was offen ist - die Summe stimmt', () {
+      expect(fehlend([('A', de, 2), ('A', en, 2)], [('A', Angaben.leer), ('A', en), ('A', Angaben.leer)]), [0, 1]);
+      expect(fehlend([('A', de, 2)], [('A', en), ('A', en), ('A', en)]), [0]);
+    });
+
+    test('zwei gleiche Zeilen zaehlen zusammen', () {
+      expect(fehlend([('A', de, 2), ('A', de, 2)], [('A', de), ('A', de), ('A', de)]), [0, 1]);
     });
   });
 

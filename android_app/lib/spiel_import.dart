@@ -110,6 +110,7 @@ class SpielImport {
         spFoil = CsvReader.findColumn(index, _spFoil),
         spProdukt = CsvReader.findColumn(index, _spProdukt),
         spPlayset = CsvReader.findColumn(index, ['isplayset']);
+    final angaben = AngabenSpalten(index);
 
     final aus = <ImportRow>[];
     for (var i = 1; i < zeilen.length; i++) {
@@ -148,6 +149,7 @@ class SpielImport {
         card: karte,
         anzahl: anzahl > CollectionImport.maxProZeile ? CollectionImport.maxProZeile : anzahl,
         preiswahl: wahl,
+        angaben: angaben.lies(z),
         hinweis: karte == null ? null : hinweis,
       ));
     }
@@ -155,7 +157,7 @@ class SpielImport {
       format: format,
       sicher: true,
       zeilen: aus,
-      warnungen: const ['Zustand, Sprache und eigene Preise werden nicht übernommen — dafür hat die App kein Feld.'],
+      warnungen: ['Eigene Preise werden nicht übernommen — dafür hat die App kein Feld.', ...angaben.warnungen],
     );
   }
 

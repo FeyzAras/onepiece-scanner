@@ -96,8 +96,15 @@ gespeichert. Weitere gleiche Karten kommen mit **Plus** dazu, direkt nach dem Sc
 Kartendetails. Mehrere Karten lassen sich markieren und zusammen entfernen — und alles Entfernte
 steht im Verlauf **Gelöschte Karten**, aus dem man es zurückholt.
 
+**Sprache und Zustand** — je Exemplar, mit den Stufen von Cardmarket. Im Scanner einmal einstellen, was
+gerade dran ist („Deutsch · NM"), oder später für viele Karten auf einmal. Bei Magic, Pokémon und Lorcana
+liest der Scanner das Sprachkürzel mit, wenn es erkennbar ist.
+
+**Tauschliste** — Karten zum Tauschen markieren, die Liste mit Preisen als Text verschicken, beim Tauschen
+den Wert der angetippten Karten sehen und sie danach mit einem Tipp austragen.
+
 **Exportieren** — die ganze Sammlung oder einen Ordner als **Cardmarket-Datei** (Produktnummer
-je Version, Anzahl, Sprache — für den Bestands-Upload über TCGPowerTools), als **Wunschliste** für
+je Version, Anzahl, Sprache, Zustand — für den Bestands-Upload über TCGPowerTools), als **Wunschliste** für
 Cardmarkets „Wants", als **Excel-Tabelle** oder als **Sicherung**, die sich verlustfrei wieder
 einlesen lässt. Speichern landet direkt im Ordner „Download".
 
@@ -172,15 +179,16 @@ auf dem Gerät auf. Kartenbilder werden nachgeladen und zwischengespeichert.
 ```bash
 cd android_app
 flutter pub get
-flutter test                        # 544 Tests, laufen ohne Gerät
+flutter test                        # 590 Tests, laufen ohne Gerät
 (cd android && ./gradlew :app:testDebugUnitTest)  # 20 Kotlin-Tests des Preisalarms
 npm run test:data                   # 93 Tests der Datenaufbereitung (aus dem Hauptordner)
 flutter build apk --release --split-per-abi
 # Ergebnis: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```
 
-Die APK wird mit dem Flutter-Debug-Schlüssel signiert — ausreichend zum Selbstinstallieren, für
-den Play Store bräuchte es einen eigenen Signaturschlüssel.
+Signiert wird mit dem Schlüssel, den `android_app/android/key.properties` nennt. Beides liegt nicht im
+Repo, und ohne die Datei bricht der Release-Build ab (Hintergrund in [ENTWICKLUNG.md](ENTWICKLUNG.md)).
+Eine APK mit einem anderen Schlüssel lässt sich nicht über die veröffentlichte App installieren.
 
 ### Daten aktualisieren
 

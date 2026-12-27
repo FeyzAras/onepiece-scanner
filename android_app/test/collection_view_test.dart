@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onepiece_scanner/angaben.dart';
 import 'package:onepiece_scanner/card_model.dart';
 import 'package:onepiece_scanner/card_versions.dart';
 import 'package:onepiece_scanner/collection_store.dart';
@@ -64,7 +65,11 @@ void main() {
   tearDown(() =>
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(linkKanal, null));
 
-  Future<void> aufbauen(WidgetTester tester, List<CollectionEntry> eintraege, {Map<String, int> wahl = const {}}) async {
+  Future<void> aufbauen(WidgetTester tester, List<CollectionEntry> eintraege,
+      {Map<String, int> wahl = const {}, VersionsDaten? daten}) async {
+    final v = daten ?? versionen;
+    // Ein Kartenblatt vom vorigen Aufbau laege sonst noch darueber
+    await tester.pumpWidget(const SizedBox());
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -72,7 +77,7 @@ void main() {
     gewaehlt = [];
     double preis(OpCard k) {
       final w = wahl[k.id];
-      if (w != null) return versionen.produkt(k.baseId, w)!.preis;
+      if (w != null) return v.produkt(k.baseId, w)!.preis;
       return k.price?.amount ?? 0;
     }
 
@@ -84,12 +89,13 @@ void main() {
           folders: const [ScanFolder(id: 'default', name: 'Meine Sammlung')],
           onEntfernen: (_) {},
           onEinsDazu: (_, _) {},
+          onAngaben: (_) {},
           onSwitchArtwork: (e, r, {bool wahlZuruecksetzen = false}) => umgestellt.add((e, r, wahlZuruecksetzen)),
           variantsOf: (_) => [parallele, normal],
           onManageFolders: () {},
           onImport: () {},
           priceOf: preis,
-          versionenVon: (k) => versionen.von(k.baseId),
+          versionenVon: (k) => v.von(k.baseId),
           wahlVon: (k) => wahl[k.id],
           onWaehleVersion: (k, v) => gewaehlt.add((k, v)),
           priceAsOf: '2026-11-24',
@@ -157,6 +163,23 @@ void main() {
     await tester.tap(find.text('Alle 3'));
     await tester.pumpAndSettle();
     expect(umgestellt.single.$1, hasLength(3));
+  });
+
+  testWidgets('japanische Karte, aber englische Version: ein Hinweis, bis die richtige gewaehlt ist', (tester) async {
+    final mitJapan = VersionsDaten.parse('''
+{"asOf":"2026-11-24","ausgaben":{"6492":"The World's Strongest Warriors","7001":"The World's Strongest Warriors (Non-English)"},
+ "versionen":{"OP17-040":[[904022,6492,16,[0]],[700001,7001,40]]}}
+''')!;
+    final hinweis = find.textContaining('Du hast diese Karte auf Japanisch.');
+    final ja = eintrag(normal).mit(angaben: const Angaben(sprache: Sprache.ja));
+    await aufbauen(tester, [ja], daten: mitJapan);
+    expect(hinweis, findsOneWidget);
+    await aufbauen(tester, [ja], daten: mitJapan, wahl: const {'OP17-040': 700001});
+    expect(hinweis, findsNothing);
+    await aufbauen(tester, [eintrag(normal)], daten: mitJapan);
+    expect(hinweis, findsNothing);
+    await aufbauen(tester, [ja]);
+    expect(hinweis, findsNothing, reason: 'ohne Non-English-Ausgabe gibt es nichts zu waehlen');
   });
 
   testWidgets('eigene Wahl wird angezeigt und laesst sich zuruecksetzen', (tester) async {
@@ -233,6 +256,7 @@ void main() {
           folders: const [ScanFolder(id: 'default', name: 'Meine Sammlung')],
           onEntfernen: (_) {},
           onEinsDazu: (_, _) {},
+          onAngaben: (_) {},
           onSwitchArtwork: (_, _, {bool wahlZuruecksetzen = false}) {},
           variantsOf: (_) => [normal, parallele, ohnePreis],
           onManageFolders: () {},

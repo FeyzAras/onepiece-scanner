@@ -77,7 +77,7 @@ void main() {
 
     test('Ordner-ID wird mitgeschrieben, nicht nur der Name', () {
       final z = zeilen(csv([eintrag(karte('OP01-001'), folder: 'f2')]));
-      expect(z[1].split(';')[13], 'f2');
+      expect(z[1].split(';')[16], 'f2');
     });
 
     test('Alt-Art wird ausgewiesen', () {
@@ -85,19 +85,19 @@ void main() {
         eintrag(karte('OP01-001')),
         eintrag(karte('OP01-001-ALT', alt: true)),
       ]));
-      final werte = {for (final zeile in z.skip(1)) zeile.split(';')[0]: zeile.split(';')[12]};
+      final werte = {for (final zeile in z.skip(1)) zeile.split(';')[0]: zeile.split(';')[15]};
       expect(werte['OP01-001'], 'nein');
       expect(werte['OP01-001-ALT'], 'ja');
     });
 
     test('die gewaehlte Preisversion wird mitgeschrieben', () {
       final z = zeilen(csv([eintrag(karte('OP01-001'))], choiceOf: (_) => 4));
-      expect(z[1].split(';')[14], '4');
+      expect(z[1].split(';')[17], '4');
     });
 
     test('ohne gewaehlte Version bleibt die Spalte leer', () {
       final z = zeilen(csv([eintrag(karte('OP01-001'))]));
-      expect(z[1].split(';')[14], '');
+      expect(z[1].split(';')[17], '');
     });
 
     test('Semikolon und Anfuehrungszeichen im Namen werden gequotet', () {
@@ -111,7 +111,7 @@ void main() {
         eintrag(karte('OP02-002'), how: 'import'),
         eintrag(karte('OP03-003'), how: 'number'),
       ]));
-      final werte = {for (final zeile in z.skip(1)) zeile.split(';')[0]: zeile.split(';')[10]};
+      final werte = {for (final zeile in z.skip(1)) zeile.split(';')[0]: zeile.split(';')[13]};
       expect(werte['OP01-001'], 'Nummer + Name');
       expect(werte['OP02-002'], 'Importiert');
       expect(werte['OP03-003'], 'Nummer');

@@ -94,6 +94,12 @@ App, geht sie aus.
 Papierkorb) sie gleich wieder heraus. Mit **✕** blendest du die Leiste aus, beim nächsten Scan ist
 sie wieder da.
 
+**Welche Sprache, welcher Zustand?** Unten links steht **Neue Karten** (ab Version 0.20.0). Tippe darauf
+und stelle ein, was du gerade scannst, etwa „Deutsch · NM". Das gilt für jede neue Karte, bis du es
+änderst, und für jedes Spiel getrennt. Weicht eine einzelne Karte ab, tippst du in der Leiste der zuletzt
+gescannten Karte auf die Zeile mit Sprache und Zustand. Mehr dazu unter
+[Sprache und Zustand](#sprache-und-zustand-ab-version-0200).
+
 Die Kamera läuft nur, solange der Reiter **Scannen** offen ist. Wechselst du in die Sammlung, geht
 sie aus — bis Version 0.12 lief sie weiter und konnte dabei unbemerkt Karten aufnehmen, die gerade
 im Bild lagen.
@@ -159,7 +165,9 @@ Kartengitter mit Bild, Name, Nummer und Preis.
 | **Sortierung** | Zuletzt gescannt, Name, Set (OP13, OP14, OP17 …) oder Preis |
 | **Preisänderungen** | Welche deiner Karten teurer oder günstiger wurden, und der Preisalarm (siehe [Preisänderungen](#welche-karten-teurer-oder-günstiger-wurden-ab-version-0150)) |
 | **Exportieren** | Sammlung oder einen Ordner als Datei speichern — für Cardmarket, Excel oder als Sicherung |
-| **Auswählen** | Mehrere Karten markieren und auf einmal entfernen (siehe [unten](#mehrere-karten-entfernen-und-zurückholen-ab-version-0170)) |
+| **Auswählen** | Mehrere Karten markieren: auf die Tauschliste setzen, Sprache und Zustand eintragen oder entfernen (siehe [unten](#mehrere-karten-entfernen-und-zurückholen-ab-version-0170)) |
+| **Tauschliste** | Deine Karten zum Tauschen, mit Wert (siehe [Tauschliste](#tauschliste-ab-version-0200)). Der Knopf erscheint, sobald eine Karte darauf steht; über **⋮** kommst du immer hin |
+| **⇄** auf dem Bild | Mindestens ein Exemplar steht auf der Tauschliste |
 | **Gelöscht** | Der Verlauf der entfernten Karten, mit Zurückholen |
 
 Auf eine Karte tippen öffnet die Details: Preis mit Stand, Effekttext, Anzahl zum Ändern mit
@@ -169,6 +177,48 @@ Nummer mehrfach gibt, **alle Motive und alle Cardmarket-Versionen zum Auswählen
 öffnet die Cardmarket-Seite deiner Version, nur mit Verkäufern aus Deutschland (siehe
 [Angebote aus Deutschland](#angebote-aus-deutschland-ansehen-ab-version-0160)). Auf das Bild
 tippen zeigt es im **Vollbild**, dort lässt es sich mit zwei Fingern vergrößern.
+
+### Sprache und Zustand (ab Version 0.20.0)
+
+Jedes Exemplar kann eine eigene Sprache und einen eigenen Zustand haben. Beides ist freiwillig. Karten von
+früher haben keine Angabe, bis du eine einträgst.
+
+| Wo | Was |
+| --- | --- |
+| Scannen, **Neue Karten** unten links | Vorgabe für alles, was du ab jetzt scannst oder von Hand hinzufügst |
+| Scannen, Leiste der zuletzt gescannten Karte | Nur diese Karte ändern, samt der mit **+** dazugelegten |
+| Sammlung → eine Karte antippen | Gleiche Exemplare stehen in einer Zeile, etwa „2× Deutsch · NM". Antippen ändert sie; mit **−** und **+** stellst du ein, für wie viele |
+| Sammlung → **Auswählen** → **Sprache, Zustand** | Viele Karten auf einmal. Was du nicht antippst, bleibt bei jeder Karte, wie es ist |
+
+**Die Zustände** sind die von Cardmarket: MT (Mint), NM (Near Mint), EX (Excellent), GD (Good), LP (Light
+Played), PL (Played), PO (Poor). Beim Antippen steht darunter, was die Stufe bedeutet.
+
+**Liest der Scanner die Sprache selbst?** Bei Magic, Pokémon und Lorcana ja, wenn das Kürzel neben der
+Nummer lesbar ist („DE", „EN") oder der deutsche Name dasteht. Das geht dann vor deine Vorgabe. Bei One
+Piece, Dragon Ball und Final Fantasy steht keine Sprache auf der Karte, dort gilt deine Vorgabe.
+
+**Beim Preis ändert sich nichts:** Die App zeigt den Trendpreis von Cardmarket, und der unterscheidet
+weder Sprache noch Zustand. Eine stark bespielte Karte ist also weniger wert, als dort steht. Hast du bei
+One Piece eine japanische Karte, führt Cardmarket sie oft als eigene Version. Die Kartendetails weisen
+dich darauf hin.
+
+### Tauschliste (ab Version 0.20.0)
+
+**Karten auf die Liste setzen:** In den Kartendetails auf **⇄** tippen, oder in der Sammlung mehrere
+**auswählen** und dann **Zum Tauschen**. Bei mehreren Exemplaren fragt die App, wie viele du hergeben
+willst. Die Karten bleiben dabei in deiner Sammlung und in ihrem Ordner.
+
+**Verschicken:** Die Tauschliste öffnen (Knopf in der Sammlung oder **⋮ → Tauschliste**) und auf **Liste
+verschicken** tippen, dann etwa WhatsApp wählen. Verschickt wird ein Text, eine Zeile je Karte:
+
+    2× Nami (OP01-016) · Deutsch · NM – je 0,80 €
+
+Das Symbol oben rechts kopiert denselben Text.
+
+**Getauscht?** Auf der Tauschliste antippen, was weggeht. Unten steht der Wert zusammen, gut zum
+Vergleichen beim Tauschen. **Getauscht** nimmt die Karten aus deiner Sammlung. Sie stehen danach unter
+**Gelöschte Karten**, und die Meldung hat ein paar Sekunden lang **Rückgängig**. Soll eine Karte nur von
+der Liste, aber in der Sammlung bleiben: **Von der Liste**.
 
 ### Mehrere Karten entfernen und zurückholen (ab Version 0.17.0)
 
@@ -240,7 +290,7 @@ Darunter **das Format**:
 
 | Format | Wofür |
 | --- | --- |
-| **Cardmarket-Datei (CSV)** | Eine Zeile je Cardmarket-Version, mit deren Produktnummer, Anzahl, Zustand NM, Sprache und Trendpreis. Für den Bestands-Upload über TCGPowerTools — und die App liest sie selbst wieder ein, samt deiner Versionswahl |
+| **Cardmarket-Datei (CSV)** | Eine Zeile je Cardmarket-Version, mit deren Produktnummer, Anzahl, Zustand, Sprache und Trendpreis. Karten ohne Angabe gelten als NM und englisch. Für den Bestands-Upload über TCGPowerTools — und die App liest sie selbst wieder ein, samt deiner Versionswahl |
 | **Cardmarket-Wunschliste (Text)** | Zeilen wie `4x Nami OP01-016`. Auf Cardmarket unter **Wants** in eine Liste einfügen. Das Kopiersymbol legt sie gleich in die Zwischenablage |
 | **Tabelle für Excel (CSV)** | Alle Spalten auf Deutsch. Öffnet in Excel direkt richtig — Semikolon als Trennzeichen, Komma als Dezimalzeichen, kein Importdialog |
 | **Sicherung (JSON)** | **Die eigentliche Sicherung**: Sammlung, Ordner, Wunschliste, Decks. Nur diese Datei stellt alles verlustfrei wieder her. Sie enthält immer die ganze Sammlung |
@@ -256,7 +306,7 @@ sagt, was drin ist, etwa `onepiece-sammlung-cardmarket-2026-12-19.csv` oder
 > Cardmarkets „Wants".
 
 Die Spalten der Excel-Tabelle: Kartennummer, Name, Set, Seltenheit, Kartentyp, Farbe, Anzahl,
-Einzel- und Gesamtpreis, Ordner, Erkennungsart und Scandatum. Ganz rechts stehen drei technische
+Einzel- und Gesamtpreis, Ordner, Sprache, Zustand, „Zum Tauschen", Erkennungsart und Scandatum. Ganz rechts stehen drei technische
 Spalten (Alt-Art, Ordner-ID, gewählte Cardmarket-Version) — die braucht die App beim
 Wiedereinlesen, im Alltag kannst du sie ignorieren.
 
@@ -317,8 +367,10 @@ Zwei Wege hinein: **Datei auswählen** oder **Text einfügen** (für Decklisten 
 Falls doch etwas schiefgeht: Direkt nach dem Import steht **Rückgängig** in der Meldung, und
 solange kein zweiter Import hinterherkommt, auch dauerhaft unten im Import-Fenster.
 
-**Was aus Cardmarket nicht mitkommt:** Zustand, Sprache, Folierung und deine eigenen
-Verkaufspreise — dafür hat die App kein Feld. Die Karten selbst werden über die Produktnummer
+**Sprache und Zustand** übernimmt die App seit Version 0.20.0, aus der Cardmarket-Datei ebenso wie aus den
+Dateien anderer Sammel-Apps. Kennt sie einen Wert nicht, sagt sie es in der Vorschau.
+
+**Was aus Cardmarket nicht mitkommt:** deine eigenen Verkaufspreise — dafür hat die App kein Feld. Die Karten selbst werden über die Produktnummer
 zugeordnet und treffen damit genau die richtige Druckvariante. Ist das nicht die Version, die die
 App von sich aus nehmen würde, merkt sie sich deine Version — die Meldung nach dem Einlesen sagt,
 bei wie vielen Karten.
@@ -326,7 +378,8 @@ bei wie vielen Karten.
 ### Japanische Karten
 
 Japanische Karten funktionieren ohne Zusatzschritt — die Kartennummer ist auch dort in
-lateinischer Schrift aufgedruckt und wird normal erkannt.
+lateinischer Schrift aufgedruckt und wird normal erkannt. Dass sie japanisch sind, sieht die App
+nicht: Stelle beim Scannen unter **Neue Karten** „Japanisch" ein.
 
 Zusätzlich sind **115 Karten im Katalog, die nie auf Englisch erschienen sind** (vor allem Promos
 und Starter-Deck-Karten). Die sind in den Kartendetails mit „nur auf Japanisch erschienen"

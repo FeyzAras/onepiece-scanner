@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'angaben.dart';
 import 'my_decks.dart';
 import 'spiel.dart';
 
@@ -30,13 +31,26 @@ class StoredScan {
   final String how;
   final DateTime at;
 
-  StoredScan({required this.cardId, required this.folderId, required this.how, required this.at});
+  /// Sprache, Zustand, zum Tauschen. Seit v0.20.
+  final Angaben angaben;
+
+  StoredScan({
+    required this.cardId,
+    required this.folderId,
+    required this.how,
+    required this.at,
+    this.angaben = Angaben.leer,
+  });
+
+  StoredScan inOrdner(String folderId) =>
+      StoredScan(cardId: cardId, folderId: folderId, how: how, at: at, angaben: angaben);
 
   Map<String, dynamic> toJson() => {
         'id': cardId,
         'folder': folderId,
         'how': how,
         'at': at.millisecondsSinceEpoch,
+        ...angaben.toJson(),
       };
 
   static StoredScan? fromJson(Map<String, dynamic> j) {
@@ -47,6 +61,7 @@ class StoredScan {
       folderId: (j['folder'] ?? CollectionStore.defaultFolderId) as String,
       how: (j['how'] ?? 'number') as String,
       at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num?)?.toInt() ?? 0),
+      angaben: Angaben.fromJson(j),
     );
   }
 }

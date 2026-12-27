@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'angaben.dart';
 import 'card_model.dart';
 import 'card_versions.dart';
 import 'collection_store.dart';
@@ -40,9 +41,9 @@ extension ExportFormatInfo on ExportFormat {
       : beschreibung;
 
   String get beschreibung => switch (this) {
-        ExportFormat.cardmarket => 'Mit Cardmarket-Produktnummer je Version, Anzahl, Zustand NM, Sprache '
-            'und Trendpreis. Für den Bestands-Upload über TCGPowerTools (Cardmarket-Partner) '
-            'und zum Wiedereinlesen in diese App.',
+        ExportFormat.cardmarket => 'Mit Cardmarket-Produktnummer je Version, Anzahl, Zustand, Sprache '
+            'und Trendpreis. Karten ohne Angabe gelten als NM und englisch. Für den Bestands-Upload '
+            'über TCGPowerTools (Cardmarket-Partner) und zum Wiedereinlesen in diese App.',
         ExportFormat.wunschliste => 'Zeilen wie „4x Nami OP01-016" – auf Cardmarket unter Wants in eine '
             'Liste einfügen. Ohne Versionsangabe.',
         ExportFormat.tabelle => 'Alle Spalten auf Deutsch, öffnet sich direkt richtig in Excel.',
@@ -97,6 +98,9 @@ class CollectionExport {
     'Einzelpreis',
     'Gesamtpreis',
     'Ordner',
+    'Sprache',
+    'Zustand',
+    'Zum Tauschen',
     'Erkannt über',
     'Zuletzt gescannt',
     // Technische Spalten ganz rechts, damit links alles lesbar bleibt
@@ -143,6 +147,9 @@ class CollectionExport {
         _money(einzel),
         _money(einzel * anzahl),
         _escape(folderName(gruppe.first.folderId)),
+        gruppe.first.angaben.sprache?.label ?? '',
+        gruppe.first.angaben.zustand?.code ?? '',
+        gruppe.first.angaben.tausch ? 'ja' : '',
         _escape(_howLabel(gruppe.first.how)),
         _escape(_date(letzter)),
         card.alt && !card.foil ? 'ja' : 'nein',
@@ -154,15 +161,15 @@ class CollectionExport {
     return buffer.toString();
   }
 
-  /// Fasst zu einer Zeile zusammen, was wirklich gleich ist: gleiche Karte,
-  /// gleicher Ordner, gleiche Erkennungsart.
+  /// Fasst zu einer Zeile zusammen, was wirklich gleich ist: gleiche Karte, gleicher
+  /// Ordner, gleiche Erkennungsart, gleiche Angaben.
   ///
   /// Nur nach der Karten-ID zu gruppieren waere falsch - dieselbe Karte kann in
   /// mehreren Ordnern liegen, und beim Zusammenfassen wuerde ein Ordner verschwinden.
   static List<List<CollectionEntry>> _group(List<CollectionEntry> entries) {
-    final map = <String, List<CollectionEntry>>{};
+    final map = <(String, String, String, Angaben), List<CollectionEntry>>{};
     for (final e in entries) {
-      map.putIfAbsent('${e.card.id}\u0000${e.folderId}\u0000${e.how}', () => []).add(e);
+      map.putIfAbsent((e.card.id, e.folderId, e.how, e.angaben), () => []).add(e);
     }
     final gruppen = map.values.toList();
     gruppen.sort((a, b) {
@@ -216,8 +223,8 @@ class CollectionExport {
     'comment',
   ];
 
-  /// Eine Zeile je Cardmarket-Angebot: gleiche Produktnummer und Sprache werden
-  /// zusammengezaehlt, auch ueber Ordner hinweg - Cardmarket kennt keine Ordner.
+  /// Eine Zeile je Cardmarket-Angebot: gleiche Produktnummer, Sprache und gleicher Zustand
+  /// werden zusammengezaehlt, auch ueber Ordner hinweg - Cardmarket kennt keine Ordner.
   ///
   /// [versionVon] liefert die geltende Version einer Karte (vom Nutzer gewaehlt oder die
   /// automatische). Ohne Version bleibt die Produktnummer des Katalogs; fehlt auch die,
@@ -230,19 +237,22 @@ class CollectionExport {
   }) {
     // Foil und normal teilen sich bei Magic meist eine Produktnummer - dann entscheidet isFoil
     final mitFoil = spiel.foilName != null;
-    final zeilen = <String, ({OpCard card, KartenVersion? version, int? produkt, String sprache, int anzahl})>{};
+    final zeilen =
+        <String, ({OpCard card, KartenVersion? version, int? produkt, String sprache, String zustand, int anzahl})>{};
     for (final e in entries) {
       final card = e.card;
       final version = versionVon(card);
       final produkt = version?.idProduct ?? card.produktNr;
-      final sprache = cardmarketSprache(card, version);
-      final schluessel = produkt != null ? 'p$produkt|$sprache|${_istFoil(card)}' : 'k${card.id}';
+      final sprache = cardmarketSprache(card, version, e.angaben.sprache);
+      final zustand = (e.angaben.zustand ?? Zustand.nm).code;
+      final schluessel = '${produkt != null ? 'p$produkt|${_istFoil(card)}' : 'k${card.id}'}|$sprache|$zustand';
       final bisher = zeilen[schluessel];
       zeilen[schluessel] = (
         card: bisher?.card ?? card,
         version: bisher?.version ?? version,
         produkt: produkt,
         sprache: sprache,
+        zustand: zustand,
         anzahl: (bisher?.anzahl ?? 0) + 1,
       );
     }
@@ -255,7 +265,9 @@ class CollectionExport {
         final s = a.card.setCode.compareTo(b.card.setCode);
         if (s != 0) return s;
         final n = a.card.baseId.compareTo(b.card.baseId);
-        return n != 0 ? n : a.card.motivIndex.compareTo(b.card.motivIndex);
+        if (n != 0) return n;
+        final m = a.card.motivIndex.compareTo(b.card.motivIndex);
+        return m != 0 ? m : '${a.sprache} ${a.zustand}'.compareTo('${b.sprache} ${b.zustand}');
       });
 
     final buffer = StringBuffer()..writeln([...cardmarketSpalten, if (mitFoil) 'isFoil'].join(','));
@@ -267,7 +279,7 @@ class CollectionExport {
         _komma(z.card.name),
         _komma(z.version == null && !spiel.istOnePiece ? (z.card.produkt ?? '') : cardmarketAusgabe(z.version)),
         _komma(z.card is DruckKarte && spiel.vieleAusgaben ? (z.card as DruckKarte).nr : z.card.baseId),
-        'NM',
+        z.zustand,
         z.sprache,
         preis > 0 ? preis.toStringAsFixed(2) : '',
         '',
@@ -280,12 +292,16 @@ class CollectionExport {
   static bool _istFoil(OpCard card) => card.foil || (card is DruckKarte && card.fassungen == 2);
 
   /// Japanische Drucke fuehrt Cardmarket in eigenen Ausgaben "(Non-English)". Die
-  /// "(Asia Region Legal)"-Auflage ist englisch.
-  static String cardmarketSprache(OpCard card, KartenVersion? version) {
-    if (card.jpOnly) return 'Japanese';
-    if (version != null && version.ausgabe.contains('Non-English')) return 'Japanese';
-    return 'English';
+  /// "(Asia Region Legal)"-Auflage ist englisch. [eigene] ist die Angabe des Nutzers; nur
+  /// "Englisch" kann bei einer solchen Ausgabe nicht stimmen.
+  static String cardmarketSprache(OpCard card, KartenVersion? version, [Sprache? eigene]) {
+    if (card.jpOnly || nichtEnglisch(version)) {
+      return (eigene == null || eigene == Sprache.en ? Sprache.ja : eigene).englisch;
+    }
+    return (eigene ?? Sprache.en).englisch;
   }
+
+  static bool nichtEnglisch(KartenVersion? version) => version?.ausgabe.contains('Non-English') ?? false;
 
   /// Name der Cardmarket-Ausgabe - aber nur, wenn er echt ist. Die Datenaufbereitung
   /// erfindet fuer gemischte Promo-Ausgaben Hilfsnamen ("Promo-Sammlung", "Sonderausgabe

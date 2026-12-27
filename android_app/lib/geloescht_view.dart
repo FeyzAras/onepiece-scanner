@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'angaben.dart';
 import 'card_model.dart';
 import 'collection_store.dart';
 import 'geloescht.dart';
@@ -83,11 +84,12 @@ class GeloeschtSeite extends StatelessWidget {
     );
   }
 
-  /// Gleiche Karten einer Gruppe aus demselben Ordner als eine Zeile mit Anzahl.
+  /// Gleiche Karten einer Gruppe aus demselben Ordner als eine Zeile mit Anzahl. Verschiedene
+  /// Sprachen oder Zustaende bleiben getrennt - man will ja die richtige zurueck.
   static List<List<GeloeschteKarte>> _stapel(List<GeloeschteKarte> gruppe) {
-    final je = <String, List<GeloeschteKarte>>{};
+    final je = <(String, String, Angaben), List<GeloeschteKarte>>{};
     for (final g in gruppe) {
-      je.putIfAbsent('${g.scan.cardId}\u0000${g.scan.folderId}', () => []).add(g);
+      je.putIfAbsent((g.scan.cardId, g.scan.folderId, g.scan.angaben), () => []).add(g);
     }
     return je.values.toList();
   }
@@ -141,6 +143,7 @@ class GeloeschtSeite extends StatelessWidget {
                 Text(
                   [
                     if (karte != null) '${karte.baseId} · ${karte.motivName}',
+                    if (g.scan.angaben.kurz.isNotEmpty) g.scan.angaben.kurz,
                     if (g.ordnerName.isNotEmpty) 'aus „${g.ordnerName}"',
                   ].join(' · '),
                   maxLines: 1,

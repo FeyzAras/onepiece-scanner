@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'angaben.dart';
 import 'card_model.dart';
 import 'image_hash.dart';
 
@@ -29,6 +30,12 @@ class MatchResult {
   /// Je hoeher, desto mehr passt zusammen. Nur zum Vergleich zweier Treffer derselben Karte.
   final int punkte;
 
+  /// Sprache der Karte, soweit sie zu lesen war - am aufgedruckten Kuerzel oder am Namen.
+  final Sprache? sprache;
+
+  /// false, wenn nur der englische Name dafuer spricht, siehe [Angaben.gelesen].
+  final bool spracheSicher;
+
   const MatchResult(
     this.card,
     this.nameConfirmed,
@@ -36,7 +43,12 @@ class MatchResult {
     this.artwork, {
     this.sicher = true,
     this.punkte = 0,
+    this.sprache,
+    this.spracheSicher = false,
   });
+
+  MatchResult mitSprache(Sprache s, {required bool sicher}) => MatchResult(card, nameConfirmed, variants, artwork,
+      sicher: this.sicher, punkte: punkte, sprache: s, spracheSicher: sicher);
 
   String get how => !sicher
       ? 'name'

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'angaben.dart';
 import 'card_model.dart';
 import 'widgets.dart';
 
@@ -71,6 +72,10 @@ class ZuletztGescannt extends StatelessWidget {
   /// immer von der Karte ablesen laesst. Null = kein Knopf.
   final VoidCallback? onAusgabe;
 
+  /// Sprache und Zustand dieser Karte, und der Weg, sie zu aendern.
+  final Angaben angaben;
+  final VoidCallback? onAngaben;
+
   const ZuletztGescannt({
     super.key,
     required this.karte,
@@ -79,7 +84,30 @@ class ZuletztGescannt extends StatelessWidget {
     required this.onMinus,
     required this.onSchliessen,
     this.onAusgabe,
+    this.angaben = Angaben.leer,
+    this.onAngaben,
   });
+
+  /// Antippbare Zeile unter dem Namen.
+  Widget _wahl(String text, String hinweis, VoidCallback onTap, {Color farbe = kGold}) => Tooltip(
+        message: hinweis,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(text,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: farbe)),
+                ),
+                Icon(Icons.arrow_drop_down, size: 18, color: farbe),
+              ],
+            ),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -108,29 +136,11 @@ class ZuletztGescannt extends StatelessWidget {
                   Text('${karte.baseId} · ${karte.motivName}',
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: kDim))
                 else
-                  Tooltip(
-                    message: 'Andere Ausgabe wählen',
-                    child: InkWell(
-                      onTap: onAusgabe,
-                      borderRadius: BorderRadius.circular(6),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 5),
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                [karte.baseId, if (karte.alt) karte.motivName, karte.produkt ?? ''].join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 11, color: kGold),
-                              ),
-                            ),
-                            const Icon(Icons.arrow_drop_down, size: 18, color: kGold),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                  _wahl([karte.baseId, if (karte.alt) karte.motivName, karte.produkt ?? ''].join(' · '),
+                      'Andere Ausgabe wählen', onAusgabe!),
+                if (onAngaben != null)
+                  _wahl(angaben.kurz.isEmpty ? 'Sprache, Zustand' : angaben.kurz, 'Sprache und Zustand ändern', onAngaben!,
+                      farbe: angaben.kurz.isEmpty ? kDim : kGold),
               ],
             ),
           ),

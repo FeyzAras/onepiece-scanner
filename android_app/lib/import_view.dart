@@ -339,6 +339,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   List<Widget> _vorschau(ImportResult r) {
     final wert = r.treffer.fold<double>(
         0, (s, z) => s + widget.priceOf(z.card!) * z.anzahl);
+    final mitAngaben = r.treffer.where((z) => z.angaben.kurz.isNotEmpty).fold<int>(0, (s, z) => s + z.anzahl);
 
     return [
       // --- Kopf: erkanntes Format, umschaltbar ---
@@ -391,7 +392,7 @@ class _ImportSheetState extends State<_ImportSheet> {
         ),
       ])),
       if (r.kartenAnzahl > 0)
-        Text('geschätzter Wert ${formatEuro(wert)}',
+        Text('geschätzter Wert ${formatEuro(wert)}${mitAngaben > 0 ? ' · $mitAngaben mit Sprache oder Zustand' : ''}',
             style: const TextStyle(fontSize: 11.5, color: kDim)),
       const SizedBox(height: 10),
 

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onepiece_scanner/angaben.dart';
 import 'package:onepiece_scanner/anzahl_regler.dart';
 import 'package:onepiece_scanner/card_model.dart';
 import 'package:onepiece_scanner/collection_store.dart';
 import 'package:onepiece_scanner/collection_view.dart';
+
+import 'hilfe/schrift.dart';
 
 /// Mehrere Karten auf einmal entfernen und Exemplare mit Plus und Minus - in Handygroesse.
 void main() {
@@ -13,12 +16,13 @@ void main() {
   final nami = karte('OP01-016', 'Nami');
   final luffy = karte('OP01-003', 'Luffy');
 
-  CollectionEntry e(OpCard k, int tag, {String ordner = 'default'}) =>
-      CollectionEntry(card: k, folderId: ordner, how: 'number', at: DateTime(2026, 12, tag));
+  CollectionEntry e(OpCard k, int tag, {String ordner = 'default', Angaben angaben = Angaben.leer}) =>
+      CollectionEntry(card: k, folderId: ordner, how: 'number', at: DateTime(2026, 12, tag), angaben: angaben);
 
   late List<CollectionEntry> bestand;
   late List<List<CollectionEntry>> entfernt;
   late int geloeschteGeoeffnet;
+  late int tauschlisteGeoeffnet;
 
   Future<void> aufbauen(WidgetTester tester, List<CollectionEntry> eintraege, {int geloescht = 0, double schrift = 1}) async {
     tester.view.physicalSize = const Size(1080, 2340);
@@ -27,6 +31,7 @@ void main() {
     bestand = eintraege;
     entfernt = [];
     geloeschteGeoeffnet = 0;
+    tauschlisteGeoeffnet = 0;
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
       builder: (context, child) => MediaQuery(
@@ -47,6 +52,13 @@ void main() {
             }),
             onEinsDazu: (k, ordner) => setState(
                 () => bestand.insert(0, CollectionEntry(card: k, folderId: ordner, how: 'manual', at: DateTime(2026, 12, 26)))),
+            onAngaben: (neu) => setState(() {
+              for (var i = 0; i < bestand.length; i++) {
+                final a = neu[bestand[i]];
+                if (a != null) bestand[i] = bestand[i].mit(angaben: a);
+              }
+            }),
+            onTauschliste: () => tauschlisteGeoeffnet++,
             onGeloeschte: () => geloeschteGeoeffnet++,
             geloeschteAnzahl: geloescht,
             onSwitchArtwork: (_, _, {bool wahlZuruecksetzen = false}) {},
@@ -235,6 +247,139 @@ void main() {
     await tester.tap(find.text('2 Karten entfernen'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  group('Sprache, Zustand, Tauschen', () {
+    setUpAll(echteSchriftLaden);
+    const deutsch = Angaben(sprache: Sprache.de, zustand: Zustand.nm);
+
+    testWidgets('Kartenblatt: gleiche Exemplare je eine Zeile, Pfeil setzt auf die Tauschliste', (tester) async {
+      await aufbauen(tester, [e(nami, 9, angaben: deutsch), e(nami, 5, angaben: deutsch), e(nami, 1)]);
+      await tester.tap(find.text('Nami'));
+      await tester.pumpAndSettle();
+      expect(find.text('Deutsch · NM'), findsOneWidget);
+      expect(find.text('Sprache und Zustand angeben'), findsOneWidget);
+      expect(find.text('2×'), findsOneWidget);
+      await tester.tap(find.byTooltip('Auf die Tauschliste').first);
+      await tester.pumpAndSettle();
+      expect(bestand.map((x) => x.angaben.tausch), [true, true, false]);
+      expect(find.text('zum Tauschen'), findsOneWidget);
+      await tester.tap(find.byTooltip('Von der Tauschliste nehmen'));
+      await tester.pumpAndSettle();
+      expect(bestand.any((x) => x.angaben.tausch), isFalse);
+    });
+
+    testWidgets('Kartenblatt: nur eines von dreien aendern, danach genau dieses entfernen', (tester) async {
+      final neu = e(nami, 9), mitte = e(nami, 5), alt = e(nami, 1);
+      await aufbauen(tester, [neu, mitte, alt]);
+      await tester.tap(find.text('Nami'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sprache und Zustand angeben'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Japanisch'));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        await tester.ensureVisible(find.byTooltip('Eine weniger'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Eine weniger'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Übernehmen'));
+      await tester.pumpAndSettle();
+      expect(bestand.map((x) => x.angaben.sprache), [Sprache.ja, null, null]);
+      expect(find.text('Japanisch'), findsOneWidget, reason: 'das Kartenblatt zeigt die neue Zeile');
+
+      await tester.tap(find.text('Japanisch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Entfernen'));
+      await tester.pumpAndSettle();
+      expect(entfernt.single.single.angaben.sprache, Sprache.ja);
+      expect(bestand, [mitte, alt]);
+      expect(find.text('In deiner Sammlung'), findsOneWidget, reason: 'zwei sind noch da');
+    });
+
+    testWidgets('mehrere zusammen: Sprache setzen, der Zustand bleibt je Karte', (tester) async {
+      await aufbauen(tester, [e(zoro, 5, angaben: const Angaben(zustand: Zustand.gd)), e(nami, 4, angaben: deutsch)]);
+      await tester.longPress(find.text('Zoro'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Alle'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sprache, Zustand'));
+      await tester.pumpAndSettle();
+      expect(find.text('Zustand · verschieden, bleibt so'), findsOneWidget);
+      await tester.tap(find.text('Englisch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Übernehmen'));
+      await tester.pumpAndSettle();
+      expect(bestand.map((x) => x.angaben.kurz), ['Englisch · GD', 'Englisch · NM']);
+      expect(find.textContaining('ausgewählt'), findsNothing);
+    });
+
+    testWidgets('mehrere anbieten: gefragt wird nach der Anzahl, schon Angebotene zaehlen mit', (tester) async {
+      await aufbauen(tester, [e(nami, 9), e(nami, 5, angaben: const Angaben(tausch: true)), e(nami, 1), e(zoro, 4)]);
+      expect(find.text('Tauschliste · 1'), findsOneWidget);
+      await tester.longPress(find.text('Zoro'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Alle'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Zum Tauschen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Eine weniger'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('3 Karten anbieten'));
+      await tester.pumpAndSettle();
+      expect(bestand.map((x) => (x.card.name, x.angaben.tausch)),
+          [('Nami', true), ('Nami', true), ('Nami', false), ('Zoro', true)]);
+      expect(entfernt, isEmpty);
+      expect(find.text('3 Karten auf der Tauschliste.'), findsOneWidget);
+      await tester.tap(find.text('Ansehen'));
+      expect(tauschlisteGeoeffnet, 1);
+    });
+
+    testWidgets('stehen alle markierten schon darauf, nimmt der Knopf sie herunter', (tester) async {
+      await aufbauen(tester, [e(nami, 9, angaben: deutsch.mitTausch(true)), e(zoro, 4)]);
+      await tester.longPress(find.text('Nami'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nicht tauschen'));
+      await tester.pumpAndSettle();
+      expect(bestand.first.angaben, deutsch);
+      expect(find.text('1 Karte von der Tauschliste genommen.'), findsOneWidget);
+    });
+
+    testWidgets('grosse Schrift: Kartenblatt, Auswahl und Leiste passen auf 360 dp', (tester) async {
+      const lang = Angaben(sprache: Sprache.zhs, zustand: Zustand.nm, tausch: true);
+      await aufbauen(tester, [e(nami, 4, angaben: lang), e(nami, 3), e(zoro, 2)], schrift: 1.4);
+      await tester.tap(find.text('Nami'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'Kartenblatt');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('Nami'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'Auswahl');
+      await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(360, 780), textScaler: TextScaler.linear(1.4)),
+          child: Scaffold(
+            body: Center(
+              child: ZuletztGescannt(
+                karte: karte('OP12-061', 'Donquixote Rosinante mit langem Namen'),
+                anzahl: 12,
+                onPlus: () {},
+                onMinus: () {},
+                onSchliessen: () {},
+                onAusgabe: () {},
+                angaben: lang,
+                onAngaben: () => tauschlisteGeoeffnet++,
+              ),
+            ),
+          ),
+        ),
+      ));
+      expect(tester.takeException(), isNull, reason: 'Leiste');
+      await tester.tap(find.byTooltip('Sprache und Zustand ändern'));
+      expect(tauschlisteGeoeffnet, 1);
+    });
   });
 
   testWidgets('Leiste im Scanner: Plus, Minus, Ausblenden', (tester) async {

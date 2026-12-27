@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onepiece_scanner/angaben.dart';
 import 'package:onepiece_scanner/collection_export.dart';
 import 'package:onepiece_scanner/collection_import.dart';
 import 'package:onepiece_scanner/collection_store.dart';
@@ -32,6 +33,23 @@ void main() {
       expect(karten(r), [('NEO-266-FOIL', 2), ('CMM-396', 1), ('CMM-396', 1), (null, 1)]);
       expect(r.zeilen[2].hinweis, contains('neueste Ausgabe'));
       expect(r.warnungen.join(' '), contains('keine Ausgabe'));
+    });
+
+    test('Sprache und Zustand aus Dateien anderer Apps', () {
+      final r = lies('mtg', 'Name,Set code,Collector number,Foil,Quantity,Condition,Language\n'
+          'Sol Ring,CMM,396,normal,1,near_mint,de\n'
+          'Sol Ring,CMM,396,normal,2,Lightly Played,Japanese\n'
+          'Sol Ring,CMM,396,normal,1,,\n'
+          'Sol Ring,CMM,396,normal,1,BGS 9,en');
+      expect(r.zeilen.map((z) => z.angaben), const [
+        Angaben(sprache: Sprache.de, zustand: Zustand.nm),
+        Angaben(sprache: Sprache.ja, zustand: Zustand.ex),
+        Angaben.leer,
+        Angaben(sprache: Sprache.en),
+      ]);
+      expect(r.warnungen.where((w) => w.contains('nicht kennt')), hasLength(1));
+      expect(lies('mtg', 'idProduct;idLanguage;Condition;Amount\n600001;3;EX;3').zeilen.single.angaben,
+          const Angaben(sprache: Sprache.de, zustand: Zustand.ex));
     });
 
     test('Cardmarkets Bestandsexport ueber die Produktnummer', () {

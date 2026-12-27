@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onepiece_scanner/angaben.dart';
 import 'package:onepiece_scanner/card_matcher.dart';
 import 'package:onepiece_scanner/card_model.dart';
 import 'package:onepiece_scanner/card_versions.dart';
@@ -36,8 +37,8 @@ void main() {
     );
   }
 
-  CollectionEntry eintrag(OpCard k, {String ordner = 'default'}) =>
-      CollectionEntry(card: k, folderId: ordner, how: 'number', at: DateTime(2026, 12, 19));
+  CollectionEntry eintrag(OpCard k, {String ordner = 'default', Angaben angaben = Angaben.leer}) =>
+      CollectionEntry(card: k, folderId: ordner, how: 'number', at: DateTime(2026, 12, 19), angaben: angaben);
 
   final versionen = VersionsDaten.parse('''
 {"asOf":"2026-12-19",
@@ -93,6 +94,43 @@ void main() {
       expect(CollectionExport.cardmarketSprache(nami, versionen.produkt('OP01-016', 700001)), 'Japanese');
       expect(CollectionExport.cardmarketSprache(normal, versionen.produkt('OP17-040', 904855)), 'English',
           reason: 'Asia Region Legal ist englisch');
+      final nichtEnglisch = versionen.produkt('OP01-016', 700001);
+      expect(CollectionExport.cardmarketSprache(nami, nichtEnglisch, Sprache.ko), 'Korean');
+      expect(CollectionExport.cardmarketSprache(nami, nichtEnglisch, Sprache.en), 'Japanese',
+          reason: 'eine Non-English-Ausgabe ist nicht englisch');
+      expect(CollectionExport.cardmarketSprache(nami, null, Sprache.zhs), 'Simplified Chinese');
+    });
+
+    test('Sprache und Zustand je Exemplar: eigene Zeilen, ohne Angabe NM und Englisch', () {
+      const deutsch = Angaben(sprache: Sprache.de, zustand: Zustand.ex);
+      final text = cardmarket([
+        eintrag(nami),
+        eintrag(nami, angaben: deutsch),
+        eintrag(nami, angaben: deutsch.mitTausch(true)),
+        eintrag(nami, angaben: const Angaben(sprache: Sprache.en, zustand: Zustand.nm)),
+      ]);
+      expect(zeilen(text).skip(1), ['300001,2,Nami,,OP01-016,NM,English,0.80,', '300001,2,Nami,,OP01-016,EX,German,0.80,']);
+      final r = CollectionImport.read(text, matcher: CardMatcher([nami]), versionen: versionen);
+      expect(r.treffer.map((z) => (z.anzahl, z.angaben)),
+          [(2, const Angaben(sprache: Sprache.en, zustand: Zustand.nm)), (2, deutsch)]);
+    });
+
+    test('unsere Tabelle: Angaben hin und zurueck, die Raender bleiben', () {
+      const deutsch = Angaben(sprache: Sprache.de, zustand: Zustand.ex, tausch: true);
+      final text = CollectionExport.buildCsv(
+        entries: [eintrag(nami, angaben: deutsch), eintrag(nami), eintrag(nami)],
+        folderName: (_) => 'Meine Sammlung',
+        priceOf: (_) => 0.8,
+      );
+      final kopf = zeilen(text).first.replaceFirst('\uFEFF', '');
+      expect(kopf, startsWith('Kartennummer;Name;Set;'));
+      expect(kopf, contains(';Ordner;Sprache;Zustand;Zum Tauschen;'));
+      expect(kopf, endsWith(';Alt-Art;Ordner-ID;Preiswahl'));
+      expect(text, contains(';Deutsch;EX;ja;'));
+      final r = CollectionImport.read(text, matcher: CardMatcher([nami]));
+      expect(r.format, ImportFormat.eigeneCsv);
+      expect({for (final z in r.treffer) z.angaben: z.anzahl}, {deutsch: 1, Angaben.leer: 2});
+      expect(r.warnungen, isEmpty);
     });
 
     test('Hilfsnamen der Datenaufbereitung werden nicht als Ausgabe ausgegeben', () {
