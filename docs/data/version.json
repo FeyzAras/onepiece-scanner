@@ -1,24 +1,23 @@
 {
-    "version":  "0.20.0",
-    "versionCode":  4000,
+    "version":  "0.21.0",
+    "versionCode":  4100,
     "released":  "2026-12-27",
     "minSdk":  24,
     "abi":  "arm64-v8a",
     "apk":  {
-                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.20.0/onepiece-scanner-arm64.apk",
-                "bytes":  42013169,
-                "sha256":  "823abd6a763bd024fccc14ae3c67b1771a9ed8485fa6f3e759dbb887281ff7e6"
+                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.21.0/onepiece-scanner-arm64.apk",
+                "bytes":  42160813,
+                "sha256":  "baaef2cceab9d27b26038a7a81316b854e2bf18c57f3db2cf2b544d9c1e187db"
             },
     "notes":  [
-                  "Sprache und Zustand je Karte: Im Scanner unter „Neue Karten“ einmal einstellen, was du gerade scannst, zum Beispiel „Deutsch · NM“. In der Sammlung änderst du es für einzelne Karten oder für viele auf einmal",
-                  "Bei Magic, Pokémon und Lorcana liest der Scanner die Sprache mit, wenn das Kürzel oder der deutsche Name auf der Karte lesbar ist",
-                  "Tauschliste: Karten mit ⇄ markieren, die Liste mit Preisen zum Beispiel per WhatsApp verschicken und getauschte Karten mit einem Tipp austragen. Beim Antippen siehst du den Wert zusammen",
-                  "Der Cardmarket-Export enthält jetzt Sprache und Zustand jeder Karte. Ohne Angabe gelten wie bisher Near Mint und Englisch",
-                  "Beim Einlesen einer Liste kommen Sprache und Zustand mit, auch aus Dateien anderer Sammel-Apps",
-                  "„Auf Anzahl auffüllen“ rechnet richtig, wenn dieselbe Karte in mehreren Zeilen der Liste steht",
-                  "Deine Sammlung bleibt, wie sie ist. Karten von früher haben noch keine Angabe zu Sprache und Zustand",
-                  "Der Preis ist weiter der Cardmarket-Trend, und der unterscheidet weder Sprache noch Zustand",
-                  "Bei One Piece, Dragon Ball und Final Fantasy liest der Scanner die Sprache nicht, dort gilt deine Einstellung"
+                  "Automatische Sicherung: Auf der Startseite einmal einen Ordner auswählen. Danach legt die App nach jeder Änderung selbst eine Datei je Spiel ab, sobald du sie verlässt. Ohne Konto",
+                  "Zurückholen mit einem Tipp, auch nach einer Neuinstallation oder auf einem neuen Handy: denselben Ordner auswählen, fertig",
+                  "Zielpreis je Karte: In den Kartendetails oder auf der Wunschliste einen Betrag setzen. Du bekommst eine Mitteilung, wenn die Karte höchstens oder mindestens so viel kostet. Das geht auch für Karten, die du noch nicht hast",
+                  "„Preisänderungen“ zeigt alle deine Zielpreise, die erreichten zuerst",
+                  "Die Seite ist auch ohne eigene Karten erreichbar, wenn du Zielpreise gesetzt hast",
+                  "Android sperrt die oberste Ebene des Speichers und den Ordner „Download“ selbst. Nimm einen Unterordner, zum Beispiel in „Documents“",
+                  "Ein Ordner im Handy hilft nicht, wenn das Handy weg ist. Dagegen hilft eine SD-Karte oder ein Ordner, den eine Cloud-App abgleicht",
+                  "Zielpreise richten sich nach dem Cardmarket-Trend, nicht nach dem günstigsten Angebot. Neue Preise gibt es einmal am Tag"
               ],
     "mandatory":  false
 }
