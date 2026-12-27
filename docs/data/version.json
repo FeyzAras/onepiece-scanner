@@ -1,27 +1,25 @@
 {
-    "version":  "0.18.0",
-    "versionCode":  3800,
-    "released":  "2026-12-26",
+    "version":  "0.19.0",
+    "versionCode":  3900,
+    "released":  "2026-12-27",
     "minSdk":  24,
     "abi":  "arm64-v8a",
     "apk":  {
-                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.18.0/onepiece-scanner-arm64.apk",
-                "bytes":  41527492,
-                "sha256":  "713fb32c95a15df1cf46519030977865cdf652dc1e1d6a62bbf4b53ce87afe74"
+                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.19.0/onepiece-scanner-arm64.apk",
+                "bytes":  41947381,
+                "sha256":  "ef01c6356e7da2e3811f72dbe73bd8eea70632f6d10957044ac39e8c038ca60f"
             },
     "notes":  [
-                  "Fünf Spiele: Beim Start wählst du One Piece, Magic, Pokémon, Lorcana oder Dragon Ball (Fusion World)",
-                  "Jedes Spiel hat seine eigene Sammlung, Ordner, Wunschliste, Decks und seinen eigenen Preisalarm. Deine One-Piece-Sammlung bleibt, wie sie ist",
-                  "Scannen, Cardmarket-Preise, Preisverlauf, Export und Import gibt es für alle fünf Spiele",
-                  "Magic, Pokémon und Lorcana: Ausgabe wählen und Foil bzw. Reverse Holo getrennt führen, jeweils mit eigenem Preis",
-                  "Magic: Commander-Rangliste nach Siegquote aus 1,3 Millionen Partien, dazu cEDH, Standard, Pioneer, Modern, Legacy, Vintage, Pauper, Premodern und Duel Commander",
-                  "Magic: 752 Precon-Decks mit Inhalt, heutigem Wert und dem, was du davon schon hast",
-                  "Pokémon: Ranglisten für Standard und Expanded mit Decklisten",
-                  "Eigene Decks mit den Regeln des jeweiligen Spiels, bei Magic, Pokémon und Lorcana mit den erlaubten Karten je Format",
-                  "Die App heißt auf dem Handy jetzt „TCG Scanner\"",
-                  "Beim ersten Öffnen lädt ein neues Spiel seine Karten: Magic knapp 5 MB, die anderen unter 0,5 MB",
-                  "Foil und Reverse Holo erkennt die Kamera nicht, dafür gibt es oben im Scanner einen Schalter",
-                  "Lorcana hat nur ältere freie Turnierdaten (bis November 2025), Dragon Ball keine. Dort führen Links zu aktuellen Tierlists"
+                  "Final Fantasy ist das sechste Spiel: 5.692 Karten scannen, sammeln, Cardmarket-Preise mit eigenem Foil-Preis, Preisverlauf, Preisalarm und eigene Decks mit Regelprüfung",
+                  "Lampe: Oben im Scanner schaltet ein Knopf die Taschenlampe des Handys ein und aus",
+                  "Die Startseite zeigt die Original-Logos der Kartenspiele",
+                  "Die Zeile mit dem Spielnamen über dem Scanner wird nicht mehr vom Kamerabild verdeckt",
+                  "Scannen ist schneller: Nach dem ersten Treffer folgt die Bestätigung sofort, und das Handy verarbeitet nur noch die Kamerabilder, die es braucht",
+                  "Der Scanner bleibt nicht mehr bei „Prüfe …“ oder „suche die Ausgabe …“ stehen, wenn das Handy langsam liest, und erholt sich selbst, wenn die Kamera oder die Texterkennung nicht antwortet",
+                  "Eine Karte, die liegen bleibt, wird nicht mehr alle paar Sekunden noch einmal aufgenommen. Weitere Exemplare gehen über das Plus oder indem du die Karte kurz wegnimmst",
+                  "Die App startet flüssiger: Decklisten und Preise werden im Hintergrund gelesen",
+                  "Full-Art-Karten von Final Fantasy tragen dieselbe Nummer wie die normalen. Die App nimmt die normale, über „Andere Ausgabe wählen\" stellst du um",
+                  "Für Final Fantasy gibt es keine freie Rangliste, dort führen Links zu FFDecks und Materia Hunter. Die Sperrliste prüft die App nicht"
               ],
     "mandatory":  false
 }
