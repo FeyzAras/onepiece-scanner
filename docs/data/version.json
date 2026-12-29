@@ -1,24 +1,23 @@
 {
-    "version":  "0.22.0",
-    "versionCode":  4200,
-    "released":  "2026-12-27",
+    "version":  "0.23.0",
+    "versionCode":  4300,
+    "released":  "2026-12-29",
     "minSdk":  24,
     "abi":  "arm64-v8a",
     "apk":  {
-                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.22.0/onepiece-scanner-arm64.apk",
-                "bytes":  42226393,
-                "sha256":  "ad970045de789b8758d207a72450615f8057524c2f924935445a3bb7b3cf46a2"
+                "url":  "https://github.com/FeyzAras/onepiece-scanner/releases/download/v0.23.0/onepiece-scanner-arm64.apk",
+                "bytes":  42357593,
+                "sha256":  "a69e161f7d14931b9258022ebd55306d59f2cd1ca09bcbdca1f3b16be390d6df"
             },
     "notes":  [
-                  "Master-Set: In der Übersicht siehst du je Set getrennt, wie weit das normale Set ist und wie weit das komplette mit allen Alternativ-Motiven und Foils",
-                  "Auf der Seite des Sets nach Grundkarten, Motiven und Foils filtern und alle fehlenden davon mit einem Tipp auf die Wunschliste setzen",
-                  "Spielprotokoll: Im eigenen Deck nach der Partie eintragen, gegen wen es ging und wie es ausging, auf Wunsch mit Notiz. Die App rechnet daraus deine Siegquote je Deck und je Gegner. Geht in allen Spielen, bei Commander auch mit mehreren Gegnern",
-                  "Magic: Bei Sets ab 2023 zählen Sondermotive nicht mehr zum normalen Set. Bloomburrow hat damit 281 statt 397 Grundkarten",
-                  "Fehlende Karten ohne Preis stehen am Ende der Liste statt ganz oben",
-                  "Scannst du eine Foil-Karte mit Alternativ-Motiv, wird zuerst der Wunsch nach genau diesem Motiv abgehakt",
-                  "Das Spielprotokoll liegt im Deck und steckt in jeder Sicherung. Löschst du das Deck, ist auch das Protokoll weg",
-                  "Unentschieden zählen nicht in die Siegquote",
-                  "Viele Commander-Decks und Promos von Magic haben kein Grundset. Dort zählen alle Motive zum normalen Set"
+                  "Karten in einen anderen Ordner verschieben: in der Sammlung mehrere markieren und „Verschieben\" antippen, oder bei einer einzelnen Karte direkt in den Details. Ein neuer Ordner lässt sich dabei gleich anlegen, und „Rückgängig\" gibt es auch",
+                  "Startseite anpassen: Zieh deine Kartenspiele in die Reihenfolge, die du willst, und blende aus, was du nicht spielst",
+                  "Ist nur noch ein Spiel eingeblendet, öffnet die App es beim Start direkt",
+                  "Nach der Wahl des Spiels siehst du zuerst deine Sammlung. Die Kamera startet erst, wenn du auf „Scannen\" tippst",
+                  "Lange Kartendetails schoben sich oben unter Uhr und Akkuanzeige, der Stern für die Wunschliste war dort schlecht zu treffen",
+                  "Ausblenden löscht nichts: Sammlung, Sicherung und Preisalarm laufen weiter. Über „Anpassen\" auf der Startseite holst du ein Spiel jederzeit zurück",
+                  "Hast du eine Karte mehrfach, fragt die App beim Verschieben, wie viele gehen sollen. Sprache und Zustand bleiben an der Karte",
+                  "Verschieben geht innerhalb eines Spiels, denn jedes Spiel hat seine eigene Sammlung"
               ],
     "mandatory":  false
 }
