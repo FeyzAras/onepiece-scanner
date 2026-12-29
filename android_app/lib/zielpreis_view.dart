@@ -86,6 +86,7 @@ class ZielpreisBlatt extends StatefulWidget {
       context: context,
       backgroundColor: kSurface,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (_) => ZielpreisBlatt(zielpreise: zielpreise, karte: karte, preis: preis),
     );

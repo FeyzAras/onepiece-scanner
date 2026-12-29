@@ -13,7 +13,7 @@ in [README.md](README.md).
 # Android-App bauen
 cd android_app
 flutter pub get
-flutter test                                  # 669 Tests, laufen ohne Gerät (14 weitere mit SPIEL_DATEN)
+flutter test                                  # 690 Tests, laufen ohne Gerät (14 weitere mit SPIEL_DATEN)
 (cd android && ./gradlew :app:testDebugUnitTest)  # 27 Kotlin-Tests: Rechnung des Preisalarms
 flutter build apk --release --split-per-abi   # -> build/app/outputs/flutter-apk/
 
@@ -54,7 +54,10 @@ Nichts davon liegt in der Systemumgebung — ohne dieses Skript findet die Shell
 android_app/          Die Android-App (Flutter) — das eigentliche Produkt
   lib/
     main.dart           Start und Farbschema
-    spiel_auswahl.dart  Startseite: Welches Spiel? Mit den Logos aus assets/logos
+    spiel_auswahl.dart  Startseite: Welches Spiel? Öffnet das einzige eingeblendete von selbst
+    spiel_logo.dart     Logo eines Spiels aus assets/logos auf passender Platte
+    spiele_ordnung.dart Eigene Reihenfolge der Spiele, Ausgeblendetes — ohne UI
+    spiele_ordnung_view.dart Seite „Kartenspiele anpassen": ziehen, ein- und ausblenden
     home_page.dart      Ein geöffnetes Spiel: Navigation, Zustand, Zusammenspiel der Teile
     spiel.dart          Die sechs Spiele und alles, worin sie sich unterscheiden
     spiel_daten.dart    SpielLager: Karten, Preise, Ranglisten laden und aufheben (Branch „daten")
@@ -130,7 +133,7 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     netz_datei.dart     Eine Datendatei von One Piece laden, aufheben und neben der Oberfläche lesen
     widgets.dart        Gemeinsame Bausteine und Farben (inkl. geprüfter Diagrammfarben)
   assets/             cards.json, decks.json, meta.json, sets.json, versions.json (in die App eingebacken), logos/
-  test/               669 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
+  test/               690 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
                       echten One-Piece-Katalog, spiel_app_test.dart die anderen Spiele bei 360 dp
   android/app/src/main/kotlin/…/InstallChannel.kt, InstallStatusReceiver.kt
                       PackageInstaller-Sitzung für die Aktualisierung aus der App
@@ -395,6 +398,27 @@ daran, als drei freiwillige Felder `spr`, `zst`, `tausch`.
 „Lightly Played" ist deren zweite Stufe und wird zu **EX**, „Moderately Played" zu GD, „Heavily Played" zu
 PL, „Damaged" zu PO. Das Kürzel „LP" allein bleibt Cardmarkets „Light Played": Welche Skala eine fremde
 Datei meint, lässt sich daran nicht erkennen.
+
+### Verschieben, Start in der Sammlung, eigene Startseite (seit v0.23.0)
+
+| Entscheidung | Begründung |
+| --- | --- |
+| Verschoben wird nach **Identität**, geändert wird nur `folderId` (`CollectionEntry.mit`) | Zeitpunkt, Angaben und Platz in der Sammlung bleiben. Die Preiswahl hängt ohnehin an der Karten-ID |
+| Erst das Ziel, dann die Anzahl, zuletzt der Name eines neuen Ordners | was schon am Ziel liegt, zählt nicht mit. Und wer abbricht, behält keinen leeren Ordner |
+| Die Mengenfrage trennt gleiche Karten nach Ordner, Sprache und Zustand (`_nachExemplaren`) | sonst ginge bei „eine von drei" eine beliebige |
+| Ein beim Verschieben angelegter Ordner wird **nicht** aktiv | sonst landeten die nächsten Scans unbemerkt dort. Beim Anlegen über „Ordner" ist es Absicht |
+| Start mit Reiter 1, die Reihenfolge der Reiter bleibt | die Kamera geht erst mit „Scannen" an |
+| `CollectionView.laedt` zeigt einen Ladekreis | der Katalog von One Piece lädt erst beim Öffnen. Ohne ihn stünde als Erstes „Noch keine Karten" da |
+| Reihenfolge und Ausgeblendetes unter `spiele_ordnung_v1`, nur Kennungen | `Spiel.alle` bleibt, wie es ist: Sicherung, Export und Preisalarm gehen weiter über alle Spiele |
+| Neue Spiele stehen eingeblendet am Ende, Unbekanntes fällt weg, nie ist alles ausgeblendet | sonst bliebe ein neues Spiel unsichtbar oder die Startseite leer |
+| Direktstart nur beim App-Start, und eine angetippte Mitteilung geht vor (`_starten`) | sonst käme man nie auf die Startseite, oder die Mitteilung öffnete das falsche Spiel |
+
+**Blätter und Statusleiste:** Jedes `showModalBottomSheet` mit `isScrollControlled` braucht auch
+`useSafeArea: true`. Sonst wächst ein langes Blatt bis unter Uhr und Akkuanzeige, und Knöpfe ganz oben sind
+schlecht zu treffen (im Emulator am Kartenblatt gefunden, seit v0.23.0 überall gesetzt).
+
+Die eigene Reihenfolge steckt **nicht** in der Sicherung, denn die gilt je Spiel. Nach einer Neuinstallation
+sind alle Spiele wieder da.
 
 ### Automatische Sicherung (seit v0.21.0)
 
@@ -1506,6 +1530,9 @@ müssen die Adressen in `price_store.dart`, `card_versions.dart`, `deck_model.da
 - v0.22.0: Geht das Eintragen einer Partie zwischen zwei Runden schnell genug von der Hand? Passen die
   Vorschläge für Gegner?
 
+- v0.23.0: Lässt sich ein Spiel am Griff gut ziehen? Startet die Kamera schnell genug, wenn man erst auf
+  „Scannen" tippt?
+
 **Offen seit v0.19.0:**
 - **Final Fantasy** hat keine freie Quelle mit Ranglisten, die Sperrliste prüft die App nicht, und Full
   Art erkennt sie nicht von selbst.
@@ -1550,7 +1577,8 @@ gelöschter Karten, Mehrfachauswahl, Plus für weitere Exemplare und Meta mit w�
 (v0.17.0), Magic, Pokémon, Lorcana und Dragon Ball mit Spielauswahl beim Start (v0.18.0), Final Fantasy, Lampe,
 Logos auf der Startseite und schnelleres Scannen (v0.19.0), Sprache und Zustand je Exemplar und
 Tauschliste (v0.20.0), automatische Sicherung in einen gewählten Ordner und Zielpreis je Karte (v0.21.0),
-Master-Set und Spielprotokoll je Deck (v0.22.0).
+Master-Set und Spielprotokoll je Deck (v0.22.0), Karten zwischen Ordnern verschieben, Start in der Sammlung,
+Spiele sortieren und ausblenden (v0.23.0).
 
 **Fragerunde vom 2026-12-27:** Alles Freigegebene ist gebaut. Zurückgestellt hat der Nutzer Kaufpreis und
 Gewinn, abgelehnt mehrere Karten auf einmal scannen.

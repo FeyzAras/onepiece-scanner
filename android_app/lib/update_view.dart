@@ -91,6 +91,7 @@ Future<void> showUpdateSheet(
     context: context,
     backgroundColor: kSurface,
     isScrollControlled: true,
+    useSafeArea: true,
     isDismissible: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),

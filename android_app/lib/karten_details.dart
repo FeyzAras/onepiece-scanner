@@ -89,6 +89,7 @@ class KartenDetails {
         context: context,
         backgroundColor: kSurface,
         isScrollControlled: true,
+        useSafeArea: true,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
         builder: (_) => _KartenDetailsBlatt(start: karte, u: umgebung),
       );

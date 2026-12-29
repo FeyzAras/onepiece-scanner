@@ -384,6 +384,7 @@ class _PreisAenderungenSeiteState extends State<PreisAenderungenSeite> {
       context: context,
       backgroundColor: kSurface,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (_) => PreisAlarmBlatt(start: _alarm, spiel: widget.spiel),
     );
@@ -710,6 +711,7 @@ class _PreisAenderungenSeiteState extends State<PreisAenderungenSeite> {
       context: context,
       backgroundColor: kSurface,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (_) => _SpannenBlatt(start: _filter),
     );

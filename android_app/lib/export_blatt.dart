@@ -95,6 +95,7 @@ Future<void> zeigeExportBlatt(
     context: context,
     backgroundColor: kSurface,
     isScrollControlled: true,
+    useSafeArea: true,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
     builder: (_) => _ExportBlatt(eintraege: eintraege, ordner: ordner, ordnerVorwahl: ordnerVorwahl, spiel: spiel),
   );

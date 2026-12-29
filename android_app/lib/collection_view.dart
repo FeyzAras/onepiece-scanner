@@ -41,10 +41,10 @@ class CollectionEntry {
 
   CollectionEntry.ausScan(this.card, StoredScan s) : folderId = s.folderId, how = s.how, at = s.at, angaben = s.angaben;
 
-  /// Dasselbe Exemplar mit anderem Motiv oder anderen Angaben.
-  CollectionEntry mit({OpCard? card, Angaben? angaben}) => CollectionEntry(
+  /// Dasselbe Exemplar mit anderem Motiv, in einem anderen Ordner oder mit anderen Angaben.
+  CollectionEntry mit({OpCard? card, String? folderId, Angaben? angaben}) => CollectionEntry(
         card: card ?? this.card,
-        folderId: folderId,
+        folderId: folderId ?? this.folderId,
         how: how,
         at: at,
         angaben: angaben ?? this.angaben,
@@ -88,6 +88,12 @@ class CollectionView extends StatefulWidget {
   /// Entfernt genau diese Exemplare. main.dart merkt sie sich im Verlauf der geloeschten Karten.
   final void Function(List<CollectionEntry> entries) onEntfernen;
 
+  /// Legt genau diese Exemplare in einen anderen Ordner.
+  final void Function(List<CollectionEntry> entries, ScanFolder ziel) onVerschieben;
+
+  /// Fragt nach einem Namen und legt einen Ordner an, in den verschoben wird. Null = abgebrochen.
+  final Future<ScanFolder?> Function() onNeuerOrdner;
+
   /// Nimmt ein weiteres Exemplar derselben Karte in den Ordner auf.
   final void Function(OpCard card, String folderId) onEinsDazu;
 
@@ -117,6 +123,9 @@ class CollectionView extends StatefulWidget {
   /// Oeffnet die Suche, um eine Karte von Hand aufzunehmen. Null = kein Knopf.
   final VoidCallback? onKarteSuchen;
 
+  /// Wechselt zum Scanner - angeboten, solange die Sammlung leer ist. Null = kein Knopf.
+  final VoidCallback? onScannen;
+
   /// Sucht gezielt nach einer neuen App-Version.
   final VoidCallback? onCheckUpdate;
 
@@ -141,6 +150,10 @@ class CollectionView extends StatefulWidget {
   /// Stand der geltenden Preisdaten.
   final String priceAsOf;
 
+  /// true, solange die Sammlung noch gelesen wird. Sonst stuende dort fuer einen Moment, sie
+  /// sei leer - und das ist beim Oeffnen eines Spiels das Erste, was man sieht.
+  final bool laedt;
+
   /// true, wenn die gespeicherte Sammlung beim Start nicht gelesen werden konnte.
   final bool loadFailed;
 
@@ -164,6 +177,7 @@ class CollectionView extends StatefulWidget {
     this.spiel = Spiel.onePiece,
     required this.entries,
     required this.folders,
+    this.laedt = false,
     this.loadFailed = false,
     this.historyStore,
     this.wunschliste,
@@ -171,6 +185,8 @@ class CollectionView extends StatefulWidget {
     this.onPreisaenderungen,
     this.neueMeldungen = 0,
     required this.onEntfernen,
+    required this.onVerschieben,
+    required this.onNeuerOrdner,
     required this.onEinsDazu,
     required this.onAngaben,
     this.onTauschliste,
@@ -181,6 +197,7 @@ class CollectionView extends StatefulWidget {
     required this.onManageFolders,
     required this.onImport,
     this.onKarteSuchen,
+    this.onScannen,
     this.onCheckUpdate,
     this.onSicherung,
     this.appVersion = '',
@@ -292,6 +309,7 @@ class _CollectionViewState extends State<CollectionView> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.laedt) return const Center(child: CircularProgressIndicator());
     final stacks = _stacked;
     final totalCards = stacks.fold<int>(0, (s, x) => s + x.count);
     final totalValue = stacks.fold<double>(0, (s, x) => s + x.totalValue);
@@ -397,15 +415,29 @@ class _CollectionViewState extends State<CollectionView> {
             ],
           ),
           const SizedBox(height: 6),
-          FilledButton.icon(
-            onPressed: markierte.isEmpty ? null : () => _auswahlEntfernen(markierte),
-            icon: const Icon(Icons.delete_outline, size: 19),
-            style: FilledButton.styleFrom(
-              backgroundColor: kAccent,
-              foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(46),
-            ),
-            label: Text(markierte.isEmpty ? 'Entfernen' : '${_karten(karten)} entfernen'),
+          Row(
+            children: [
+              neben(Icons.drive_file_move_outlined, 'Verschieben', _auswahlVerschieben),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: markierte.isEmpty ? null : () => _auswahlEntfernen(markierte),
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: kAccent,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(44),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                  // Wie viele gehen, muss ganz zu lesen sein - lieber kleiner als abgeschnitten
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(markierte.isEmpty ? 'Entfernen' : '${_karten(karten)} entfernen'),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -418,6 +450,7 @@ class _CollectionViewState extends State<CollectionView> {
         context: context,
         backgroundColor: kSurface,
         isScrollControlled: true,
+        useSafeArea: true,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
         builder: (_) => blatt,
       );
@@ -436,6 +469,123 @@ class _CollectionViewState extends State<CollectionView> {
     widget.onEntfernen([
       for (var i = 0; i < markierte.length; i++) ...markierte[i].entries.take(wieviele[i]),
     ]);
+  }
+
+  Future<void> _auswahlVerschieben(List<StackedCard> markierte) =>
+      _verschieben([for (final s in markierte) ...s.entries], schliessen: _auswahlBeenden);
+
+  /// Fragt nach dem Zielordner und, wenn eine Karte mehrfach dabei ist, nach der Anzahl. Dann
+  /// ruft es [schliessen] auf und verschiebt - der Hinweis mit "Rückgängig" laege sonst unter
+  /// dem offenen Blatt.
+  Future<void> _verschieben(List<CollectionEntry> eintraege, {required VoidCallback schliessen}) async {
+    final wahl = await _zielFragen(eintraege);
+    if (wahl == null || !mounted) return;
+    // Was schon im Zielordner liegt, zaehlt nicht mit
+    final zuBewegen = eintraege.where((e) => e.folderId != wahl.ordner?.id).toList();
+    final stapel = _nachExemplaren(zuBewegen);
+    final mehrereOrdner = zuBewegen.map((e) => e.folderId).toSet().length > 1;
+    final wieviele = zuBewegen.map((e) => e.card.id).toSet().length == zuBewegen.length
+        ? [for (final _ in stapel) 1]
+        : await _anzahlFragen(_AnzahlBlatt(
+            stapel: stapel,
+            titel: wahl.ordner == null ? 'In einen neuen Ordner' : 'Nach „${wahl.ordner!.name}"',
+            hinweis: 'Sprache, Zustand und Preis bleiben an der Karte.',
+            knopf: (n) => '${_karten(n)} verschieben',
+            zusatz: (s) {
+              final e = s.entries.first;
+              return [
+                if (e.angaben.kurz.isNotEmpty) e.angaben.kurz,
+                if (e.angaben.tausch) 'zum Tauschen',
+                if (mehrereOrdner) 'aus „${_ordnerName(e.folderId)}"',
+              ].join(' · ');
+            },
+          ));
+    if (wieviele == null || !mounted) return;
+    // Der neue Ordner entsteht erst jetzt: Wer vorher abbricht, behaelt keinen leeren zurueck
+    final ziel = wahl.ordner ?? await widget.onNeuerOrdner();
+    if (ziel == null || !mounted) return;
+    schliessen();
+    widget.onVerschieben([for (var i = 0; i < stapel.length; i++) ...stapel[i].entries.take(wieviele[i])], ziel);
+  }
+
+  /// Gleiche Karten getrennt nach Ordner, Sprache und Zustand - damit klar ist, welche geht.
+  List<StackedCard> _nachExemplaren(List<CollectionEntry> eintraege) {
+    final gruppen = <(String, String, Angaben), List<CollectionEntry>>{};
+    for (final e in eintraege) {
+      gruppen.putIfAbsent((e.card.id, e.folderId, e.angaben), () => []).add(e);
+    }
+    return [for (final g in gruppen.values) _stapel(g)];
+  }
+
+  String _ordnerName(String id) => widget.folders.where((f) => f.id == id).firstOrNull?.name ?? 'ohne Ordner';
+
+  /// "Wohin verschieben?" Ein Ergebnis ohne Ordner heisst: in einen neuen.
+  Future<({ScanFolder? ordner})?> _zielFragen(List<CollectionEntry> eintraege) {
+    final quellen = eintraege.map((e) => e.folderId).toSet();
+    return showModalBottomSheet<({ScanFolder? ordner})>(
+      context: context,
+      backgroundColor: kSurface,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Wohin verschieben?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                ),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final f in widget.folders)
+                      if (quellen.length == 1 && quellen.single == f.id)
+                        ListTile(
+                          enabled: false,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                          leading: const Icon(Icons.folder_open),
+                          title: Text(f.name, style: const TextStyle(fontSize: 14.5)),
+                          subtitle: Text(eintraege.length == 1 ? 'Hier liegt sie schon' : 'Hier liegen sie schon',
+                              style: const TextStyle(fontSize: 12)),
+                        )
+                      else
+                        ListTile(
+                          key: ValueKey('ziel-${f.id}'),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                          leading: const Icon(Icons.folder_outlined, color: kGold),
+                          title: Text(f.name, style: const TextStyle(fontSize: 14.5)),
+                          subtitle: Text(_karten(widget.entries.where((e) => e.folderId == f.id).length),
+                              style: const TextStyle(fontSize: 12, color: kDim)),
+                          onTap: () => Navigator.pop(ctx, (ordner: f)),
+                        ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+                child: FilledButton.tonalIcon(
+                  onPressed: () => Navigator.pop(ctx, (ordner: null)),
+                  icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: kChip,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(46),
+                  ),
+                  label: const Text('In einen neuen Ordner'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// Setzt die markierten Karten auf die Tauschliste - oder nimmt sie herunter, wenn alle schon
@@ -686,7 +836,7 @@ class _CollectionViewState extends State<CollectionView> {
                     _aktion(Icons.ios_share, 'Exportieren', _exportieren,
                         tooltip: 'Als Datei speichern oder teilen – für Cardmarket, Excel oder als Sicherung'),
                     _aktion(Icons.checklist, 'Auswählen', _auswahlStarten,
-                        tooltip: 'Mehrere Karten markieren: tauschen, Sprache und Zustand setzen, entfernen'),
+                        tooltip: 'Mehrere Karten markieren: verschieben, tauschen, Sprache und Zustand setzen, entfernen'),
                     if (widget.onTauschliste != null && zumTauschen > 0)
                       _aktion(Icons.swap_horiz, 'Tauschliste · $zumTauschen', widget.onTauschliste!,
                           tooltip: 'Karten zum Tauschen ansehen und verschicken'),
@@ -787,7 +937,7 @@ class _CollectionViewState extends State<CollectionView> {
   }
 
   Widget _emptyState() => Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(32),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -795,13 +945,24 @@ class _CollectionViewState extends State<CollectionView> {
               Text(
                 _query.isNotEmpty
                     ? 'Nichts gefunden für „$_query".'
-                    : 'Noch keine Karten in diesem Ordner.\nWechsle zum Scannen-Tab und halte eine Karte vor die Kamera.',
+                    : widget.entries.isEmpty
+                        ? 'Noch keine Karten in deiner Sammlung.\nHalte eine Karte vor die Kamera, dann landet sie hier.'
+                        : 'Noch keine Karten in diesem Ordner.\nScanne neue, oder hol vorhandene aus einem anderen '
+                            'Ordner her: „Auswählen", dann „Verschieben".',
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: kDim, fontSize: 13.5, height: 1.5),
               ),
               // Nur wenn die Sammlung wirklich leer ist - nicht, wenn bloss der
               // Filter nichts findet. Das ist die Lage nach einer Neuinstallation.
               if (_query.isEmpty && widget.entries.isEmpty) ...[
+                if (widget.onScannen != null) ...[
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: widget.onScannen,
+                    icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                    label: const Text('Karten scannen'),
+                  ),
+                ],
                 if (widget.onGeloeschte != null && widget.geloeschteAnzahl > 0) ...[
                   const SizedBox(height: 20),
                   FilledButton.tonalIcon(
@@ -1255,6 +1416,7 @@ class _CollectionViewState extends State<CollectionView> {
       context: context,
       backgroundColor: kSurface,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       // Das Blatt bleibt beim Aendern der Anzahl offen und zaehlt dafuer bei jedem Aufbau neu
       builder: (ctx) => StatefulBuilder(
@@ -1312,9 +1474,42 @@ class _CollectionViewState extends State<CollectionView> {
               neuAufbauen();
             },
           ),
+          const Divider(height: 10, color: kChip),
+          ..._ordnerZeilen(ctx, stack),
         ],
       ),
     );
+  }
+
+  /// In welchen Ordnern die Exemplare liegen, je mit "Verschieben".
+  List<Widget> _ordnerZeilen(BuildContext ctx, StackedCard stack) {
+    final jeOrdner = <String, List<CollectionEntry>>{};
+    for (final e in stack.entries) {
+      jeOrdner.putIfAbsent(e.folderId, () => []).add(e);
+    }
+    return [
+      for (final MapEntry(key: id, value: exemplare) in jeOrdner.entries)
+        Row(
+          children: [
+            const Icon(Icons.folder_outlined, size: 17, color: kDim),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('${jeOrdner.length > 1 ? '${exemplare.length}× ' : ''}${_ordnerName(id)}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+            ),
+            TextButton(
+              key: ValueKey('verschieben-$id'),
+              onPressed: () => _verschieben(exemplare, schliessen: () => Navigator.pop(ctx)),
+              style: TextButton.styleFrom(
+                foregroundColor: kGold,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              child: const Text('Verschieben'),
+            ),
+          ],
+        ),
+    ];
   }
 
   /// Entfernt Exemplare aus dem offenen Kartenblatt. War es das letzte, geht das Blatt zu.
@@ -1491,8 +1686,8 @@ class _CollectionViewState extends State<CollectionView> {
   }
 }
 
-/// Rueckfrage vor dem gemeinsamen Entfernen oder Anbieten: die markierten Karten, bei mehreren
-/// Exemplaren mit Regler. Vorgewaehlt sind alle. Gibt die Anzahl je Karte zurueck.
+/// Rueckfrage vor dem gemeinsamen Entfernen, Verschieben oder Anbieten: die markierten Karten, bei
+/// mehreren Exemplaren mit Regler. Vorgewaehlt sind alle. Gibt die Anzahl je Karte zurueck.
 class _AnzahlBlatt extends StatefulWidget {
   final List<StackedCard> stapel;
   final String titel;
@@ -1500,12 +1695,16 @@ class _AnzahlBlatt extends StatefulWidget {
   final String Function(int gesamt) knopf;
   final Color? farbe;
 
+  /// Eigene Zeile unter der Karte, z.B. "Japanisch · NM". Leer = keine.
+  final String Function(StackedCard s)? zusatz;
+
   const _AnzahlBlatt({
     required this.stapel,
     required this.titel,
     required this.hinweis,
     required this.knopf,
     this.farbe,
+    this.zusatz,
   });
 
   @override
@@ -1577,6 +1776,9 @@ class _AnzahlBlattState extends State<_AnzahlBlatt> {
 
   Widget _zeile(int i) {
     final s = widget.stapel[i];
+    final zusatz = widget.zusatz?.call(s) ?? '';
+    // Steht dieselbe Karte in mehreren Zeilen, muss sich auch eine einzelne abwaehlen lassen
+    final waehlbar = s.count > 1 || widget.stapel.where((x) => x.card.id == s.card.id).length > 1;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
@@ -1593,10 +1795,13 @@ class _AnzahlBlattState extends State<_AnzahlBlatt> {
                     style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                 Text('${s.card.baseId} · ${s.card.motivName}${s.count > 1 ? ' · du hast ${s.count}' : ''}',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: kDim)),
+                if (zusatz.isNotEmpty)
+                  Text(zusatz,
+                      maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: kGold)),
               ],
             ),
           ),
-          if (s.count > 1)
+          if (waehlbar)
             AnzahlRegler(
               anzahl: _anzahl[i],
               onMinus: _anzahl[i] == 0 ? null : () => setState(() => _anzahl[i]--),

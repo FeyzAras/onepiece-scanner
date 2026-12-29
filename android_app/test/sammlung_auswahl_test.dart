@@ -21,15 +21,24 @@ void main() {
 
   late List<CollectionEntry> bestand;
   late List<List<CollectionEntry>> entfernt;
+  late List<ScanFolder> ordner;
+  late List<(int, String)> verschoben;
+  String? neuerOrdner;
+  late int scannerGeoeffnet;
   late int geloeschteGeoeffnet;
   late int tauschlisteGeoeffnet;
 
-  Future<void> aufbauen(WidgetTester tester, List<CollectionEntry> eintraege, {int geloescht = 0, double schrift = 1}) async {
+  Future<void> aufbauen(WidgetTester tester, List<CollectionEntry> eintraege,
+      {int geloescht = 0, double schrift = 1, bool laedt = false}) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     bestand = eintraege;
     entfernt = [];
+    ordner = const [ScanFolder(id: 'default', name: 'Meine Sammlung'), ScanFolder(id: 'tausch', name: 'Tausch')];
+    verschoben = [];
+    neuerOrdner = 'Binder';
+    scannerGeoeffnet = 0;
     geloeschteGeoeffnet = 0;
     tauschlisteGeoeffnet = 0;
     await tester.pumpWidget(MaterialApp(
@@ -42,10 +51,22 @@ void main() {
         body: StatefulBuilder(
           builder: (context, setState) => CollectionView(
             entries: bestand,
-            folders: const [
-              ScanFolder(id: 'default', name: 'Meine Sammlung'),
-              ScanFolder(id: 'tausch', name: 'Tausch'),
-            ],
+            folders: ordner,
+            laedt: laedt,
+            onScannen: () => scannerGeoeffnet++,
+            onVerschieben: (l, ziel) => setState(() {
+              verschoben.add((l.length, ziel.name));
+              for (var i = 0; i < bestand.length; i++) {
+                if (l.any((x) => identical(x, bestand[i]))) bestand[i] = bestand[i].mit(folderId: ziel.id);
+              }
+            }),
+            onNeuerOrdner: () async {
+              final name = neuerOrdner;
+              if (name == null) return null;
+              final neu = ScanFolder(id: name.toLowerCase(), name: name);
+              setState(() => ordner = [...ordner, neu]);
+              return neu;
+            },
             onEntfernen: (l) => setState(() {
               entfernt.add(l);
               bestand.removeWhere((x) => l.any((y) => identical(x, y)));
@@ -213,6 +234,18 @@ void main() {
     expect(bestand.single.card.name, 'Zoro');
   });
 
+  testWidgets('ein langes Kartenblatt endet unter der Statusleiste', (tester) async {
+    await aufbauen(tester, [e(zoro, 5), e(nami, 4)]);
+    // Niedriger Bildschirm: Das Blatt braucht mehr Platz, als da ist
+    tester.view.physicalSize = const Size(1080, 1290);
+    tester.view.padding = const FakeViewPadding(top: 120);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zoro'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byType(BottomSheet)).dy, 40, reason: '120 Pixel bei dreifacher Dichte');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('im Ordner-Filter legt Plus in diesen Ordner', (tester) async {
     await aufbauen(tester, [e(nami, 4), e(nami, 3, ordner: 'tausch')]);
     await ordnerWaehlen(tester, 'Tausch');
@@ -222,6 +255,132 @@ void main() {
     await tester.tap(find.byTooltip('Noch eine gleiche Karte'));
     await tester.pumpAndSettle();
     expect(bestand.first.folderId, 'tausch');
+  });
+
+  group('Verschieben', () {
+    setUpAll(echteSchriftLaden);
+    Future<void> tippe(WidgetTester tester, Finder f) async {
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    List<(String, String)> wo() => [for (final x in bestand) (x.card.name, x.folderId)];
+
+    testWidgets('mehrere einzelne Karten: Ordner antippen genuegt', (tester) async {
+      await aufbauen(tester, [e(zoro, 5), e(nami, 4), e(luffy, 2)]);
+      await tester.longPress(find.text('Zoro'));
+      await tester.pumpAndSettle();
+      await tippe(tester, find.text('Nami'));
+      await tippe(tester, find.text('Verschieben'));
+      expect(find.text('Wohin verschieben?'), findsOneWidget);
+      expect(find.text('Hier liegen sie schon'), findsOneWidget, reason: 'der eigene Ordner ist kein Ziel');
+      await tippe(tester, find.byKey(const ValueKey('ziel-tausch')));
+      expect(wo(), [('Zoro', 'tausch'), ('Nami', 'tausch'), ('Luffy', 'default')]);
+      expect(verschoben, [(2, 'Tausch')]);
+      expect(find.textContaining('ausgewählt'), findsNothing, reason: 'die Auswahl ist beendet');
+      expect(entfernt, isEmpty);
+    });
+
+    testWidgets('mehrfach vorhanden: Anzahl waehlen, getrennt nach Sprache und Zustand', (tester) async {
+      const japanisch = Angaben(sprache: Sprache.ja, zustand: Zustand.nm);
+      await aufbauen(tester, [e(nami, 9), e(nami, 5, angaben: japanisch), e(nami, 4), e(zoro, 3)]);
+      await tester.longPress(find.text('Nami'));
+      await tester.pumpAndSettle();
+      await tippe(tester, find.text('Zoro'));
+      await tippe(tester, find.text('Verschieben'));
+      await tippe(tester, find.byKey(const ValueKey('ziel-tausch')));
+      expect(find.text('Nach „Tausch"'), findsOneWidget);
+      expect(find.text('Japanisch · NM'), findsOneWidget);
+      // Nur die japanische und Zoro sollen mit
+      await tippe(tester, find.byTooltip('Eine weniger').first);
+      await tippe(tester, find.byTooltip('Eine weniger').first);
+      await tippe(tester, find.text('2 Karten verschieben'));
+      expect([for (final x in bestand) (x.angaben.kurz, x.folderId)],
+          [('', 'default'), ('Japanisch · NM', 'tausch'), ('', 'default'), ('', 'tausch')]);
+    });
+
+    testWidgets('aus "Alle Ordner": was schon am Ziel liegt, zaehlt nicht mit', (tester) async {
+      await aufbauen(tester, [e(nami, 9), e(nami, 5, ordner: 'tausch')]);
+      await tester.longPress(find.text('Nami'));
+      await tester.pumpAndSettle();
+      await tippe(tester, find.text('Verschieben'));
+      expect(find.textContaining('schon'), findsNothing, reason: 'beide Ordner sind moegliche Ziele');
+      await tippe(tester, find.byKey(const ValueKey('ziel-tausch')));
+      expect(verschoben, [(1, 'Tausch')], reason: 'eine einzelne Karte braucht keine Mengenfrage');
+      expect(wo(), [('Nami', 'tausch'), ('Nami', 'tausch')]);
+
+      await aufbauen(tester, [e(nami, 9), e(nami, 5, ordner: 'tausch')]);
+      await tester.longPress(find.text('Nami'));
+      await tester.pumpAndSettle();
+      await tippe(tester, find.text('Verschieben'));
+      await tippe(tester, find.text('In einen neuen Ordner'));
+      expect(find.text('aus „Meine Sammlung"'), findsOneWidget);
+      expect(find.text('aus „Tausch"'), findsOneWidget);
+      await tippe(tester, find.text('2 Karten verschieben'));
+      expect(wo(), [('Nami', 'binder'), ('Nami', 'binder')]);
+    });
+
+    testWidgets('neuer Ordner: abgebrochen bleibt alles, auch die Auswahl', (tester) async {
+      await aufbauen(tester, [e(nami, 4)]);
+      await tester.longPress(find.text('Nami'));
+      await tester.pumpAndSettle();
+      neuerOrdner = null;
+      await tippe(tester, find.text('Verschieben'));
+      await tippe(tester, find.text('In einen neuen Ordner'));
+      expect(verschoben, isEmpty);
+      expect(find.text('1 ausgewählt'), findsOneWidget);
+      neuerOrdner = 'Binder';
+      await tippe(tester, find.text('Verschieben'));
+      await tippe(tester, find.text('In einen neuen Ordner'));
+      expect(verschoben, [(1, 'Binder')]);
+    });
+
+    testWidgets('Kartenblatt: je Ordner eine Zeile, das Blatt schliesst sich danach', (tester) async {
+      await aufbauen(tester, [e(nami, 9), e(nami, 5, ordner: 'tausch'), e(nami, 4, ordner: 'tausch')]);
+      await tippe(tester, find.text('Nami'));
+      expect(find.text('1× Meine Sammlung'), findsOneWidget);
+      expect(find.text('2× Tausch'), findsOneWidget);
+      await tippe(tester, find.byKey(const ValueKey('verschieben-tausch')));
+      await tippe(tester, find.byKey(const ValueKey('ziel-default')));
+      await tippe(tester, find.byTooltip('Eine weniger'));
+      await tippe(tester, find.text('1 Karte verschieben'));
+      expect(wo().map((x) => x.$2), ['default', 'default', 'tausch'], reason: 'zuerst die neueste');
+      expect(find.text('In deiner Sammlung'), findsNothing);
+    });
+
+    testWidgets('grosse Schrift: Auswahl, Zielwahl und Mengenfrage passen auf 360 dp', (tester) async {
+      const lang = Angaben(sprache: Sprache.zhs, zustand: Zustand.nm, tausch: true);
+      await aufbauen(tester, [for (var i = 0; i < 12; i++) e(nami, 12 + i, angaben: lang), e(nami, 3, ordner: 'tausch')], schrift: 1.4);
+      await tippe(tester, find.text('Nami'));
+      expect(tester.takeException(), isNull, reason: 'Kartenblatt');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('Nami'));
+      await tester.pumpAndSettle();
+      expect(find.text('13 Karten entfernen'), findsOneWidget);
+      await tippe(tester, find.text('Verschieben'));
+      await tippe(tester, find.text('In einen neuen Ordner'));
+      expect(tester.takeException(), isNull);
+      await tippe(tester, find.text('13 Karten verschieben'));
+      expect(verschoben, [(13, 'Binder')]);
+    });
+  });
+
+  testWidgets('leere Sammlung fuehrt zum Scanner, ein leerer Ordner zum Verschieben', (tester) async {
+    await aufbauen(tester, []);
+    expect(find.textContaining('Noch keine Karten in deiner Sammlung'), findsOneWidget);
+    await tester.tap(find.text('Karten scannen'));
+    expect(scannerGeoeffnet, 1);
+    await aufbauen(tester, [e(nami, 4)]);
+    await ordnerWaehlen(tester, 'Tausch');
+    expect(find.textContaining('„Auswählen", dann „Verschieben"'), findsOneWidget);
+    expect(find.text('Karten scannen'), findsNothing);
+  });
+
+  testWidgets('solange die Sammlung geladen wird, steht nirgends, sie sei leer', (tester) async {
+    await aufbauen(tester, [], laedt: true);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.textContaining('Noch keine Karten'), findsNothing);
   });
 
   testWidgets('geloeschte Karten sind auch bei leerer Sammlung erreichbar', (tester) async {

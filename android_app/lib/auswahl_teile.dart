@@ -57,6 +57,7 @@ Future<T?> zeigeWahlBlatt<T>(BuildContext context, String titel, List<Widget> Fu
       context: context,
       backgroundColor: kSurface,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (ctx) => SafeArea(
         child: ConstrainedBox(

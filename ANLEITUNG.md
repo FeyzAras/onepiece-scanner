@@ -62,7 +62,17 @@ heißt auf dem Handy seitdem **TCG Scanner**.
 - **Beim ersten Öffnen** lädt die App die Karten des Spiels: Magic 4,7 MB, die anderen unter 0,5 MB.
 - **Zurück zur Auswahl:** die oberste Zeile mit dem Namen des Spiels antippen (**Spiel wechseln**).
 
-Innerhalb eines Spiels ist alles wie gewohnt: Scannen, Sammlung, Karten, Übersicht, Decks. Was bei den
+**Du spielst nur eins oder drei davon? (ab Version 0.23.0)** Auf der Startseite oben rechts auf **Anpassen**
+tippen:
+
+- **Sortieren:** ein Spiel am Griff links nach oben oder unten ziehen.
+- **Ausblenden:** den Schalter rechts ausschalten. Dabei geht nichts verloren: Sammlung, Sicherung und
+  Preisalarm laufen weiter, und du blendest das Spiel an derselben Stelle wieder ein.
+- **Nur noch ein Spiel übrig?** Dann öffnet die App es beim Start direkt. Über **Spiel wechseln** kommst du
+  auf die Startseite, zum Beispiel zum Anpassen oder zur automatischen Sicherung.
+
+Jedes Spiel öffnet sich mit deiner **Sammlung** (bis Version 0.22 mit dem Scanner). Sonst ist innerhalb
+eines Spiels alles wie gewohnt: Scannen, Sammlung, Karten, Übersicht, Decks. Was bei den
 neuen Spielen anders ist, steht unter [Die anderen Spiele](#4-die-anderen-spiele-ab-version-0180).
 
 ---
@@ -71,7 +81,7 @@ neuen Spielen anders ist, steht unter [Die anderen Spiele](#4-die-anderen-spiele
 
 So läuft es ab (am Beispiel One Piece):
 
-1. App öffnen — die Kamera startet und **scannt sofort von allein**. Kein Knopfdruck nötig.
+1. Unten auf **Scannen** tippen — die Kamera startet und **scannt sofort von allein**. Kein Auslöser nötig.
 2. Karte so halten, dass sie **im goldenen Rahmen** liegt. **Wichtig: Die Kartennummer unten
    rechts (z. B. `OP07-055`) muss lesbar sein** — im Rahmen ist die Stelle markiert.
 3. Die App liest die Nummer und muss sie **zweimal bestätigen**, bevor sie die Karte übernimmt.
@@ -153,6 +163,16 @@ Die App hat unten fünf Reiter: **Scannen**, **Sammlung**, **Karten**, **Übersi
 Oben im Scannen-Tab steht, in welchen Ordner gescannt wird. Antippen öffnet die Ordnerverwaltung:
 wechseln, neue anlegen, löschen. **Neu gescannte Karten landen immer im ausgewählten Ordner.**
 
+**Karten in einen anderen Ordner verschieben (ab Version 0.23.0):**
+
+- **Mehrere auf einmal:** in der Sammlung eine Karte gedrückt halten (oder **Auswählen**), weitere antippen,
+  dann unten **Verschieben** und den Ordner antippen. **In einen neuen Ordner** legt ihn gleich mit an.
+- **Eine Karte:** antippen. Unter der Anzahl steht, in welchem Ordner sie liegt, daneben **Verschieben**.
+
+Hast du eine Karte mehrfach, fragt die App, wie viele gehen sollen, getrennt nach Sprache und Zustand.
+Beides bleibt an der Karte. Vertippt? Die Meldung danach hat ein paar Sekunden lang **Rückgängig**.
+Verschieben geht innerhalb eines Spiels, denn jedes Spiel hat seine eigene Sammlung.
+
 ### Sammlung
 
 Kartengitter mit Bild, Name, Nummer und Preis.
@@ -165,7 +185,7 @@ Kartengitter mit Bild, Name, Nummer und Preis.
 | **Sortierung** | Zuletzt gescannt, Name, Set (OP13, OP14, OP17 …) oder Preis |
 | **Preisänderungen** | Welche deiner Karten teurer oder günstiger wurden, und der Preisalarm (siehe [Preisänderungen](#welche-karten-teurer-oder-günstiger-wurden-ab-version-0150)) |
 | **Exportieren** | Sammlung oder einen Ordner als Datei speichern — für Cardmarket, Excel oder als Sicherung |
-| **Auswählen** | Mehrere Karten markieren: auf die Tauschliste setzen, Sprache und Zustand eintragen oder entfernen (siehe [unten](#mehrere-karten-entfernen-und-zurückholen-ab-version-0170)) |
+| **Auswählen** | Mehrere Karten markieren: in einen anderen Ordner [verschieben](#ordner), auf die Tauschliste setzen, Sprache und Zustand eintragen oder entfernen (siehe [unten](#mehrere-karten-entfernen-und-zurückholen-ab-version-0170)) |
 | **Tauschliste** | Deine Karten zum Tauschen, mit Wert (siehe [Tauschliste](#tauschliste-ab-version-0200)). Der Knopf erscheint, sobald eine Karte darauf steht; über **⋮** kommst du immer hin |
 | **⇄** auf dem Bild | Mindestens ein Exemplar steht auf der Tauschliste |
 | **Gelöscht** | Der Verlauf der entfernten Karten, mit Zurückholen |

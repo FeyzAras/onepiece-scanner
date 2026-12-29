@@ -46,6 +46,7 @@ class AngabenBlatt extends StatefulWidget {
         context: context,
         backgroundColor: kSurface,
         isScrollControlled: true,
+        useSafeArea: true,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
         builder: (_) => AngabenBlatt(spiel: spiel, titel: titel, hinweis: hinweis, bisher: bisher, exemplare: exemplare),
       );

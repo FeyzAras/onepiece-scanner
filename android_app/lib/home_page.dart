@@ -85,7 +85,8 @@ class HomePage extends StatefulWidget {
 }
 
 class HomePageState extends State<HomePage> {
-  int _tab = 0;
+  /// Offener Reiter. Es geht mit der Sammlung los - die Kamera startet erst mit "Scannen".
+  int _tab = 1;
 
   Spiel get spiel => widget.spiel;
 
@@ -878,6 +879,50 @@ class HomePageState extends State<HomePage> {
     _persist();
   }
 
+  /// Legt Exemplare in einen anderen Ordner. Alles andere an ihnen bleibt, auch Zeitpunkt und
+  /// Platz in der Sammlung.
+  void _verschieben(List<CollectionEntry> eintraege, ScanFolder ziel) {
+    final menge = Set<CollectionEntry>.identity()..addAll(eintraege);
+    // Jedes verschobene Exemplar und der Ordner, aus dem es kam
+    final herkunft = Map<CollectionEntry, String>.identity();
+    setState(() {
+      for (final (i, e) in _collection.indexed) {
+        if (!menge.contains(e) || e.folderId == ziel.id) continue;
+        herkunft[_collection[i] = e.mit(folderId: ziel.id)] = e.folderId;
+      }
+    });
+    if (herkunft.isEmpty) return;
+    _persist();
+    final erste = herkunft.keys.first.card, anzahl = herkunft.length;
+    final gleiche = herkunft.keys.every((e) => e.card.id == erste.id);
+    final was = !gleiche ? '$anzahl Karten' : (anzahl == 1 ? erste.name : '$anzahl× ${erste.name}');
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('$was nach „${ziel.name}" verschoben'),
+        duration: const Duration(seconds: 6),
+        persist: false,
+        action: SnackBarAction(label: 'Rückgängig', onPressed: () => _zuruecklegen(herkunft)),
+      ));
+  }
+
+  /// Nimmt ein Verschieben zurueck. Was seither geaendert wurde, bleibt, wo es jetzt liegt.
+  void _zuruecklegen(Map<CollectionEntry, String> herkunft) {
+    var zurueck = 0;
+    setState(() {
+      for (final (i, e) in _collection.indexed) {
+        final alt = herkunft[e];
+        if (alt == null || !_folders.any((f) => f.id == alt)) continue;
+        _collection[i] = e.mit(folderId: alt);
+        zurueck++;
+      }
+    });
+    _persist();
+    if (zurueck < herkunft.length) {
+      _melden('${kartenZahl(herkunft.length - zurueck)} ließ${herkunft.length - zurueck == 1 ? '' : 'en'} sich nicht zurücklegen.');
+    }
+  }
+
   Future<void> _tauschlisteOeffnen() => TauschlisteSeite.oeffnen(
         context,
         TauschlisteSeite(
@@ -1267,6 +1312,7 @@ class HomePageState extends State<HomePage> {
       context: context,
       backgroundColor: kSurface,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx2, setSheetState) => SafeArea(
@@ -1310,7 +1356,7 @@ class HomePageState extends State<HomePage> {
                 FilledButton.icon(
                   onPressed: () async {
                     final created = await _createFolder();
-                    if (created) setSheetState(() {});
+                    if (created != null) setSheetState(() {});
                   },
                   icon: const Icon(Icons.create_new_folder_outlined, size: 18),
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
@@ -1324,15 +1370,17 @@ class HomePageState extends State<HomePage> {
     );
   }
 
-  Future<bool> _createFolder() async {
-    final controller = TextEditingController();
+  /// Fragt nach einem Namen und legt den Ordner an. [aktivieren]: Neue Scans landen ab jetzt dort.
+  Future<ScanFolder?> _createFolder({bool aktivieren = true}) async {
+    // Ohne eigenen Controller: Der waere schon freigegeben, waehrend der Dialog noch zugeht
+    var eingabe = '';
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: kSurface,
         title: const Text('Neuer Ordner'),
         content: TextField(
-          controller: controller,
+          onChanged: (v) => eingabe = v,
           autofocus: true,
           decoration: const InputDecoration(hintText: 'z. B. Tauschkarten'),
           onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
@@ -1340,21 +1388,20 @@ class HomePageState extends State<HomePage> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            onPressed: () => Navigator.pop(ctx, eingabe.trim()),
             child: const Text('Anlegen'),
           ),
         ],
       ),
     );
-    controller.dispose();
-    if (name == null || name.isEmpty) return false;
+    if (name == null || name.isEmpty || !mounted) return null;
     final folder = ScanFolder(id: DateTime.now().millisecondsSinceEpoch.toString(), name: name);
     setState(() {
       _folders = [..._folders, folder];
-      _activeFolderId = folder.id;
+      if (aktivieren) _activeFolderId = folder.id;
     });
     await _persist();
-    return true;
+    return folder;
   }
 
   Future<bool> _confirmDeleteFolder(ScanFolder folder) async {
@@ -1492,8 +1539,12 @@ class HomePageState extends State<HomePage> {
                 spiel: spiel,
                 entries: _collection,
                 folders: _folders,
+                laedt: _matcher == null,
                 loadFailed: _loadFailed,
+                onScannen: () => setState(() => _tab = 0),
                 onEntfernen: _entfernen,
+                onVerschieben: _verschieben,
+                onNeuerOrdner: () => _createFolder(aktivieren: false),
                 onEinsDazu: _einsDazu,
                 onAngaben: _angabenAendern,
                 onTauschliste: () => unawaited(_tauschlisteOeffnen()),

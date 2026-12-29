@@ -156,6 +156,7 @@ Future<void> zeigeListenBlatt(BuildContext context, List<Widget> Function(BuildC
       context: context,
       backgroundColor: kSurface,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (_) => DraggableScrollableSheet(
         expand: false,

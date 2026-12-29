@@ -10,11 +10,17 @@ import 'preis_alarm.dart';
 import 'sicherung.dart';
 import 'sicherung_view.dart';
 import 'spiel.dart';
+import 'spiel_logo.dart';
+import 'spiele_ordnung.dart';
+import 'spiele_ordnung_view.dart';
 import 'update_view.dart';
 import 'widgets.dart';
 
 /// Startseite: Welches Spiel? Dahinter liegt fuer jedes Spiel dieselbe App mit eigener
 /// Sammlung, eigenen Ordnern, Decks und Preisen.
+///
+/// Reihenfolge und Auswahl der Spiele bestimmt der Nutzer ([SpieleOrdnung]). Ist nur noch eines
+/// eingeblendet, oeffnet es sich beim Start von selbst.
 class SpielAuswahl extends StatefulWidget {
   const SpielAuswahl({super.key});
 
@@ -23,9 +29,6 @@ class SpielAuswahl extends StatefulWidget {
 }
 
 class _SpielAuswahlState extends State<SpielAuswahl> {
-  static const _logoHell = Color(0xFFF4F1EA);
-  static const _logoDunkel = Color(0xFF101218);
-
   final AppUpdate _update = AppUpdate();
   final AutoSicherung _sicherung = AutoSicherung();
 
@@ -34,6 +37,9 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
 
   Map<String, int> _karten = const {};
   Map<String, int> _meldungen = const {};
+
+  /// Null, bis sie gelesen ist. Bis dahin steht noch kein Spiel da - sonst spraengen die Kacheln.
+  SpieleOrdnung? _ordnung;
 
   /// Das gerade geoeffnete Spiel - fuer Mitteilungen, die bei laufender App angetippt werden.
   ({Spiel spiel, GlobalKey<HomePageState> seite})? _offen;
@@ -46,9 +52,27 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
     _lebenszyklus = AppLifecycleListener(onHide: () => unawaited(_sicherung.sichern()));
     unawaited(_sicherung.laden().then((_) => _sicherung.sichern(pruefen: true)));
     PreisAlarmKanal.horchen(_zielOeffnen);
-    unawaited(PreisAlarmKanal.startZiel().then((ziel) {
-      if (ziel != null && mounted) _zielOeffnen(ziel);
-    }));
+    unawaited(_starten());
+  }
+
+  /// Liest die eigene Reihenfolge und oeffnet gegebenenfalls gleich ein Spiel: das einer
+  /// angetippten Mitteilung, sonst das einzige eingeblendete.
+  Future<void> _starten() async {
+    final startZiel = PreisAlarmKanal.startZiel();
+    final ordnung = await SpieleOrdnung.laden();
+    if (!mounted) return;
+    setState(() => _ordnung = ordnung);
+    final ziel = await startZiel;
+    if (!mounted) return;
+    if (ziel != null && PreisAlarmKanal.spielZumZiel(ziel) != null) {
+      _zielOeffnen(ziel);
+      return;
+    }
+    final einziges = ordnung.einziges;
+    // Nur, wenn der Nutzer nicht schneller war
+    if (einziges != null && _offen == null && (ModalRoute.of(context)?.isCurrent ?? true)) {
+      unawaited(_oeffnen(einziges));
+    }
   }
 
   @override
@@ -102,6 +126,16 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
     await _zaehlen();
   }
 
+  Future<void> _anpassen() => SpieleOrdnungSeite.oeffnen(
+        context,
+        ordnung: _ordnung ?? SpieleOrdnung.standard,
+        karten: _karten,
+        onAendern: (neu) {
+          if (mounted) setState(() => _ordnung = neu);
+          unawaited(neu.speichern());
+        },
+      );
+
   Future<void> _sicherungTeilen() async {
     try {
       await CollectionExport.sicherungenTeilen();
@@ -113,6 +147,7 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
 
   @override
   Widget build(BuildContext context) {
+    final ordnung = _ordnung;
     return Scaffold(
       body: SafeArea(
         child: Stack(
@@ -120,12 +155,45 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
             ListView(
               padding: const EdgeInsets.fromLTRB(16, 22, 16, 90),
               children: [
-                const Text(appName, style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(appName, style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                    if (ordnung != null)
+                      TextButton.icon(
+                        onPressed: _anpassen,
+                        icon: const Icon(Icons.tune, size: 18),
+                        style: TextButton.styleFrom(
+                          foregroundColor: kGold,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        label: const Text('Anpassen'),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 4),
                 const Text('Welches Spiel? Jedes hat seine eigene Sammlung.',
                     style: TextStyle(fontSize: 13.5, color: kDim)),
                 const SizedBox(height: 18),
-                for (final s in Spiel.alle) _kachel(s),
+                for (final s in ordnung?.sichtbar ?? const <Spiel>[]) _kachel(s),
+                if (ordnung != null && ordnung.anzahlAusgeblendet > 0)
+                  Center(
+                    child: TextButton(
+                      onPressed: _anpassen,
+                      style: TextButton.styleFrom(foregroundColor: kDim),
+                      child: Text(
+                        ordnung.anzahlAusgeblendet == 1
+                            ? '1 Spiel ausgeblendet'
+                            : '${ordnung.anzahlAusgeblendet} Spiele ausgeblendet',
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    ),
+                  ),
                 SicherungsKachel(
                   sicherung: _sicherung,
                   onTap: () => SicherungSeite.oeffnen(
@@ -172,25 +240,6 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
     );
   }
 
-  /// Das Logo auf einer Platte. Fast alle Schriftzuege sind dunkel und brauchen hellen Grund.
-  /// Den Namen liest der Screenreader aus dem Text daneben.
-  Widget _logo(Spiel s) => Container(
-        width: 118,
-        height: 64,
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-        decoration: BoxDecoration(
-          color: s.logoAufDunkel ? _logoDunkel : _logoHell,
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Image.asset(
-          s.logo,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.medium,
-          excludeFromSemantics: true,
-          errorBuilder: (_, _, _) => Icon(s.zeichen, color: s.farbe, size: 30),
-        ),
-      );
-
   Widget _kachel(Spiel s) {
     final karten = _karten[s.id] ?? 0, meldungen = _meldungen[s.id] ?? 0;
     return Padding(
@@ -206,7 +255,7 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
             padding: const EdgeInsets.fromLTRB(12, 13, 10, 13),
             child: Row(
               children: [
-                _logo(s),
+                SpielLogo(s),
                 const SizedBox(width: 13),
                 Expanded(
                   child: Column(

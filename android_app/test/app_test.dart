@@ -78,6 +78,61 @@ void main() {
 
   Finder reiter(String name) => find.descendant(of: find.byType(NavigationBar), matching: find.text(name));
 
+  testWidgets('es geht mit der Sammlung los, die Kamera bleibt aus, bis man scannt', (tester) async {
+    await starten(tester, [scan('OP01-016', 'default', 15)]);
+    ScannerView scanner() => tester.widget<ScannerView>(find.byType(ScannerView, skipOffstage: false));
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 1);
+    expect(find.text('Nami'), findsOneWidget);
+    expect(scanner().aktiv, isFalse);
+    await tippe(tester, reiter('Scannen'));
+    expect(scanner().aktiv, isTrue);
+    await abbauen(tester);
+  });
+
+  testWidgets('verschieben: gespeichert, neuer Ordner, rueckgaengig', (tester) async {
+    Map<String, dynamic> mit(Map<String, dynamic> s, Angaben a) => {...s, ...a.toJson()};
+    const japanisch = Angaben(sprache: Sprache.ja, zustand: Zustand.nm, tausch: true);
+    await starten(tester, [
+      mit(scan('OP01-016', 'default', 20), japanisch),
+      scan('OP01-025', 'default', 15),
+      scan('OP01-016', 't', 10),
+    ]);
+    List<(String, String, String)> wo(CollectionState s) =>
+        [for (final x in s.scans) (x.cardId, x.folderId, x.angaben.kurz)];
+    final vorher = await gespeichert(tester);
+    expect(wo(vorher).first, ('OP01-016', 'default', 'Japanisch · NM'));
+
+    await tester.longPress(find.text('Nami'));
+    await weiter(tester);
+    await tippe(tester, find.text('Verschieben'));
+    await tippe(tester, find.byKey(const ValueKey('ziel-t')));
+    expect(find.text('Nami nach „Tausch" verschoben'), findsOneWidget);
+    var stand = await gespeichert(tester);
+    expect(wo(stand), [('OP01-016', 't', 'Japanisch · NM'), ('OP01-025', 'default', ''), ('OP01-016', 't', '')]);
+    expect(stand.scans.first.angaben, japanisch);
+    expect(stand.scans.first.at, vorher.scans.first.at, reason: 'der Zeitpunkt bleibt');
+    expect(stand.deleted, isEmpty);
+
+    await tippe(tester, find.text('Rückgängig'));
+    expect(wo(await gespeichert(tester)), wo(vorher), reason: 'nur die verschobene geht zurueck');
+
+    // In einen neuen Ordner: Neue Scans landen weiter im bisherigen
+    await tester.longPress(find.text('Nami'));
+    await weiter(tester);
+    await tippe(tester, find.text('Verschieben'));
+    await tippe(tester, find.text('In einen neuen Ordner'));
+    await tippe(tester, find.text('2 Karten verschieben'));
+    await tester.enterText(find.byType(TextField).last, 'Binder');
+    await tippe(tester, find.text('Anlegen'));
+    expect(find.text('2× Nami nach „Binder" verschoben'), findsOneWidget);
+    stand = await gespeichert(tester);
+    expect(stand.folders.map((f) => f.name), ['Meine Sammlung', 'Tausch', 'Binder']);
+    expect(stand.activeFolderId, 'default');
+    final binder = stand.folders.last.id;
+    expect(stand.scans.map((s) => s.folderId), [binder, 'default', binder]);
+    await abbauen(tester);
+  });
+
   testWidgets('entfernen, rueckgaengig, spaeter zurueckholen', (tester) async {
     await starten(tester, [
       scan('OP01-025', 'default', 20),
@@ -120,6 +175,7 @@ void main() {
 
   testWidgets('nach dem Scan: Plus legt nach, Minus nimmt zurueck', (tester) async {
     await starten(tester, [scan('OP01-025', 'default', 20)]);
+    await tippe(tester, reiter('Scannen'));
     final scanner = tester.widget<ScannerView>(find.byType(ScannerView));
     final nami = scanner.matcher!.byId('OP01-016')!;
     expect(find.byType(ZuletztGescannt), findsNothing);
@@ -148,6 +204,7 @@ void main() {
 
   testWidgets('Sprache vorgeben, nach dem Scan aendern, anbieten, eintauschen, rueckgaengig', (tester) async {
     await starten(tester, [scan('OP01-025', 'default', 20)]);
+    await tippe(tester, reiter('Scannen'));
     final scanner = tester.widget<ScannerView>(find.byType(ScannerView));
     scanner.onVorgabe!();
     await weiter(tester);

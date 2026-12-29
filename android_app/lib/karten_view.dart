@@ -347,6 +347,7 @@ class KartenViewState extends State<KartenView> {
       context: context,
       backgroundColor: kSurface,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (_) => _SetBlatt(codes: codes, anzahl: anzahl, u: u, gewaehlt: _filter.set),
     );
@@ -359,6 +360,7 @@ class KartenViewState extends State<KartenView> {
       context: context,
       backgroundColor: kSurface,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (ctx) =>
           _FilterBlatt(start: _filter, seltenheiten: KartenKatalog.seltenheiten(u.katalog), spiel: u.spiel),

@@ -206,6 +206,7 @@ void main() {
       'collection_v2_mtg': sammlung('mtg', ['CMM-396'], wunsch: {'LEA-270': 1}),
     }, geladen: {'mtg'});
     await oeffnen(tester, 'mtg');
+    await tippe(tester, reiter('Scannen'));
     ScannerView scanner() => tester.widget<ScannerView>(find.byType(ScannerView));
 
     // Nur der Name gelesen: Die App nimmt die neueste Ausgabe und bietet die andere an

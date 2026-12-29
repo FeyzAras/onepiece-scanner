@@ -37,7 +37,8 @@ nur One Piece.
 ## Sechs Spiele, eine App
 
 Beim Start wählst du das Spiel. Jedes hat seine **eigene Sammlung**, eigene Ordner, Wunschliste, Decks
-und eigenen Preisalarm.
+und eigenen Preisalarm. Die Reihenfolge legst du selbst fest, und Spiele, die du nicht spielst, blendest du
+aus. Bleibt nur eines übrig, öffnet die App es direkt.
 
 | | One Piece | Magic | Pokémon | Lorcana | Dragon Ball | Final Fantasy |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -93,8 +94,8 @@ nicht.
 **Sammlung** — Ordner, Dubletten-Zähler (×3), Suche über Name/Nummer/Set, Sortierung nach zuletzt
 gescannt, Name, Set oder Preis. Karten lassen sich im Vollbild vergrößern. Bleibt dauerhaft
 gespeichert. Weitere gleiche Karten kommen mit **Plus** dazu, direkt nach dem Scannen oder in den
-Kartendetails. Mehrere Karten lassen sich markieren und zusammen entfernen — und alles Entfernte
-steht im Verlauf **Gelöschte Karten**, aus dem man es zurückholt.
+Kartendetails. Mehrere Karten lassen sich markieren und zusammen in einen anderen Ordner verschieben oder
+entfernen — und alles Entfernte steht im Verlauf **Gelöschte Karten**, aus dem man es zurückholt.
 
 **Sprache und Zustand** — je Exemplar, mit den Stufen von Cardmarket. Im Scanner einmal einstellen, was
 gerade dran ist („Deutsch · NM"), oder später für viele Karten auf einmal. Bei Magic, Pokémon und Lorcana
@@ -188,7 +189,7 @@ auf dem Gerät auf. Kartenbilder werden nachgeladen und zwischengespeichert.
 ```bash
 cd android_app
 flutter pub get
-flutter test                        # 669 Tests, laufen ohne Gerät
+flutter test                        # 690 Tests, laufen ohne Gerät
 (cd android && ./gradlew :app:testDebugUnitTest)  # 27 Kotlin-Tests des Preisalarms
 npm run test:data                   # 94 Tests der Datenaufbereitung (aus dem Hauptordner)
 flutter build apk --release --split-per-abi

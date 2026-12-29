@@ -297,6 +297,7 @@ class PartieBlatt extends StatefulWidget {
       context: context,
       backgroundColor: kSurface,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (_) => PartieBlatt(umgebung: umgebung, partie: partie),
     );
