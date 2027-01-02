@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'ausgaben_wahl.dart';
 import 'auswahl_teile.dart';
 import 'card_model.dart';
+import 'deck_auswahl.dart';
 import 'deck_details.dart';
 import 'druck_karte.dart';
 import 'line_chart.dart';
@@ -125,7 +126,7 @@ class SpielDeckListe extends StatelessWidget {
       bild: p.anfuehrer.firstOrNull ?? deckBild(u.katalog, d.name, liste),
       titel: d.name,
       unten: '${p.format.name} · '
-          '${p.gueltig ? 'spielbereit' : '${p.anzahl}/${p.format.groesse} · ${p.meldungen.length} Hinweis(e)'}',
+          '${p.gueltig ? 'spielbereit' : '${p.anzahl}/${p.format.groesse} · ${hinweise(p.meldungen.length)}'}',
       bilanz: protokollKurz(d),
       liste: liste,
       hinten: Icon(p.gueltig ? Icons.check_circle : Icons.info_outline, size: 18, color: p.gueltig ? kChartGut : kGold),
@@ -280,7 +281,7 @@ Future<DeckFormat?> formatWaehlen(BuildContext context, Spiel spiel, {String? je
 }
 
 /// Ein Deck bearbeiten: Format, Commander, Karten, laufende Regelpruefung, Sammlung.
-class SpielDeckEditor extends StatelessWidget {
+class SpielDeckEditor extends StatefulWidget {
   final SpielDeckUmgebung umgebung;
   final String deckId;
 
@@ -291,8 +292,32 @@ class SpielDeckEditor extends StatelessWidget {
         builder: (_) => SpielDeckEditor(umgebung: umgebung, deckId: deckId),
       ));
 
-  SpielDeckUmgebung get u => umgebung;
+  @override
+  State<SpielDeckEditor> createState() => _SpielDeckEditorState();
+}
+
+class _SpielDeckEditorState extends State<SpielDeckEditor> with DeckAuswahl {
+  SpielDeckUmgebung get u => widget.umgebung;
   Spiel get spiel => u.spiel;
+
+  @override
+  String get deckId => widget.deckId;
+  @override
+  MeineDecks get decks => u.decks;
+  @override
+  DruckKarte? karteVon(String id) => u.katalog.karte(id);
+
+  @override
+  bool passtIn(MeinDeck ziel, String id) {
+    final k = u.katalog.karte(id);
+    return k == null || SpielRegeln.passt(k.karte, ziel, u.katalog);
+  }
+
+  @override
+  String deckStand(MeinDeck deck) {
+    final p = SpielRegeln.pruefen(deck, u.katalog);
+    return '${p.format.name} · ${p.anzahl}/${p.format.groesse} Karten';
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -302,9 +327,10 @@ class SpielDeckEditor extends StatelessWidget {
           if (deck == null) return const Scaffold(backgroundColor: kBg, body: Center(child: Text('Deck gelöscht.')));
           final p = SpielRegeln.pruefen(deck, u.katalog);
           final liste = _alsListe(deck, u.katalog);
-          return Scaffold(
+          return mitAuswahl(Scaffold(
             backgroundColor: kBg,
-            appBar: AppBar(
+            bottomNavigationBar: waehltAus ? auswahlFuss(deck) : null,
+            appBar: waehltAus ? auswahlKopf(deck) : AppBar(
               backgroundColor: kSurface,
               title: GestureDetector(
                 onTap: () => _umbenennen(context, deck),
@@ -319,9 +345,15 @@ class SpielDeckEditor extends StatelessWidget {
                 ),
                 PopupMenuButton<String>(
                   color: kRow,
-                  onSelected: (w) => w == 'name' ? _umbenennen(context, deck) : _loeschen(context, deck),
+                  onSelected: (w) => switch (w) {
+                    'name' => _umbenennen(context, deck),
+                    'kopie' => duplizieren((id) => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+                        builder: (_) => SpielDeckEditor(umgebung: u, deckId: id)))),
+                    _ => _loeschen(context, deck),
+                  },
                   itemBuilder: (_) => const [
                     PopupMenuItem(value: 'name', child: Text('Umbenennen')),
+                    PopupMenuItem(value: 'kopie', child: Text('Deck duplizieren')),
                     PopupMenuItem(value: 'loeschen', child: Text('Deck löschen')),
                   ],
                 ),
@@ -339,19 +371,10 @@ class SpielDeckEditor extends StatelessWidget {
                 const SizedBox(height: 12),
                 _sammlung(liste),
                 const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text('Karten (${deck.anzahl})',
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                    ),
-                    FilledButton.tonalIcon(
-                      onPressed: () => SpielDeckSuche.oeffnen(context, u, deckId),
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Karten hinzufügen'),
-                    ),
-                  ],
-                ),
+                Text('Karten (${deck.anzahl})', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                if (!waehltAus)
+                  kartenKnoepfe(deck, onHinzufuegen: () => SpielDeckSuche.oeffnen(context, u, deckId)),
                 const SizedBox(height: 6),
                 if (deck.karten.isEmpty)
                   const Padding(
@@ -370,7 +393,7 @@ class SpielDeckEditor extends StatelessWidget {
                 for (final e in liste.unbekannt) _unbekannteZeile(e.karte, e.anzahl),
               ],
             ),
-          );
+          ));
         },
       );
 
@@ -580,7 +603,7 @@ class SpielDeckEditor extends StatelessWidget {
   Widget _kartenZeile(BuildContext context, MeinDeck deck, SpielPruefung p, DruckKarte k, int anzahl) {
     final hinweis = p.jeKarte[k.id];
     final voll = SpielRegeln.imDeck(deck, k.karte, u.katalog) >= SpielRegeln.grenze(k.karte, spiel, p.format);
-    return Padding(
+    return markierbar(k.id, Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         children: [
@@ -601,43 +624,50 @@ class SpielDeckEditor extends StatelessWidget {
               ),
             ),
           ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            tooltip: anzahl == 1 ? 'Aus dem Deck nehmen' : 'Eine weniger',
-            onPressed: () => u.decks.setzeKarte(deckId, k.id, anzahl - 1),
-            icon: Icon(anzahl == 1 ? Icons.delete_outline : Icons.remove, size: 18, color: kDim),
-          ),
-          SizedBox(
-            width: 20,
-            child: Text('$anzahl', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            tooltip: 'Eine mehr',
-            onPressed: voll ? null : () => u.decks.setzeKarte(deckId, k.id, anzahl + 1),
-            icon: const Icon(Icons.add, size: 18),
-          ),
+          if (waehltAus)
+            auswahlHaken(k.id, anzahl)
+          else ...[
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: anzahl == 1 ? 'Aus dem Deck nehmen' : 'Eine weniger',
+              onPressed: () => u.decks.setzeKarte(deckId, k.id, anzahl - 1),
+              icon: Icon(anzahl == 1 ? Icons.delete_outline : Icons.remove, size: 18, color: kDim),
+            ),
+            SizedBox(
+              width: 20,
+              child: Text('$anzahl', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Eine mehr',
+              onPressed: voll ? null : () => u.decks.setzeKarte(deckId, k.id, anzahl + 1),
+              icon: const Icon(Icons.add, size: 18),
+            ),
+          ],
         ],
       ),
-    );
+    ));
   }
 
-  Widget _unbekannteZeile(String id, int anzahl) => Padding(
+  Widget _unbekannteZeile(String id, int anzahl) => markierbar(id, Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(
           children: [
             Expanded(
               child: Text('$anzahl× $id – unbekannte Karte', style: const TextStyle(fontSize: 12.5, color: kAccent)),
             ),
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: 'Aus dem Deck nehmen',
-              onPressed: () => u.decks.setzeKarte(deckId, id, 0),
-              icon: const Icon(Icons.delete_outline, size: 18, color: kDim),
-            ),
+            if (waehltAus)
+              auswahlHaken(id, anzahl)
+            else
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Aus dem Deck nehmen',
+                onPressed: () => u.decks.setzeKarte(deckId, id, 0),
+                icon: const Icon(Icons.delete_outline, size: 18, color: kDim),
+              ),
           ],
         ),
-      );
+      ));
 
   Future<void> _ausgabeWechseln(BuildContext context, DruckKarte k) async {
     final neu = await AusgabenWahl.zeigen(
@@ -658,20 +688,9 @@ class SpielDeckEditor extends StatelessWidget {
   }
 
   Future<void> _umbenennen(BuildContext context, MeinDeck deck) async {
-    final feld = TextEditingController(text: deck.name);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: kSurface,
-        title: const Text('Deck umbenennen'),
-        content: TextField(controller: feld, autofocus: true),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, feld.text.trim()), child: const Text('Speichern')),
-        ],
-      ),
-    );
-    if (name != null && name.isNotEmpty) u.decks.ersetzen(deck.kopieMit(name: name));
+    final name = await deckNameFragen(context, titel: 'Deck umbenennen', vorschlag: deck.name);
+    final jetzt = u.decks.deck(deck.id);
+    if (name != null && jetzt != null) u.decks.ersetzen(jetzt.kopieMit(name: name));
   }
 
   Future<void> _loeschen(BuildContext context, MeinDeck deck) async {

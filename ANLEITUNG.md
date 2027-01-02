@@ -26,8 +26,10 @@ Alle Fassungen samt Änderungsnotizen:
 
 ### Aktualisieren — ab Version 0.9.0 aus der App heraus
 
-Die App sieht höchstens einmal am Tag selbst nach, ob es eine neue Version gibt. Ist eine da,
-erscheint unten über der Leiste ein Hinweis **„Version … ist da"**. Antippen zeigt, was neu ist.
+Bei jedem Öffnen sieht die App nach, ob es eine neue Version gibt (bis Version 0.23 höchstens einmal am
+Tag). Ist eine da, zeigt sie gleich, was neu ist. Mit **Später** ist bis zum nächsten Öffnen Ruhe. Bist du
+schon beim Scannen oder auf einer anderen Seite, unterbricht sie dich nicht: Dann steht nur unten über der
+Leiste **„Version … ist da"**, zum Antippen, wenn es dir passt.
 
 1. **Jetzt aktualisieren** antippen.
 2. **Nur beim allerersten Mal:** Android muss erlauben, dass diese App Updates installieren darf.
@@ -163,15 +165,28 @@ Die App hat unten fünf Reiter: **Scannen**, **Sammlung**, **Karten**, **Übersi
 Oben im Scannen-Tab steht, in welchen Ordner gescannt wird. Antippen öffnet die Ordnerverwaltung:
 wechseln, neue anlegen, löschen. **Neu gescannte Karten landen immer im ausgewählten Ordner.**
 
-**Karten in einen anderen Ordner verschieben (ab Version 0.23.0):**
+**Karten in einen anderen Ordner verschieben (ab Version 0.23.0) oder kopieren (ab Version 0.24.0):**
 
 - **Mehrere auf einmal:** in der Sammlung eine Karte gedrückt halten (oder **Auswählen**), weitere antippen,
-  dann unten **Verschieben** und den Ordner antippen. **In einen neuen Ordner** legt ihn gleich mit an.
-- **Eine Karte:** antippen. Unter der Anzahl steht, in welchem Ordner sie liegt, daneben **Verschieben**.
+  dann unten **Verschieben** oder **Kopieren** und den Ordner antippen. **In einen neuen Ordner** legt ihn
+  gleich mit an.
+- **Eine Karte:** antippen. Unter der Anzahl steht, in welchem Ordner sie liegt, daneben **Verschieben** und
+  **Kopieren**.
 
 Hast du eine Karte mehrfach, fragt die App, wie viele gehen sollen, getrennt nach Sprache und Zustand.
 Beides bleibt an der Karte. Vertippt? Die Meldung danach hat ein paar Sekunden lang **Rückgängig**.
-Verschieben geht innerhalb eines Spiels, denn jedes Spiel hat seine eigene Sammlung.
+Verschieben und Kopieren gehen innerhalb eines Spiels, denn jedes Spiel hat seine eigene Sammlung.
+
+**Beim Kopieren fragt die App, wie gezählt werden soll:**
+
+| Antwort | Was passiert |
+| --- | --- |
+| **Nur einmal zählen** | Es ist dieselbe Karte, sie steht nur in beiden Ordnern. Anzahl und Wert deiner Sammlung bleiben gleich. Auf dem Bild steht dann **🔗** |
+| **Als weitere Karte zählen** | Du hast wirklich noch eine. Sie kommt als neues Exemplar in den anderen Ordner und zählt mit |
+
+Eine Karte mit 🔗 nimmst du in ihren Details mit **✕** aus einem der Ordner heraus, im anderen bleibt sie.
+Auch wenn du sie aus einem Ordner entfernst oder den Ordner löschst, bleibt sie im anderen. Entfernst du sie
+unter „Alle Ordner", geht sie ganz.
 
 ### Sammlung
 
@@ -185,9 +200,10 @@ Kartengitter mit Bild, Name, Nummer und Preis.
 | **Sortierung** | Zuletzt gescannt, Name, Set (OP13, OP14, OP17 …) oder Preis |
 | **Preisänderungen** | Welche deiner Karten teurer oder günstiger wurden, und der Preisalarm (siehe [Preisänderungen](#welche-karten-teurer-oder-günstiger-wurden-ab-version-0150)) |
 | **Exportieren** | Sammlung oder einen Ordner als Datei speichern — für Cardmarket, Excel oder als Sicherung |
-| **Auswählen** | Mehrere Karten markieren: in einen anderen Ordner [verschieben](#ordner), auf die Tauschliste setzen, Sprache und Zustand eintragen oder entfernen (siehe [unten](#mehrere-karten-entfernen-und-zurückholen-ab-version-0170)) |
+| **Auswählen** | Mehrere Karten markieren: in einen anderen Ordner [verschieben oder kopieren](#ordner), auf die Tauschliste setzen, Sprache und Zustand eintragen oder entfernen (siehe [unten](#mehrere-karten-entfernen-und-zurückholen-ab-version-0170)) |
 | **Tauschliste** | Deine Karten zum Tauschen, mit Wert (siehe [Tauschliste](#tauschliste-ab-version-0200)). Der Knopf erscheint, sobald eine Karte darauf steht; über **⋮** kommst du immer hin |
 | **⇄** auf dem Bild | Mindestens ein Exemplar steht auf der Tauschliste |
+| **🔗** auf dem Bild | Dieselbe Karte steht in mehreren [Ordnern](#ordner) und zählt nur einmal (ab Version 0.24.0) |
 | **Gelöscht** | Der Verlauf der entfernten Karten, mit Zurückholen |
 
 Auf eine Karte tippen öffnet die Details: Preis mit Stand, Effekttext, Anzahl zum Ändern mit
@@ -254,7 +270,7 @@ wie viele davon. Ist ein Ordner gewählt, gehen nur die Exemplare aus diesem Ord
 **Gelöschte Karten**), nach Zeitpunkt gruppiert — auch einzelne Karten, falsch gescannte und die
 Karten eines gelöschten Ordners. Der Pfeil holt eine Karte zurück, **Alle zurückholen** die ganze
 Gruppe. Sie kommen in ihren alten Ordner; gibt es ihn nicht mehr, legt die App ihn neu an. Der
-Verlauf merkt sich die letzten 1.000 Karten und steckt in der Sicherung mit drin. Karten, die du vor
+Verlauf merkt sich die letzten 10.000 Karten (bis Version 0.23 waren es 1.000) und steckt in der Sicherung mit drin. Karten, die du vor
 Version 0.17.0 entfernt hast, stehen nicht darin.
 
 ### Decks und Meta
@@ -339,13 +355,14 @@ Erlaubnis für Mitteilungen.
 
 In der Sammlung unter dem Kopf auf **Exportieren** tippen. Oben wählst du **was**: die ganze
 Sammlung oder einen einzelnen Ordner (die Knöpfe zeigen, wie viele Karten jeweils drin sind).
-Darunter **das Format**:
+Darunter **die Reihenfolge** (ab Version 0.24.0): **Nach Seltenheit** stellt die seltensten Karten nach oben,
+innerhalb einer Seltenheit nach Set und Nummer. **Nach Set** ist die Ordnung von früher. Und **das Format**:
 
 | Format | Wofür |
 | --- | --- |
 | **Cardmarket-Datei (CSV)** | Eine Zeile je Cardmarket-Version, mit deren Produktnummer, Anzahl, Zustand, Sprache und Trendpreis. Karten ohne Angabe gelten als NM und englisch. Für den Bestands-Upload über TCGPowerTools — und die App liest sie selbst wieder ein, samt deiner Versionswahl |
 | **Cardmarket-Wunschliste (Text)** | Zeilen wie `4x Nami OP01-016`. Auf Cardmarket unter **Wants** in eine Liste einfügen. Das Kopiersymbol legt sie gleich in die Zwischenablage |
-| **Tabelle für Excel (CSV)** | Alle Spalten auf Deutsch. Öffnet in Excel direkt richtig — Semikolon als Trennzeichen, Komma als Dezimalzeichen, kein Importdialog |
+| **Tabelle für Excel (CSV)** | Alle Spalten auf Deutsch. Öffnet in Excel direkt richtig — Semikolon als Trennzeichen, Komma als Dezimalzeichen, kein Importdialog. Die Überschriften stehen in der ersten Zeile: **Daten → Filtern** antippen, und du filterst zum Beispiel nach Seltenheit |
 | **Sicherung (JSON)** | **Die Sicherung von Hand**: Sammlung, Ordner, Wunschliste, Decks, Zielpreise. Nur diese Datei stellt alles verlustfrei wieder her. Sie enthält immer die ganze Sammlung |
 
 **Speichern** legt die Datei in den Ordner **„Download"** des Handys — die Meldung danach hat einen
@@ -359,7 +376,8 @@ sagt, was drin ist, etwa `onepiece-sammlung-cardmarket-2026-12-19.csv` oder
 > Cardmarkets „Wants".
 
 Die Spalten der Excel-Tabelle: Kartennummer, Name, Set, Seltenheit, Kartentyp, Farbe, Anzahl,
-Einzel- und Gesamtpreis, Ordner, Sprache, Zustand, „Zum Tauschen", Erkennungsart und Scandatum. Ganz rechts stehen drei technische
+Einzel- und Gesamtpreis, Ordner, Sprache, Zustand, „Zum Tauschen", „Auch in" (weitere Ordner derselben Karte),
+Erkennungsart, Scandatum und Preisstand. Ganz rechts stehen drei technische
 Spalten (Alt-Art, Ordner-ID, gewählte Cardmarket-Version) — die braucht die App beim
 Wiedereinlesen, im Alltag kannst du sie ignorieren.
 
@@ -382,7 +400,8 @@ grenzen ein: **„newgate sp"** findet nur die SP-Karte, „zoro op01" die Zoros
 parallele" nur die Parallelen.
 
 Jedes Motiv steht mit **Bild** da — tippe auf das, das deine Karte zeigt (aufs Bild selbst tippen
-vergrößert es). Dann Anzahl und Ordner wählen und **hinzufügen**. Die Suche bleibt offen, du kannst
+vergrößert es). Dann Anzahl und Ordner wählen und **hinzufügen**. Große Mengen tippst du direkt in das Feld
+(ab Version 0.24.0). Die Suche bleibt offen, du kannst
 gleich die nächste Karte eintragen. Steht die Karte auf deiner Wunschliste, wird sie wie beim
 Scannen abgehakt; „Rückgängig" in der Meldung nimmt beides zurück.
 
@@ -416,6 +435,10 @@ Zwei Wege hinein: **Datei auswählen** oder **Text einfügen** (für Decklisten 
 | **Dazuzählen** | Alles kommt obendrauf. Der Normalfall. |
 | **Auf Anzahl auffüllen** | Ergänzt nur, was noch fehlt — für Listen, die du schon halb gescannt hast |
 | **Ersetzen** | Zielordner leeren und neu befüllen. Bei einer Sicherungsdatei die vollständige Wiederherstellung |
+
+**Wie viele Karten gehen?** Seit Version 0.24.0 beliebig viele. Vorher brach die App nach 5.000 Karten ab und
+kürzte jede Zeile auf 99. Steht in einer Zeile eine auffallend hohe Zahl, nennt die Vorschau sie zum
+Nachprüfen. Mehr als 10.000 Stück in einer einzelnen Zeile hält die App für einen Tippfehler.
 
 Falls doch etwas schiefgeht: Direkt nach dem Import steht **Rückgängig** in der Meldung, und
 solange kein zweiter Import hinterherkommt, auch dauerhaft unten im Import-Fenster.
@@ -568,8 +591,17 @@ Im Reiter **Decks** oben auf **Meine Decks** umschalten. Drei Wege zu einem Deck
 Oben rechts schickt das **Teilen-Symbol** die Liste im Deckformat, eine Zeile je Karte
 (`4xOP01-013`), der Leader als `1x` zuerst — das verstehen Simulatoren und Deck-Seiten, und die
 App liest es selbst wieder ein. Unter ⋮ stehen
-**Umbenennen** (geht auch durch Antippen des Namens) und **Löschen**. Löschen entfernt die Liste und ihr
-Spielprotokoll, nicht die Karten deiner Sammlung.
+**Umbenennen** (geht auch durch Antippen des Namens), **Deck duplizieren** und **Löschen**. Löschen entfernt die
+Liste und ihr Spielprotokoll, nicht die Karten deiner Sammlung.
+
+**Karten in ein anderes Deck kopieren oder verschieben (ab Version 0.24.0):** im Deck eine Karte gedrückt
+halten (oder **Auswählen**), weitere antippen, dann unten **Kopieren** oder **Verschieben** und das Deck
+antippen. **In ein neues Deck** legt gleich eins an, mit demselben Leader oder Commander und demselben Format.
+Was im anderen Deck nicht erlaubt ist, steht dabei, gesperrt wird nichts. Mit **Rückgängig** in der Meldung
+nimmst du es zurück. Deine Sammlung ändert sich dadurch nicht.
+
+**Deck duplizieren** legt eine Kopie an, zum Ausprobieren einer zweiten Fassung. Das Spielprotokoll bleibt beim
+Original.
 
 **„Karten hinzufügen"** zeigt nur, was zum Leader passt: seine Farben, und bei Leadern mit eigener
 Regel nur erlaubte Karten. Bei Karten, die du besitzt, steht „×2 im Besitz" dabei. Ist eine Nummer

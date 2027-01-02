@@ -87,7 +87,7 @@ class SpielImport {
         if (geraten > 0)
           'Bei $geraten Zeile(n) steht keine Ausgabe dabei. Übernommen wird die neueste – '
               'in der Sammlung kannst du sie je Karte ändern.',
-        ...CollectionImport.mengenWarnungen(ergebnis.zeilen),
+        if (format != ImportFormat.sicherung) ...CollectionImport.mengenWarnungen(ergebnis.zeilen),
       ],
       sicherungRoh: ergebnis.sicherungRoh,
     );
@@ -147,7 +147,7 @@ class SpielImport {
         zeile: i + 1,
         roh: name.isNotEmpty ? name : (nummer.isNotEmpty ? nummer : '$produkt'),
         card: karte,
-        anzahl: anzahl > CollectionImport.maxProZeile ? CollectionImport.maxProZeile : anzahl,
+        anzahl: CollectionImport.begrenzt(anzahl),
         preiswahl: wahl,
         angaben: angaben.lies(z),
         hinweis: karte == null ? null : hinweis,
@@ -209,8 +209,8 @@ class SpielImport {
 
   // ------------------------------------------------------------------------ Text
 
-  static final _zeileRe = RegExp(r'^(\d{1,4})\s*[xX×]?\s+(.+)$|^(\d{1,4})\s*[xX×]\s*(.+)$');
-  static final _hintenRe = RegExp(r'^(.+?)\s+[xX×]\s?(\d{1,4})$');
+  static final _zeileRe = RegExp(r'^(\d{1,5})\s*[xX×]?\s+(.+)$|^(\d{1,9})\s*[xX×]\s*(.+)$');
+  static final _hintenRe = RegExp(r'^(.+?)\s+[xX×]\s?(\d{1,9})$');
   static final _foilRe = RegExp(r'\s*\*(?:F|E)\*|\s*\(foil\)', caseSensitive: false);
 
   static ImportResult _liste(String text, SpielKatalog katalog) {
@@ -247,7 +247,7 @@ class SpielImport {
         zeile: nr,
         roh: zeile,
         card: karte,
-        anzahl: anzahl > CollectionImport.maxProZeile ? CollectionImport.maxProZeile : anzahl,
+        anzahl: CollectionImport.begrenzt(anzahl),
         hinweis: nurName && karte.karte.drucke.length > 1 ? _neueste : null,
       ));
     }

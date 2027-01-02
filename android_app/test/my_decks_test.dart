@@ -6,6 +6,7 @@ import 'package:onepiece_scanner/card_model.dart';
 import 'package:onepiece_scanner/collection_store.dart';
 import 'package:onepiece_scanner/deck_model.dart';
 import 'package:onepiece_scanner/my_decks.dart';
+import 'package:onepiece_scanner/spielprotokoll.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Ein Deck, das die App als "spielbereit" meldet, muss auf einem Turnier auch erlaubt
@@ -332,6 +333,99 @@ void main() {
       final b = m.anlegen(name: 'B');
       expect(a, isNot(b));
       expect(m.decks.first.name, 'B');
+    });
+  });
+
+  group('Karten zwischen Decks (v0.24)', () {
+    late int gespeichert;
+    late MeineDecks m;
+    late String a, b;
+    setUp(() {
+      gespeichert = 0;
+      m = MeineDecks();
+      a = m.anlegen(name: 'A', leaderId: 'OP01-001', karten: {'OP01-013': 4, 'OP01-014': 2});
+      b = m.anlegen(name: 'B', karten: {'OP01-013': 1, 'OP01-025': 3});
+      m.onAenderung = () => gespeichert++;
+    });
+    Map<String, int> in_(String id) => m.deck(id)!.karten;
+
+    test('kopieren: beide haben sie, Vorhandenes wird addiert, einmal gespeichert', () {
+      final u = m.uebertragen(von: a, nach: b, karten: {'OP01-013': 2, 'OP01-014': 2}, verschieben: false);
+      expect(u.anzahl, 4);
+      expect(in_(a), {'OP01-013': 4, 'OP01-014': 2});
+      expect(in_(b), {'OP01-013': 3, 'OP01-025': 3, 'OP01-014': 2});
+      expect(gespeichert, 1);
+      u.zurueck();
+      expect(in_(a), {'OP01-013': 4, 'OP01-014': 2});
+      expect(in_(b), {'OP01-013': 1, 'OP01-025': 3});
+      expect(gespeichert, 2);
+    });
+
+    test('verschieben: hier weg, dort da, und zurueck', () {
+      final u = m.uebertragen(von: a, nach: b, karten: {'OP01-013': 1, 'OP01-014': 2}, verschieben: true);
+      expect(u.anzahl, 3);
+      expect(in_(a), {'OP01-013': 3});
+      expect(in_(b), {'OP01-013': 2, 'OP01-025': 3, 'OP01-014': 2});
+      u.zurueck();
+      expect(in_(a), {'OP01-013': 4, 'OP01-014': 2});
+      expect(in_(b), {'OP01-013': 1, 'OP01-025': 3});
+    });
+
+    test('rueckgaengig laesst stehen, was inzwischen geaendert wurde', () {
+      final u = m.uebertragen(von: a, nach: b, karten: {'OP01-014': 2}, verschieben: true);
+      m.setzeKarte(a, 'OP01-013', 1);
+      m.setzeKarte(b, 'OP01-029', 4);
+      u.zurueck();
+      expect(in_(a), {'OP01-013': 1, 'OP01-014': 2});
+      expect(in_(b), {'OP01-013': 1, 'OP01-025': 3, 'OP01-029': 4});
+      // Und wenn es das Zieldeck nicht mehr gibt, kommen sie trotzdem zurueck
+      final v = m.uebertragen(von: a, nach: b, karten: {'OP01-014': 2}, verschieben: true);
+      m.loeschen(b);
+      v.zurueck();
+      expect(in_(a), {'OP01-013': 1, 'OP01-014': 2});
+    });
+
+    test('mehr als 99 fasst ein Deck nicht: nur was passt, geht hinueber', () {
+      m.setzeKarte(b, 'OP01-013', 98);
+      final u = m.uebertragen(von: a, nach: b, karten: {'OP01-013': 4}, verschieben: true);
+      expect(u.anzahl, 1);
+      expect(in_(a)['OP01-013'], 3, reason: 'der Rest bleibt, nichts geht verloren');
+      expect(in_(b)['OP01-013'], 99);
+      u.zurueck();
+      expect((in_(a)['OP01-013'], in_(b)['OP01-013']), (4, 98));
+    });
+
+    test('nichts zu tun: dasselbe Deck, unbekanntes Deck, Karte nicht im Deck', () {
+      for (final (von, nach, karten) in [
+        (a, a, {'OP01-013': 1}),
+        (a, 'gibt es nicht', {'OP01-013': 1}),
+        ('gibt es nicht', b, {'OP01-013': 1}),
+        (a, b, {'OP01-077': 1}),
+        (a, b, <String, int>{}),
+      ]) {
+        final u = m.uebertragen(von: von, nach: nach, karten: karten, verschieben: true);
+        expect(u.anzahl, 0);
+        u.zurueck();
+      }
+      expect(in_(a), {'OP01-013': 4, 'OP01-014': 2});
+      expect(in_(b), {'OP01-013': 1, 'OP01-025': 3});
+      expect(gespeichert, 0, reason: 'nichts geaendert, nichts gespeichert');
+    });
+
+    test('duplizieren: eigener Name, eigene Karten, kein Spielprotokoll', () {
+      m.partieSpeichern(a, Partie(am: DateTime(2026, 12, 30), ergebnis: Ergebnis.sieg));
+      final kopie = m.duplizieren(a)!;
+      expect(m.deck(kopie)!.name, 'A (Kopie)');
+      expect(m.deck(kopie)!.leaderId, 'OP01-001');
+      expect(in_(kopie), {'OP01-013': 4, 'OP01-014': 2});
+      expect(m.deck(kopie)!.partien, isEmpty);
+      expect(m.deck(a)!.partien, hasLength(1));
+      // Eine Kopie der Kopie heisst nicht "(Kopie) (Kopie)"
+      expect(m.deck(m.duplizieren(kopie)!)!.name, 'A (Kopie 2)');
+      expect(m.deck(m.duplizieren(a)!)!.name, 'A (Kopie 3)');
+      m.setzeKarte(kopie, 'OP01-013', 1);
+      expect(in_(a)['OP01-013'], 4, reason: 'das Original bleibt, wie es ist');
+      expect(m.duplizieren('gibt es nicht'), isNull);
     });
   });
 

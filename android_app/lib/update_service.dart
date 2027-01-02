@@ -136,7 +136,7 @@ class UpdateCheck {
   /// Fehlerbeschreibung, wenn die Pruefung selbst scheiterte.
   final String? fehler;
 
-  /// true, wenn gar nicht geprueft wurde (letzte Pruefung juenger als ein Tag).
+  /// true, wenn gar nicht geprueft wurde, weil die letzte Pruefung noch zu frisch ist.
   final bool gedrosselt;
 
   const UpdateCheck({this.angebot, this.neueste, this.fehler, this.gedrosselt = false});
@@ -168,9 +168,6 @@ class UpdateService {
   static const _letztePruefungKey = 'update_last_check';
   static const _uebersprungenKey = 'update_skipped_version';
 
-  /// Hoechstens einmal am Tag von selbst nachsehen.
-  static const pruefAbstand = Duration(hours: 24);
-
   /// Ob ein Update angeboten werden soll. Reine Entscheidung, ohne Netz - testbar.
   ///
   /// Die Prozessorfrage (arm64) wird bewusst nicht geprueft: Laeuft diese App, kann das
@@ -190,12 +187,13 @@ class UpdateService {
 
   /// Fragt die neueste Version ab.
   ///
-  /// Ohne [manuell] hoechstens einmal am Tag, und Fehler bleiben still - kein Netz ist
-  /// unterwegs der Normalfall und kein Grund fuer eine Meldung.
+  /// [abstand]: Ist die letzte Pruefung juenger, wird nicht gefragt. Null = immer fragen.
+  /// [manuell]: Der Nutzer sucht gezielt - dann erscheint auch eine uebersprungene Version.
   static Future<UpdateCheck> pruefen({
     required String installierteVersion,
     int? androidVersion,
     bool manuell = false,
+    Duration? abstand,
     DateTime? jetzt,
     String url = remoteUrl,
   }) async {
@@ -207,10 +205,9 @@ class UpdateService {
     final prefs = await SharedPreferences.getInstance();
     final zeit = jetzt ?? DateTime.now();
 
-    if (!manuell) {
+    if (abstand != null) {
       final letzte = prefs.getInt(_letztePruefungKey);
-      if (letzte != null &&
-          zeit.difference(DateTime.fromMillisecondsSinceEpoch(letzte)) < pruefAbstand) {
+      if (letzte != null && zeit.difference(DateTime.fromMillisecondsSinceEpoch(letzte)) < abstand) {
         return const UpdateCheck(gedrosselt: true);
       }
     }

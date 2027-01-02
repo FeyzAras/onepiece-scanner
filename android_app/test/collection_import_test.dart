@@ -198,6 +198,7 @@ void main() {
 
     test('blanke Zahl direkt davor', () {
       expect(mengeVon('3 OP01-001', 'OP01-001'), 3);
+      expect(mengeVon('10000 OP01-001', 'OP01-001'), 10000);
     });
 
     test('ohne Angabe gilt eine Karte', () {
@@ -232,10 +233,34 @@ void main() {
       expect(r.fehler.single.zeile, 2);
     });
 
-    test('Stueckzahl wird gekappt und das wird gesagt', () {
-      final r = lies('9999xOP01-001');
-      expect(r.treffer.single.anzahl, CollectionImport.maxProZeile);
-      expect(r.warnungen.any((w) => w.contains('Stückzahl')), isTrue);
+    test('grosse Stueckzahlen kommen ganz herein, auffaellige nennt die Vorschau', () {
+      final r = lies('250xOP01-001\n99xST01-002');
+      expect(r.treffer.map((z) => z.anzahl), [250, 99]);
+      expect(r.warnungen.where((w) => w.contains('Stückzahl')),
+          ['Hohe Stückzahl, bitte prüfen: 250× Roronoa Zoro (Zeile 1).']);
+      expect(lies('99xOP01-001').warnungen.where((w) => w.contains('Stück')), isEmpty);
+    });
+
+    test('ein Tippfehler legt die App nicht lahm: je Zeile hoechstens 10.000, und das wird gesagt', () {
+      for (final text in ['99999999xOP01-001', 'OP01-001 x99999999']) {
+        final r = lies(text);
+        expect(r.treffer.single.anzahl, 10000, reason: text);
+        expect(r.warnungen.single, 'Mehr als 10.000 Stück je Zeile übernimmt die App nicht: 10.000× Roronoa Zoro (Zeile 1).');
+      }
+      final tabelle = lies('Kartennummer;Name;Set;Anzahl\nOP01-001;Zoro;OP01;123456789012345678901234567890\n');
+      expect(tabelle.treffer.single.anzahl, lessThanOrEqualTo(10000));
+    });
+
+    test('bei vielen auffaelligen Zeilen stehen drei da und der Rest als Zahl', () {
+      final r = lies([for (var i = 0; i < 5; i++) '150xOP01-001'].join('\n'));
+      expect(r.warnungen.firstWhere((w) => w.contains('Stückzahl')), endsWith('(Zeile 3), und 2 weitere.'));
+    });
+
+    test('20.000 Karten in 4.000 Zeilen: keine Obergrenze mehr', () {
+      final r = lies([for (var i = 0; i < 4000; i++) '5xST01-002'].join('\n'));
+      expect(r.kartenAnzahl, 20000);
+      expect(r.fehler, isEmpty);
+      expect(r.warnungen.where((w) => w.contains('Stück')), isEmpty);
     });
 
     test('eine Deckliste wird als solche benannt', () {

@@ -94,8 +94,10 @@ nicht.
 **Sammlung** — Ordner, Dubletten-Zähler (×3), Suche über Name/Nummer/Set, Sortierung nach zuletzt
 gescannt, Name, Set oder Preis. Karten lassen sich im Vollbild vergrößern. Bleibt dauerhaft
 gespeichert. Weitere gleiche Karten kommen mit **Plus** dazu, direkt nach dem Scannen oder in den
-Kartendetails. Mehrere Karten lassen sich markieren und zusammen in einen anderen Ordner verschieben oder
-entfernen — und alles Entfernte steht im Verlauf **Gelöschte Karten**, aus dem man es zurückholt.
+Kartendetails. Mehrere Karten lassen sich markieren und zusammen in einen anderen Ordner verschieben, kopieren
+oder entfernen — und alles Entfernte steht im Verlauf **Gelöschte Karten**, aus dem man es zurückholt. Beim
+Kopieren entscheidet man, ob es dieselbe Karte in zwei Ordnern ist (🔗, zählt einmal) oder ein weiteres Exemplar.
+Eine Obergrenze gibt es nicht.
 
 **Sprache und Zustand** — je Exemplar, mit den Stufen von Cardmarket. Im Scanner einmal einstellen, was
 gerade dran ist („Deutsch · NM"), oder später für viele Karten auf einmal. Bei Magic, Pokémon und Lorcana
@@ -107,7 +109,7 @@ den Wert der angetippten Karten sehen und sie danach mit einem Tipp austragen.
 **Exportieren** — die ganze Sammlung oder einen Ordner als **Cardmarket-Datei** (Produktnummer
 je Version, Anzahl, Sprache, Zustand — für den Bestands-Upload über TCGPowerTools), als **Wunschliste** für
 Cardmarkets „Wants", als **Excel-Tabelle** oder als **Sicherung**, die sich verlustfrei wieder
-einlesen lässt. Speichern landet direkt im Ordner „Download".
+einlesen lässt. Geordnet nach Seltenheit oder nach Set. Speichern landet direkt im Ordner „Download".
 
 **Automatische Sicherung** — einmal einen Ordner wählen, danach legt die App nach jeder Änderung selbst eine
 Datei je Spiel ab, ohne Konto. Nach einer Neuinstallation holt man sie mit einem Tipp zurück.
@@ -152,8 +154,8 @@ Für jedes Deck ein Balken, wie viele Karten davon du besitzt; in der Deckliste 
 **Eigene Decks** — Leader wählen, Karten hinzufügen (nur was zum Leader passt), laufende Prüfung
 nach den offiziellen Regeln: 50 Karten, höchstens 4 je Nummer samt Alt-Arts, Farben des Leaders,
 Sonderregeln einzelner Leader. Dazu Kostenkurve, Abgleich mit der Sammlung, fehlende Karten auf
-die Wunschliste, Teilen und Einfügen als Deckliste. Ein Turnierdeck lässt sich als Vorlage
-übernehmen. Die Prüfung ist an 4.918 echten Turnierdecks getestet.
+die Wunschliste, Teilen und Einfügen als Deckliste. Karten lassen sich in ein anderes Deck kopieren oder
+verschieben, ganze Decks duplizieren. Ein Turnierdeck lässt sich als Vorlage übernehmen. Die Prüfung ist an 4.918 echten Turnierdecks getestet.
 
 **Spielprotokoll** — nach der Partie Ergebnis, Deck des Gegners und eine Notiz eintragen. Daraus entsteht die
 eigene Siegquote je Deck und je Gegner. Geht in allen Spielen, bei Commander mit mehreren Gegnern.

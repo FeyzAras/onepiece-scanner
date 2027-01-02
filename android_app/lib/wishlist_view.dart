@@ -92,7 +92,7 @@ class WunschlistenKarte extends StatelessWidget {
                         Text(
                           wunschliste.leer
                               ? 'Noch leer — Karten mit ☆ vormerken, etwa in den Set-Details.'
-                              : '${kartenZahl(wunschliste.exemplare)} · ${wunschliste.verschiedene} verschiedene',
+                              : '${kartenZahl(wunschliste.exemplare)} · ${tausender(wunschliste.verschiedene)} verschiedene',
                           style: const TextStyle(fontSize: 12, color: kDim),
                         ),
                       ],
@@ -191,7 +191,7 @@ class WunschlisteSeite extends StatelessWidget {
                                 text: kartenZahl(wunschliste.exemplare),
                                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                             TextSpan(
-                                text: ' · ${wunschliste.verschiedene} verschiedene',
+                                text: ' · ${tausender(wunschliste.verschiedene)} verschiedene',
                                 style: const TextStyle(fontSize: 13, color: kDim)),
                           ])),
                         ),
@@ -299,7 +299,7 @@ class WunschlisteSeite extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         backgroundColor: kSurface,
         title: const Text('Wunschliste leeren?'),
-        content: Text('${wunschliste.verschiedene} Karten werden entfernt.'),
+        content: Text(wunschliste.verschiedene == 1 ? '1 Karte wird entfernt.' : '${tausender(wunschliste.verschiedene)} Karten werden entfernt.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Leeren')),

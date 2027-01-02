@@ -8,6 +8,7 @@ import 'csv_reader.dart';
 import 'druck_karte.dart';
 import 'spiel.dart';
 import 'spiel_import.dart';
+import 'widgets.dart' show tausender;
 
 /// Woher eine eingelesene Liste stammt.
 enum ImportFormat {
@@ -173,12 +174,15 @@ class ImportResult {
 /// Format ohne Geraet testen, und genau das ist noetig - ein Import, der still das
 /// Falsche tut, ist schlimmer als gar keiner.
 class CollectionImport {
-  /// Hoechstmenge je Zeile. Ein verrutschtes `9999x` wuerde sonst 9.999 Eintraege
-  /// anlegen - die Sammlung haelt pro Einzelkarte ein eigenes Objekt.
-  static const maxProZeile = 99;
+  /// Hoechstmenge je Zeile. Die Sammlung selbst hat keine Obergrenze (bis v0.23 brach ein Import
+  /// bei 5.000 Karten ab) - das hier faengt nur Tippfehler wie `99999999x` ab: Jede Einzelkarte
+  /// ist ein eigenes Objekt, und so viele hielten die App an.
+  static const maxProZeile = 10000;
 
-  /// Hoechstmenge je Import, aus demselben Grund.
-  static const maxGesamt = 5000;
+  /// Ab dieser Stueckzahl nennt die Vorschau eine Zeile zum Nachpruefen.
+  static const auffaelligAb = 100;
+
+  static int begrenzt(int anzahl) => anzahl > maxProZeile ? maxProZeile : anzahl;
 
   /// Spaltennamen, an denen ein Cardmarket-Export zu erkennen ist.
   static const _cardmarketSpalten = [
@@ -310,7 +314,11 @@ class CollectionImport {
       format: format,
       sicher: sicher,
       zeilen: ergebnis.zeilen,
-      warnungen: [...ergebnis.warnungen, ...mengenWarnungen(ergebnis.zeilen)],
+      warnungen: [
+        ...ergebnis.warnungen,
+        // Was die App selbst gesichert hat, braucht keine Nachfrage
+        if (format != ImportFormat.sicherung) ...mengenWarnungen(ergebnis.zeilen),
+      ],
       sicherungRoh: ergebnis.sicherungRoh,
     );
   }
@@ -346,18 +354,18 @@ class CollectionImport {
     return offen;
   }
 
+  /// Zeilen mit auffallend hoher Stueckzahl, zum Nachpruefen vor dem Uebernehmen.
   static List<String> mengenWarnungen(List<ImportRow> zeilen) {
-    final warnungen = <String>[];
-    final gekappt = zeilen.where((z) => z.anzahl >= maxProZeile).length;
-    if (gekappt > 0) {
-      warnungen.add('$gekappt Zeile(n) mit sehr hoher Stückzahl — '
-          'je Zeile werden höchstens $maxProZeile Karten übernommen.');
-    }
-    final gesamt = zeilen.where((z) => z.zugeordnet).fold<int>(0, (s, z) => s + z.anzahl);
-    if (gesamt > maxGesamt) {
-      warnungen.add('Die Liste enthält $gesamt Karten. Übernommen werden die ersten $maxGesamt.');
-    }
-    return warnungen;
+    String nennen(List<ImportRow> l) => [
+          ...l.take(3).map((z) => '${tausender(z.anzahl)}× ${z.card!.name} (Zeile ${z.zeile})'),
+          if (l.length > 3) 'und ${tausender(l.length - 3)} weitere',
+        ].join(', ');
+    final viele = zeilen.where((z) => z.zugeordnet && z.anzahl >= auffaelligAb && z.anzahl < maxProZeile).toList();
+    final gekappt = zeilen.where((z) => z.zugeordnet && z.anzahl >= maxProZeile).toList();
+    return [
+      if (viele.isNotEmpty) 'Hohe Stückzahl, bitte prüfen: ${nennen(viele)}.',
+      if (gekappt.isNotEmpty) 'Mehr als ${tausender(maxProZeile)} Stück je Zeile übernimmt die App nicht: ${nennen(gekappt)}.',
+    ];
   }
 
   // --- Sicherung -------------------------------------------------------------
@@ -528,7 +536,7 @@ class CollectionImport {
       var anzahl = menge(CsvReader.field(z, spAnzahl));
       final playset = CsvReader.field(z, spPlayset).toLowerCase();
       if (playset == 'true' || playset == '1' || playset == 'yes') {
-        anzahl *= 4;
+        anzahl = begrenzt(anzahl * 4);
         playsets++;
       }
 
@@ -637,16 +645,16 @@ class CollectionImport {
   /// `OP01-001 *3` sowie `OP01-001` allein. Die blanke Zahl davor (`3 OP01-001`)
   /// wird getrennt behandelt, siehe [_blankeMengeDavor].
   static final RegExp _nummerImText = RegExp(
-    r'(?:(\d{1,4})\s*[xX×*]\s*)?'
+    r'(?:(\d{1,9})\s*[xX×*]\s*)?'
     r'([A-Za-z]{1,5}[0-9]{0,2}\s*[-–—_.·]\s*[0-9]{1,3}'
     r'(?:[\s_-]*\(?(?:ALT[\s-]?ART|ALT)\)?)?)'
-    r'(?:\s*[xX×*]\s*(\d{1,4}))?',
+    r'(?:\s*[xX×*]\s*(\d{1,9}))?',
     caseSensitive: false,
   );
 
   /// Eine blanke Zahl zaehlt nur, wenn sie unmittelbar vor der Nummer steht.
   /// Zahlen sonstwo in der Zeile (Preise, Jahreszahlen) bleiben aussen vor.
-  static final RegExp _blankeMengeDavor = RegExp(r'(?:^|[\s,;])(\d{1,4})\s+$');
+  static final RegExp _blankeMengeDavor = RegExp(r'(?:^|[\s,;])(\d{1,5})\s+$');
 
   static ImportResult _lesText(String text, CardMatcher matcher) {
     final zeilen = const LineSplitter().convert(CsvReader.stripBom(text));
@@ -682,7 +690,7 @@ class CollectionImport {
           zeile: i + 1,
           roh: roh.trim(),
           card: treffer.card,
-          anzahl: anzahl > maxProZeile ? maxProZeile : anzahl,
+          anzahl: begrenzt(anzahl),
           hinweis: treffer.hinweis,
         ));
         inDieserZeile++;
@@ -797,7 +805,7 @@ class CollectionImport {
     if (roh.isEmpty) return 1;
     final n = int.tryParse(roh.replaceAll(RegExp(r'[^\d]'), ''));
     if (n == null || n <= 0) return 1;
-    return n > maxProZeile ? maxProZeile : n;
+    return begrenzt(n);
   }
 
   static String? _oderNull(String s) => s.isEmpty ? null : s;

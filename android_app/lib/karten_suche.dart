@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'ausgaben_wahl.dart';
 import 'card_model.dart';
@@ -309,18 +310,20 @@ Future<({int anzahl, String ordner})?> anzahlUndOrdnerWaehlen(
   required String vorschlag,
 }) async {
   final k = karte;
-  var anzahl = 1;
+  int? anzahl = 1;
   var gewaehlt = ordner.any((f) => f.id == vorschlag)
       ? vorschlag
       : (ordner.isEmpty ? CollectionStore.defaultFolderId : ordner.first.id);
   final ok = await showModalBottomSheet<bool>(
     context: context,
     backgroundColor: kSurface,
+    isScrollControlled: true,
+    useSafeArea: true,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setze) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(20, 16, 20, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -346,18 +349,7 @@ Future<({int anzahl, String ordner})?> anzahlUndOrdnerWaehlen(
                 children: [
                   const Text('Anzahl', style: TextStyle(fontSize: 14)),
                   const Spacer(),
-                  IconButton(
-                    onPressed: anzahl > 1 ? () => setze(() => anzahl--) : null,
-                    icon: const Icon(Icons.remove_circle_outline),
-                  ),
-                  SizedBox(
-                    width: 28,
-                    child: Text('$anzahl', textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                  ),
-                  IconButton(
-                    onPressed: anzahl < 99 ? () => setze(() => anzahl++) : null,
-                    icon: const Icon(Icons.add_circle_outline),
-                  ),
+                  _AnzahlFeld(onAnzahl: (n) => setze(() => anzahl = n)),
                 ],
               ),
               if (ordner.length > 1)
@@ -379,9 +371,9 @@ Future<({int anzahl, String ordner})?> anzahlUndOrdnerWaehlen(
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: () => Navigator.pop(ctx, true),
+                  onPressed: anzahl == null ? null : () => Navigator.pop(ctx, true),
                   icon: const Icon(Icons.add),
-                  label: Text('$anzahl× hinzufügen'),
+                  label: Text(anzahl == null ? 'Hinzufügen' : '${tausender(anzahl!)}× hinzufügen'),
                 ),
               ),
             ],
@@ -390,6 +382,80 @@ Future<({int anzahl, String ordner})?> anzahlUndOrdnerWaehlen(
       ),
     ),
   );
-  if (ok != true) return null;
-  return (anzahl: anzahl, ordner: gewaehlt);
+  final n = anzahl;
+  if (ok != true || n == null) return null;
+  return (anzahl: n, ordner: gewaehlt);
+}
+
+/// Anzahl zum Tippen, daneben Minus und Plus. Beginnt bei 1. Meldet null, solange im Feld nichts
+/// Brauchbares steht.
+class _AnzahlFeld extends StatefulWidget {
+  final ValueChanged<int?> onAnzahl;
+
+  const _AnzahlFeld({required this.onAnzahl});
+
+  @override
+  State<_AnzahlFeld> createState() => _AnzahlFeldState();
+}
+
+class _AnzahlFeldState extends State<_AnzahlFeld> {
+  static const _hoechstens = 9999;
+
+  final _text = TextEditingController(text: '1');
+
+  int? get _anzahl => switch (int.tryParse(_text.text)) { final int n when n > 0 => n, _ => null };
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _setzen(int n) {
+    _text.text = '$n';
+    setState(() {});
+    widget.onAnzahl(n);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = _anzahl;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Eine weniger',
+          onPressed: n != null && n > 1 ? () => _setzen(n - 1) : null,
+          icon: const Icon(Icons.remove_circle_outline),
+        ),
+        SizedBox(
+          width: 64,
+          child: TextField(
+            controller: _text,
+            textAlign: TextAlign.center,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            decoration: const InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: kRow,
+              contentPadding: EdgeInsets.symmetric(vertical: 9),
+              border: OutlineInputBorder(borderSide: BorderSide.none),
+            ),
+            onTap: () => _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length),
+            onChanged: (_) {
+              setState(() {});
+              widget.onAnzahl(_anzahl);
+            },
+          ),
+        ),
+        IconButton(
+          tooltip: 'Eine mehr',
+          onPressed: (n ?? 0) < _hoechstens ? () => _setzen((n ?? 0) + 1) : null,
+          icon: const Icon(Icons.add_circle_outline),
+        ),
+      ],
+    );
+  }
 }

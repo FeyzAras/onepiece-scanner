@@ -124,7 +124,7 @@ void main() {
       );
       final kopf = zeilen(text).first.replaceFirst('\uFEFF', '');
       expect(kopf, startsWith('Kartennummer;Name;Set;'));
-      expect(kopf, contains(';Ordner;Sprache;Zustand;Zum Tauschen;'));
+      expect(kopf, contains(';Ordner;Sprache;Zustand;Zum Tauschen;Auch in;'));
       expect(kopf, endsWith(';Alt-Art;Ordner-ID;Preiswahl'));
       expect(text, contains(';Deutsch;EX;ja;'));
       final r = CollectionImport.read(text, matcher: CardMatcher([nami]));

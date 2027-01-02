@@ -132,6 +132,25 @@ void main() {
       expect(aufgenommen, [('OP17-040-ALT2', 2, 'tausch')]);
       // Die Seite bleibt offen fuer die naechste Karte
       expect(find.text('Karte hinzufügen'), findsOneWidget);
+
+      // Grosse Mengen tippt man ein - leer oder 0 geht nicht
+      await tester.tap(find.text('Edward.Newgate'));
+      await tester.pumpAndSettle();
+      final feld = find.byType(TextField).last;
+      await tester.enterText(feld, '');
+      await tester.pumpAndSettle();
+      final knopf = find.widgetWithText(FilledButton, 'Hinzufügen');
+      expect(tester.widget<FilledButton>(knopf).onPressed, isNull);
+      await tester.enterText(feld, '0');
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(knopf).onPressed, isNull);
+      await tester.enterText(feld, '1250');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.remove_circle_outline).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1.249× hinzufügen'));
+      await tester.pumpAndSettle();
+      expect(aufgenommen.last, ('OP17-040-ALT2', 1249, 'tausch'), reason: 'der zuletzt gewaehlte Ordner bleibt vorgewaehlt');
     });
   });
 }

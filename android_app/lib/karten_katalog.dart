@@ -155,6 +155,10 @@ class KartenKatalog {
 
   static int seltenheitsRang(String rarity) => _seltenheitsRang[rarity.toUpperCase()] ?? 9;
 
+  /// Platz der Karte nach Seltenheit in ihrem Spiel, seltenste zuerst.
+  static int rang(OpCard k) =>
+      k.spiel.istOnePiece ? seltenheitsRang(k.rarity) : k.spiel.seltenheitsRang(k.rarity);
+
   /// Reihenfolge der Set-Gruppen: Booster, Extra-Booster, Starter, Premium, Promos.
   static const _gruppen = ['OP', 'EB', 'ST', 'PRB', 'P'];
 
@@ -269,8 +273,7 @@ class KartenKatalog {
     }
 
     final raenge = <String, int>{};
-    int rang(OpCard k) => raenge[k.rarity] ??=
-        k.spiel.istOnePiece ? seltenheitsRang(k.rarity) : k.spiel.seltenheitsRang(k.rarity);
+    int rang(OpCard k) => raenge[k.rarity] ??= KartenKatalog.rang(k);
 
     switch (sortierung) {
       case KatalogSortierung.nummer:

@@ -109,6 +109,9 @@ int _neuesteZuerst(Partie a, Partie b) => b.am.compareTo(a.am);
 class MeineDecks extends ChangeNotifier {
   MeineDecks({this.onAenderung});
 
+  /// Mehr Exemplare einer Karte fasst kein Deck. Das groesste Format hat 100 Karten.
+  static const hoechstensJeKarte = 99;
+
   VoidCallback? onAenderung;
   List<MeinDeck> _decks = [];
 
@@ -174,9 +177,72 @@ class MeineDecks extends ChangeNotifier {
     if (anzahl <= 0) {
       karten.remove(cardId);
     } else {
-      karten[cardId] = anzahl.clamp(1, 99);
+      karten[cardId] = anzahl.clamp(1, hoechstensJeKarte);
     }
     ersetzen(d.kopieMit(karten: karten));
+  }
+
+  /// Legt Karten von einem Deck in ein anderes, mit genau diesen Ausgaben. Was dort schon liegt,
+  /// wird addiert. [verschieben] nimmt sie hier heraus, sonst bleiben sie auch hier.
+  ///
+  /// Zurueck kommt, wie viele es waren - mehr als [hoechstensJeKarte] fasst ein Deck nicht -, und
+  /// der Weg zurueck. Der rechnet gegen den dann geltenden Stand: Was inzwischen an anderen Karten
+  /// geaendert wurde, bleibt.
+  ({int anzahl, VoidCallback zurueck}) uebertragen({
+    required String von,
+    required String nach,
+    required Map<String, int> karten,
+    required bool verschieben,
+  }) {
+    final quelle = deck(von), ziel = deck(nach);
+    final bewegt = <String, int>{};
+    if (quelle != null && ziel != null && von != nach) {
+      karten.forEach((id, n) {
+        final platz = hoechstensJeKarte - (ziel.karten[id] ?? 0);
+        final geht = [n, quelle.karten[id] ?? 0, platz].reduce((a, b) => a < b ? a : b);
+        if (geht > 0) bewegt[id] = geht;
+      });
+    }
+    void buchen(int richtung) {
+      _veraendern(nach, bewegt, richtung);
+      if (verschieben) _veraendern(von, bewegt, -richtung);
+      _geaendert();
+    }
+
+    if (bewegt.isNotEmpty) buchen(1);
+    return (
+      anzahl: bewegt.values.fold(0, (s, n) => s + n),
+      zurueck: () {
+        if (bewegt.isNotEmpty) buchen(-1);
+      },
+    );
+  }
+
+  /// Rechnet [karten] auf ein Deck auf oder davon ab, ohne Meldung.
+  void _veraendern(String deckId, Map<String, int> karten, int richtung) {
+    final i = _decks.indexWhere((d) => d.id == deckId);
+    if (i < 0) return;
+    final neu = {..._decks[i].karten};
+    karten.forEach((id, n) {
+      final summe = (neu[id] ?? 0) + richtung * n;
+      summe > 0 ? neu[id] = summe.clamp(1, hoechstensJeKarte) : neu.remove(id);
+    });
+    _decks = [..._decks]..[i] = _decks[i].kopieMit(karten: neu);
+  }
+
+  /// Legt eine Kopie an und gibt ihre ID zurueck. Das Spielprotokoll bleibt beim Original: Mit der
+  /// Kopie wurde noch nicht gespielt.
+  String? duplizieren(String id) {
+    final d = deck(id);
+    if (d == null) return null;
+    final stamm = d.name.replaceFirst(RegExp(r' \(Kopie(?: \d+)?\)$'), '');
+    final namen = {for (final x in _decks) x.name};
+    var name = '$stamm (Kopie)';
+    for (var n = 2; namen.contains(name); n++) {
+      name = '$stamm (Kopie $n)';
+    }
+    return anlegen(
+        name: name, leaderId: d.leaderId, partnerId: d.partnerId, format: d.format, karten: d.karten);
   }
 
   /// Traegt eine Partie ein. Gibt es schon eine mit demselben Zeitpunkt, wird sie ersetzt.
@@ -497,7 +563,7 @@ class DeckText {
       if (k.cardType == 'LEADER') {
         leader.add(k.id);
       } else {
-        karten[k.id] = (karten[k.id] ?? 0) + z.anzahl;
+        karten[k.id] = ((karten[k.id] ?? 0) + z.anzahl).clamp(1, MeineDecks.hoechstensJeKarte);
       }
     }
     return (

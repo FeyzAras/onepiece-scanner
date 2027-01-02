@@ -119,6 +119,12 @@ class _ImportSheetState extends State<_ImportSheet> {
 
   ImportResult? _ergebnis;
   String? _quelle; // Dateiname, nur zur Anzeige
+
+  /// Der zuletzt gelesene Text - um ihn in einem anderen Format noch einmal zu lesen.
+  String _gelesen = '';
+
+  /// Laengeres kommt nicht ins Eingabefeld: Eine Liste mit Tausenden Karten haelt es an.
+  static const _hoechstensImFeld = 20000;
   bool _laeuft = false;
   String? _fehler;
 
@@ -169,7 +175,6 @@ class _ImportSheetState extends State<_ImportSheet> {
       setState(() => _fehler = 'In der Zwischenablage steht kein Text.');
       return;
     }
-    _text.text = text;
     _auswerten(text, quelle: 'Zwischenablage');
   }
 
@@ -188,7 +193,8 @@ class _ImportSheetState extends State<_ImportSheet> {
       _fehler = null;
       _ergebnis = ergebnis;
       _quelle = quelle;
-      _text.text = text;
+      _gelesen = text;
+      _text.text = text.length <= _hoechstensImFeld ? text : '';
 
       // Eine vollstaendige Sicherung will man wiederherstellen, keine Liste anhaengen
       if (ergebnis.format == ImportFormat.sicherung) {
@@ -369,7 +375,7 @@ class _ImportSheetState extends State<_ImportSheet> {
                       .map((f) => DropdownMenuItem(value: f, child: Text(f.label)))
                       .toList(),
                   onChanged: (f) {
-                    if (f != null) _auswerten(_text.text, quelle: _quelle ?? '', alsFormat: f);
+                    if (f != null) _auswerten(_gelesen, quelle: _quelle ?? '', alsFormat: f);
                   },
                 ),
               ],
@@ -384,11 +390,11 @@ class _ImportSheetState extends State<_ImportSheet> {
       // --- Zahlen ---
       Text.rich(TextSpan(children: [
         TextSpan(
-          text: '${r.kartenAnzahl}',
+          text: tausender(r.kartenAnzahl),
           style: const TextStyle(color: kGold, fontWeight: FontWeight.bold, fontSize: 19),
         ),
         TextSpan(
-          text: ' ${r.kartenAnzahl == 1 ? 'Karte' : 'Karten'} · ${r.verschiedene} verschiedene',
+          text: ' ${r.kartenAnzahl == 1 ? 'Karte' : 'Karten'} · ${tausender(r.verschiedene)} verschiedene',
           style: const TextStyle(fontSize: 13, color: kDim),
         ),
       ])),
@@ -451,7 +457,7 @@ class _ImportSheetState extends State<_ImportSheet> {
           const Spacer(),
           FilledButton(
             onPressed: r.leer ? null : _uebernehmen,
-            child: Text(r.leer ? 'Nichts zu übernehmen' : '${r.kartenAnzahl} Karten übernehmen'),
+            child: Text(r.leer ? 'Nichts zu übernehmen' : '${kartenZahl(r.kartenAnzahl)} übernehmen'),
           ),
         ],
       ),
@@ -641,7 +647,8 @@ class _ImportSheetState extends State<_ImportSheet> {
             decoration: BoxDecoration(color: kRow, borderRadius: BorderRadius.circular(8)),
             child: SingleChildScrollView(
               child: Text(
-                zeilen.join('\n'),
+                // Alle auf einmal zu zeichnen dauert bei grossen Dateien zu lange
+                [...zeilen.take(300), if (zeilen.length > 300) '… und ${tausender(zeilen.length - 300)} weitere'].join('\n'),
                 style: const TextStyle(fontSize: 11.5, color: kDim, height: 1.5),
               ),
             ),

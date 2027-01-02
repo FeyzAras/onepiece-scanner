@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -29,6 +30,13 @@ class ScanFolder {
 class StoredScan {
   final String cardId;
   final String folderId;
+
+  /// Weitere Ordner, in denen dieselbe Karte steht. Seit v0.24.
+  ///
+  /// Es bleibt ein einziger Eintrag - Anzahl, Wert und Fortschritt zaehlen sie dadurch von
+  /// selbst nur einmal. Fassungen bis v0.23 uebergehen die Angabe; die Karte bleibt ihnen in
+  /// [folderId] erhalten.
+  final List<String> auchIn;
   final String how;
   final DateTime at;
 
@@ -38,17 +46,27 @@ class StoredScan {
   StoredScan({
     required this.cardId,
     required this.folderId,
+    this.auchIn = const [],
     required this.how,
     required this.at,
     this.angaben = Angaben.leer,
   });
 
-  StoredScan inOrdner(String folderId) =>
-      StoredScan(cardId: cardId, folderId: folderId, how: how, at: at, angaben: angaben);
+  /// Alle Ordner der Karte, ihr eigentlicher zuerst.
+  List<String> get ordner => [folderId, ...auchIn];
+
+  /// Dieselbe Karte in anderen Ordnern. [ordner] darf nicht leer sein.
+  StoredScan inOrdnern(List<String> ordner) => StoredScan(
+      cardId: cardId, folderId: ordner.first, auchIn: ordner.sublist(1), how: how, at: at, angaben: angaben);
+
+  /// Fertig zum Speichern, einmal erzeugt und behalten: Geschrieben wird nach jedem Scan die ganze
+  /// Sammlung, auch wenn sie Zehntausende Karten hat.
+  late final String json = jsonEncode(toJson());
 
   Map<String, dynamic> toJson() => {
         'id': cardId,
         'folder': folderId,
+        if (auchIn.isNotEmpty) 'auch': auchIn,
         'how': how,
         'at': at.millisecondsSinceEpoch,
         ...angaben.toJson(),
@@ -57,9 +75,12 @@ class StoredScan {
   static StoredScan? fromJson(Map<String, dynamic> j) {
     final id = j['id'] as String?;
     if (id == null) return null;
+    final ordner = (j['folder'] ?? CollectionStore.defaultFolderId) as String;
+    final auch = j['auch'];
     return StoredScan(
       cardId: id,
-      folderId: (j['folder'] ?? CollectionStore.defaultFolderId) as String,
+      folderId: ordner,
+      auchIn: auch is List ? [for (final a in {...auch.whereType<String>()}) if (a != ordner) a] : const [],
       how: (j['how'] ?? 'number') as String,
       at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num?)?.toInt() ?? 0),
       angaben: Angaben.fromJson(j),
@@ -77,7 +98,10 @@ class GeloeschteKarte {
   final String ordnerName;
   final DateTime geloeschtAm;
 
-  const GeloeschteKarte({required this.scan, required this.ordnerName, required this.geloeschtAm});
+  GeloeschteKarte({required this.scan, required this.ordnerName, required this.geloeschtAm});
+
+  /// Wie [StoredScan.json].
+  late final String json = jsonEncode(toJson());
 
   Map<String, dynamic> toJson() => {
         ...scan.toJson(),
@@ -310,12 +334,16 @@ class CollectionStore {
     }
   }
 
+  /// Rechnet neben der Oberflaeche, wenn der Text gross genug ist ([laenge]) - sonst lohnt der Umweg
+  /// nicht. [tun] darf nur festhalten, was sich ins andere Isolate schicken laesst.
+  static Future<T> imHintergrund<T>(int laenge, T Function() tun) async => laenge > 300000 ? Isolate.run(tun) : tun();
+
   static Future<CollectionState> load({Spiel spiel = Spiel.onePiece}) async {
     final prefs = await SharedPreferences.getInstance();
 
     final raw = prefs.getString(_key(spiel));
     if (raw != null && raw.isNotEmpty) {
-      final parsed = parse(raw);
+      final parsed = await imHintergrund(raw.length, () => parse(raw));
       if (parsed != null) return parsed;
 
       // Beschaedigte Daten: NICHT stillschweigend verwerfen. Frueher wurde hier leer
@@ -364,22 +392,31 @@ class CollectionStore {
   static List<ScanFolder> _defaultFolders() =>
       [const ScanFolder(id: defaultFolderId, name: defaultFolderName)];
 
-  static String encode(CollectionState state, {Spiel spiel = Spiel.onePiece}) => jsonEncode({
-        'v': 2,
-        // Damit eine Sicherung nie in der Sammlung eines anderen Spiels landet
-        if (!spiel.istOnePiece) 'spiel': spiel.id,
-        'folders': state.folders.map((f) => f.toJson()).toList(),
-        'active': state.activeFolderId,
-        'scans': state.scans.map((s) => s.toJson()).toList(),
-        if (state.versionChoice.isNotEmpty) 'versionChoice': state.versionChoice,
-        // Nur solange noch nicht uebersetzt (siehe CollectionState.priceChoice)
-        if (state.priceChoice.isNotEmpty) 'priceChoice': state.priceChoice,
-        if (state.unreadableScans.isNotEmpty) 'unknown': state.unreadableScans,
-        if (state.wishlist.isNotEmpty) 'wishlist': state.wishlist,
-        if (state.myDecks.isNotEmpty) 'myDecks': state.myDecks.map((d) => d.toJson()).toList(),
-        if (state.deleted.isNotEmpty) 'deleted': state.deleted.map((g) => g.toJson()).toList(),
-        if (state.ziele.isNotEmpty) 'ziele': {for (final z in state.ziele.entries) z.key: z.value.toJson()},
-      });
+  static String encode(CollectionState state, {Spiel spiel = Spiel.onePiece}) {
+    final rest = jsonEncode({
+      'v': 2,
+      // Damit eine Sicherung nie in der Sammlung eines anderen Spiels landet
+      if (!spiel.istOnePiece) 'spiel': spiel.id,
+      'folders': state.folders.map((f) => f.toJson()).toList(),
+      'active': state.activeFolderId,
+      if (state.versionChoice.isNotEmpty) 'versionChoice': state.versionChoice,
+      // Nur solange noch nicht uebersetzt (siehe CollectionState.priceChoice)
+      if (state.priceChoice.isNotEmpty) 'priceChoice': state.priceChoice,
+      if (state.unreadableScans.isNotEmpty) 'unknown': state.unreadableScans,
+      if (state.wishlist.isNotEmpty) 'wishlist': state.wishlist,
+      if (state.myDecks.isNotEmpty) 'myDecks': state.myDecks.map((d) => d.toJson()).toList(),
+      if (state.ziele.isNotEmpty) 'ziele': {for (final z in state.ziele.entries) z.key: z.value.toJson()},
+    });
+    // Die Karten bringen ihren Text fertig mit (StoredScan.json) und werden nur noch eingesetzt
+    return [
+      rest.substring(0, rest.length - 1),
+      ',"scans":[',
+      state.scans.map((s) => s.json).join(','),
+      ']',
+      if (state.deleted.isNotEmpty) ...[',"deleted":[', state.deleted.map((g) => g.json).join(','), ']'],
+      '}',
+    ].join();
+  }
 
   static Future<void> save(CollectionState state, {Spiel spiel = Spiel.onePiece}) async {
     final prefs = await SharedPreferences.getInstance();
@@ -395,8 +432,11 @@ class CollectionStore {
       final raw = prefs.getString(_key(spiel));
       if (raw == null || raw.isEmpty) continue;
       try {
-        final scans = (jsonDecode(raw) as Map)['scans'];
-        if (scans is List && scans.isNotEmpty) aus[spiel.id] = scans.length;
+        final anzahl = await imHintergrund(raw.length, () {
+          final scans = (jsonDecode(raw) as Map)['scans'];
+          return scans is List ? scans.length : 0;
+        });
+        if (anzahl > 0) aus[spiel.id] = anzahl;
       } catch (_) {
         // Unlesbar - darum kuemmert sich [load] beim Oeffnen des Spiels
       }

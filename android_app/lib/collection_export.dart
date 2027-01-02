@@ -10,7 +10,9 @@ import 'card_versions.dart';
 import 'collection_store.dart';
 import 'collection_view.dart';
 import 'druck_karte.dart';
+import 'karten_katalog.dart';
 import 'spiel.dart';
+import 'widgets.dart' show kartenZahl, tausender;
 
 /// Was beim Exportieren entsteht.
 enum ExportFormat {
@@ -25,6 +27,19 @@ enum ExportFormat {
 
   /// Die vollstaendige Sicherung (JSON). Immer die ganze Sammlung.
   sicherung,
+}
+
+/// In welcher Reihenfolge die Karten in einer Datei stehen. Die Sicherung behaelt ihre eigene.
+enum ExportOrdnung {
+  /// Seltenste zuerst, darin nach Set und Nummer.
+  seltenheit('Nach Seltenheit'),
+
+  /// Nach Set und Nummer.
+  set('Nach Set');
+
+  const ExportOrdnung(this.label);
+
+  final String label;
 }
 
 extension ExportFormatInfo on ExportFormat {
@@ -46,7 +61,8 @@ extension ExportFormatInfo on ExportFormat {
             'über TCGPowerTools (Cardmarket-Partner) und zum Wiedereinlesen in diese App.',
         ExportFormat.wunschliste => 'Zeilen wie „4x Nami OP01-016" – auf Cardmarket unter Wants in eine '
             'Liste einfügen. Ohne Versionsangabe.',
-        ExportFormat.tabelle => 'Alle Spalten auf Deutsch, öffnet sich direkt richtig in Excel.',
+        ExportFormat.tabelle => 'Alle Spalten auf Deutsch, öffnet sich direkt richtig in Excel. Die '
+            'Überschriften stehen in der ersten Zeile, damit dort der Filter geht.',
         ExportFormat.sicherung => 'Alles, auch Ordner, Wunschliste und Decks. Immer die ganze Sammlung – '
             'nur diese Datei stellt alles verlustfrei wieder her.',
       };
@@ -101,8 +117,10 @@ class CollectionExport {
     'Sprache',
     'Zustand',
     'Zum Tauschen',
+    'Auch in',
     'Erkannt über',
     'Zuletzt gescannt',
+    'Preisstand',
     // Technische Spalten ganz rechts, damit links alles lesbar bleibt
     'Alt-Art',
     'Ordner-ID',
@@ -121,16 +139,14 @@ class CollectionExport {
     int? Function(OpCard card)? choiceOf,
     String? priceAsOf,
     Spiel spiel = Spiel.onePiece,
+    ExportOrdnung ordnung = ExportOrdnung.seltenheit,
   }) {
-    final buffer = StringBuffer();
+    // Die Ueberschriften muessen in der ersten Zeile stehen, sonst findet sie der Filter in Excel
+    // nicht. Bis v0.23 stand davor eine Hinweiszeile mit dem Preisstand - der Import liest beides.
+    final buffer = StringBuffer()..writeln(_columns.join(_separator));
+    final preisstand = switch (DateTime.tryParse(priceAsOf ?? '')) { null => priceAsOf ?? '', final d => _date(d) };
 
-    // Hinweiszeile, damit spaeter nachvollziehbar ist, worauf sich die Preise beziehen
-    if (priceAsOf != null && priceAsOf.isNotEmpty) {
-      buffer.writeln('# $appName – Sammlung ${spiel.kurz}, Preise nach Cardmarket, Stand $priceAsOf');
-    }
-    buffer.writeln(_columns.join(_separator));
-
-    for (final gruppe in _group(entries)) {
+    for (final gruppe in _group(entries, ordnung)) {
       final card = gruppe.first.card;
       final anzahl = gruppe.length;
       final einzel = priceOf(card);
@@ -140,7 +156,7 @@ class CollectionExport {
         _escape(card.id),
         _escape(card.name),
         _escape(card.setCode),
-        _escape(card.rarity),
+        _escape(spiel.seltenheitName(card.rarity)),
         _escape(card.typText),
         _escape(card.color),
         anzahl.toString(),
@@ -150,8 +166,10 @@ class CollectionExport {
         gruppe.first.angaben.sprache?.label ?? '',
         gruppe.first.angaben.zustand?.code ?? '',
         gruppe.first.angaben.tausch ? 'ja' : '',
+        _escape(gruppe.first.auchIn.map(folderName).join(', ')),
         _escape(_howLabel(gruppe.first.how)),
         _escape(_date(letzter)),
+        _escape(preisstand),
         card.alt && !card.foil ? 'ja' : 'nein',
         _escape(gruppe.first.folderId),
         wahl?.toString() ?? '',
@@ -161,25 +179,33 @@ class CollectionExport {
     return buffer.toString();
   }
 
-  /// Fasst zu einer Zeile zusammen, was wirklich gleich ist: gleiche Karte, gleicher
+  /// Fasst zu einer Zeile zusammen, was wirklich gleich ist: gleiche Karte, gleiche
   /// Ordner, gleiche Erkennungsart, gleiche Angaben.
   ///
   /// Nur nach der Karten-ID zu gruppieren waere falsch - dieselbe Karte kann in
   /// mehreren Ordnern liegen, und beim Zusammenfassen wuerde ein Ordner verschwinden.
-  static List<List<CollectionEntry>> _group(List<CollectionEntry> entries) {
+  static List<List<CollectionEntry>> _group(List<CollectionEntry> entries, ExportOrdnung ordnung) {
     final map = <(String, String, String, Angaben), List<CollectionEntry>>{};
     for (final e in entries) {
-      map.putIfAbsent((e.card.id, e.folderId, e.how, e.angaben), () => []).add(e);
+      map.putIfAbsent((e.card.id, e.ordner.join('\n'), e.how, e.angaben), () => []).add(e);
     }
-    final gruppen = map.values.toList();
-    gruppen.sort((a, b) {
-      final bySet = a.first.card.setCode.compareTo(b.first.card.setCode);
-      if (bySet != 0) return bySet;
-      final byId = a.first.card.id.compareTo(b.first.card.id);
-      if (byId != 0) return byId;
-      return a.first.folderId.compareTo(b.first.folderId);
-    });
-    return gruppen;
+    final reihe = _reihenfolge(ordnung);
+    return map.values.toList()
+      ..sort((a, b) {
+        final k = reihe(a.first.card, b.first.card);
+        return k != 0 ? k : a.first.folderId.compareTo(b.first.folderId);
+      });
+  }
+
+  static int Function(OpCard a, OpCard b) _reihenfolge(ExportOrdnung ordnung) {
+    final raenge = <String, int>{};
+    int rang(OpCard k) => ordnung == ExportOrdnung.set ? 0 : raenge[k.rarity] ??= KartenKatalog.rang(k);
+    return (a, b) {
+      final r = rang(a).compareTo(rang(b));
+      if (r != 0) return r;
+      final n = KartenKatalog.nummernVergleich(a, b);
+      return n != 0 ? n : a.id.compareTo(b.id);
+    };
   }
 
   /// Die Sicherungsdatei. [rawState] ist der gespeicherte Zustand als JSON-Text -
@@ -234,6 +260,7 @@ class CollectionExport {
     required double Function(OpCard card) priceOf,
     required KartenVersion? Function(OpCard card) versionVon,
     Spiel spiel = Spiel.onePiece,
+    ExportOrdnung ordnung = ExportOrdnung.seltenheit,
   }) {
     // Foil und normal teilen sich bei Magic meist eine Produktnummer - dann entscheidet isFoil
     final mitFoil = spiel.foilName != null;
@@ -257,17 +284,11 @@ class CollectionExport {
       );
     }
 
+    final reihe = _reihenfolge(ordnung);
     final sortiert = zeilen.values.toList()
       ..sort((a, b) {
-        if (a.card.ordnung >= 0 && b.card.ordnung >= 0 && a.card.ordnung != b.card.ordnung) {
-          return a.card.ordnung.compareTo(b.card.ordnung);
-        }
-        final s = a.card.setCode.compareTo(b.card.setCode);
-        if (s != 0) return s;
-        final n = a.card.baseId.compareTo(b.card.baseId);
-        if (n != 0) return n;
-        final m = a.card.motivIndex.compareTo(b.card.motivIndex);
-        return m != 0 ? m : '${a.sprache} ${a.zustand}'.compareTo('${b.sprache} ${b.zustand}');
+        final k = reihe(a.card, b.card);
+        return k != 0 ? k : '${a.sprache} ${a.zustand}'.compareTo('${b.sprache} ${b.zustand}');
       });
 
     final buffer = StringBuffer()..writeln([...cardmarketSpalten, if (mitFoil) 'isFoil'].join(','));
@@ -324,30 +345,20 @@ class CollectionExport {
   ///
   /// Bei Magic, Pokémon und Lorcana steht nur der Name da: Die Nummer waere die eines
   /// einzelnen Drucks, und die kennt Cardmarket nicht.
-  static String buildWunschliste(List<CollectionEntry> entries, {Spiel spiel = Spiel.onePiece}) {
-    if (spiel.vieleAusgaben) {
-      final jeName = <String, int>{};
-      for (final e in entries) {
-        jeName[e.card.name] = (jeName[e.card.name] ?? 0) + 1;
-      }
-      final namen = jeName.keys.toList()..sort();
-      return namen.map((n) => '${jeName[n]}x $n').join('\n');
+  ///
+  /// Eine Karte in mehreren Seltenheiten steht dort, wo ihre seltenste steht.
+  static String buildWunschliste(
+    List<CollectionEntry> entries, {
+    Spiel spiel = Spiel.onePiece,
+    ExportOrdnung ordnung = ExportOrdnung.seltenheit,
+  }) {
+    final zeilen = <String, int>{}, namen = <String, String>{};
+    for (final k in [for (final e in entries) e.card]..sort(_reihenfolge(ordnung))) {
+      final nummer = k.baseId.toUpperCase();
+      zeilen.update(spiel.vieleAusgaben ? k.name : nummer, (n) => n + 1, ifAbsent: () => 1);
+      if (!spiel.vieleAusgaben) namen.putIfAbsent(nummer, () => _ohneKlammern(k.name));
     }
-    final jeNummer = <String, ({String name, String nummer, int anzahl})>{};
-    for (final e in entries) {
-      final nummer = e.card.baseId.toUpperCase();
-      final bisher = jeNummer[nummer];
-      jeNummer[nummer] = (
-        name: bisher?.name ?? _ohneKlammern(e.card.name),
-        nummer: nummer,
-        anzahl: (bisher?.anzahl ?? 0) + 1,
-      );
-    }
-    final nummern = jeNummer.keys.toList()..sort();
-    return nummern.map((n) {
-      final z = jeNummer[n]!;
-      return '${z.anzahl}x ${z.name} ${z.nummer}';
-    }).join('\n');
+    return [for (final z in zeilen.entries) ['${z.value}x', ?namen[z.key], z.key].join(' ')].join('\n');
   }
 
   static String _ohneKlammern(String name) =>
@@ -415,12 +426,12 @@ class CollectionExport {
       dateien.add(XFile(jsonDatei.path, mimeType: 'application/json'));
     }
 
-    final verschiedene = _group(entries).length;
+    final verschiedene = _group(entries, ExportOrdnung.set).length;
     await SharePlus.instance.share(
       ShareParams(
         files: dateien,
         subject: '${spiel.kurz} Sammlung',
-        text: 'Sammlung: ${entries.length} Karten, $verschiedene verschiedene. '
+        text: 'Sammlung: ${kartenZahl(entries.length)}, ${tausender(verschiedene)} verschiedene. '
             'Die JSON-Datei ist die Sicherung zum Wiedereinlesen.',
       ),
     );

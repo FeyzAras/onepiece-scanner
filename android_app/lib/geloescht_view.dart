@@ -74,7 +74,7 @@ class GeloeschtSeite extends StatelessWidget {
                   itemCount: zeilen.length + 1,
                   itemBuilder: (_, i) => i == 0
                       ? Text(
-                          '${kartenZahl(geloescht.anzahl)} · die letzten ${GeloeschteKarten.hoechstens} bleiben erhalten',
+                          '${kartenZahl(geloescht.anzahl)} · die letzten ${tausender(GeloeschteKarten.hoechstens)} bleiben erhalten',
                           style: const TextStyle(fontSize: 11.5, color: kDim),
                         )
                       : zeilen[i - 1](),
@@ -100,7 +100,7 @@ class GeloeschtSeite extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                '${datumUhrzeit(gruppe.first.geloeschtAm)} · ${gruppe.length == 1 ? '1 Karte' : '${gruppe.length} Karten'}',
+                '${datumUhrzeit(gruppe.first.geloeschtAm)} · ${kartenZahl(gruppe.length)}',
                 style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFFD7DBE0)),
               ),
             ),
@@ -136,7 +136,7 @@ class GeloeschtSeite extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${stapel.length > 1 ? '${stapel.length}× ' : ''}${karte?.name ?? g.scan.cardId}',
+                Text('${stapel.length > 1 ? '${tausender(stapel.length)}× ' : ''}${karte?.name ?? g.scan.cardId}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),

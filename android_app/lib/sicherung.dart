@@ -289,13 +289,12 @@ class AutoSicherung extends ChangeNotifier {
       for (final spiel in Spiel.alle) {
         final roh = await CollectionStore.exportRaw(spiel: spiel);
         if (roh == null || roh.isEmpty) continue;
-        final summe = sha256.convert(utf8.encode(roh)).toString();
+        final summe = await _pruefsumme(roh);
         if (!alle && _gesichert[spiel.id] == summe) continue;
-        // Leeres und Unlesbares nicht: Es wuerde nach und nach die guten Sicherungen verdraengen
-        if (!(CollectionStore.parse(roh)?.hatInhalt ?? false)) continue;
         final am = _jetzt();
+        final inhalt = await _inhalt(roh, am);
+        if (inhalt == null) continue;
         final name = Sicherungsdatei.dateiname(spiel, am);
-        final inhalt = utf8.encode(CollectionExport.buildBackupJson(roh, at: am));
         _eigene[name] = await zugriff.schreiben(ordner, name, inhalt);
         _gesichert[spiel.id] = summe;
         _zuletzt = am;
@@ -315,6 +314,18 @@ class AutoSicherung extends ChangeNotifier {
     if (geschrieben > 0 || alle || pruefen || _fehler != vorherFehler) await _merken();
     return geschrieben;
   }
+
+  // Statisch, damit nur der Text ins andere Isolate wandert
+
+  static Future<String> _pruefsumme(String roh) =>
+      CollectionStore.imHintergrund(roh.length, () => sha256.convert(utf8.encode(roh)).toString());
+
+  /// Null bei Leerem und Unlesbarem: Es wuerde nach und nach die guten Sicherungen verdraengen.
+  static Future<Uint8List?> _inhalt(String roh, DateTime am) => CollectionStore.imHintergrund(
+      roh.length,
+      () => CollectionStore.parse(roh)?.hatInhalt ?? false
+          ? utf8.encode(CollectionExport.buildBackupJson(roh, at: am))
+          : null);
 
   /// Entfernt alte Dateien dieser Installation. Nur nach einem erfolgreichen Schreiben.
   Future<void> _aufraeumen() async {

@@ -7,6 +7,7 @@ import 'collection_export.dart';
 import 'collection_store.dart';
 import 'collection_view.dart';
 import 'datei_ablage.dart';
+import 'ordner_logik.dart';
 import 'spiel.dart';
 import 'widgets.dart';
 
@@ -42,6 +43,7 @@ ExportInhalt exportInhalt({
   String? sicherungRoh,
   DateTime? am,
   Spiel spiel = Spiel.onePiece,
+  ExportOrdnung ordnung = ExportOrdnung.seltenheit,
 }) {
   final name = CollectionExport.dateiname(
     format,
@@ -52,10 +54,10 @@ ExportInhalt exportInhalt({
   switch (format) {
     case ExportFormat.cardmarket:
       final text = CollectionExport.buildCardmarketCsv(
-          entries: eintraege, priceOf: preisVon, versionVon: versionVon, spiel: spiel);
+          entries: eintraege, priceOf: preisVon, versionVon: versionVon, spiel: spiel, ordnung: ordnung);
       return ExportInhalt(name: name, mime: format.mime, bytes: DateiAblage.bytes(text), text: text, karten: eintraege.length);
     case ExportFormat.wunschliste:
-      final text = CollectionExport.buildWunschliste(eintraege, spiel: spiel);
+      final text = CollectionExport.buildWunschliste(eintraege, spiel: spiel, ordnung: ordnung);
       return ExportInhalt(name: name, mime: format.mime, bytes: DateiAblage.bytes(text), text: text, karten: eintraege.length);
     case ExportFormat.tabelle:
       final text = CollectionExport.buildCsv(
@@ -65,6 +67,7 @@ ExportInhalt exportInhalt({
         choiceOf: wahlVon,
         priceAsOf: priceAsOf,
         spiel: spiel,
+        ordnung: ordnung,
       );
       // Mit BOM, sonst zeigt Excel die Umlaute falsch an
       return ExportInhalt(
@@ -91,7 +94,7 @@ Future<void> zeigeExportBlatt(
   Spiel spiel = Spiel.onePiece,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
-  final wahl = await showModalBottomSheet<({ExportFormat format, String? ordnerId, ExportAktion aktion})>(
+  final wahl = await showModalBottomSheet<({ExportFormat format, String? ordnerId, ExportOrdnung ordnung, ExportAktion aktion})>(
     context: context,
     backgroundColor: kSurface,
     isScrollControlled: true,
@@ -106,7 +109,11 @@ Future<void> zeigeExportBlatt(
 
   final format = wahl.format;
   final ordnerId = format == ExportFormat.sicherung ? null : wahl.ordnerId;
-  final auswahl = ordnerId == null ? eintraege : eintraege.where((e) => e.folderId == ordnerId).toList();
+  // Im Export eines Ordners steht jede Karte unter diesem Ordner, auch wenn sie eigentlich in
+  // einem anderen liegt und hier nur mitgefuehrt wird
+  final auswahl = ordnerId == null
+      ? eintraege
+      : [for (final e in eintraege) if (e.liegtIn(ordnerId)) e.mit(ordner: ordnerZuerst(e.ordner, ordnerId))];
 
   try {
     String? roh;
@@ -128,6 +135,7 @@ Future<void> zeigeExportBlatt(
       priceAsOf: priceAsOf,
       sicherungRoh: roh,
       spiel: spiel,
+      ordnung: wahl.ordnung,
     );
 
     switch (wahl.aktion) {
@@ -175,9 +183,9 @@ Future<void> zeigeExportBlatt(
 int _zeilen(String text) => text.isEmpty ? 0 : '\n'.allMatches(text.trimRight()).length + 1;
 
 String _teilText(ExportFormat format, ExportInhalt inhalt, Spiel spiel) => switch (format) {
-      ExportFormat.cardmarket => '${spiel.kurz} Sammlung für Cardmarket: ${inhalt.karten} Karten.',
+      ExportFormat.cardmarket => '${spiel.kurz} Sammlung für Cardmarket: ${kartenZahl(inhalt.karten)}.',
       ExportFormat.wunschliste => inhalt.text,
-      ExportFormat.tabelle => '${spiel.kurz} Sammlung: ${inhalt.karten} Karten.',
+      ExportFormat.tabelle => '${spiel.kurz} Sammlung: ${kartenZahl(inhalt.karten)}.',
       ExportFormat.sicherung => 'Sicherung der ${spiel.kurz} Sammlung – zum Wiedereinlesen in die App.',
     };
 
@@ -196,11 +204,13 @@ class _ExportBlatt extends StatefulWidget {
 class _ExportBlattState extends State<_ExportBlatt> {
   late String? _ordnerId = widget.ordner.any((f) => f.id == widget.ordnerVorwahl) ? widget.ordnerVorwahl : null;
   ExportFormat _format = ExportFormat.cardmarket;
+  ExportOrdnung _ordnung = ExportOrdnung.seltenheit;
 
   int _anzahl(String? ordnerId) =>
-      ordnerId == null ? widget.eintraege.length : widget.eintraege.where((e) => e.folderId == ordnerId).length;
+      ordnerId == null ? widget.eintraege.length : widget.eintraege.where((e) => e.liegtIn(ordnerId)).length;
 
-  void _fertig(ExportAktion aktion) => Navigator.pop(context, (format: _format, ordnerId: _ordnerId, aktion: aktion));
+  void _fertig(ExportAktion aktion) =>
+      Navigator.pop(context, (format: _format, ordnerId: _ordnerId, ordnung: _ordnung, aktion: aktion));
 
   @override
   Widget build(BuildContext context) {
@@ -211,9 +221,26 @@ class _ExportBlattState extends State<_ExportBlatt> {
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.9),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-          child: Column(
+        // Die Knoepfe stehen fest unter der Auswahl: Mit vier Formaten, Reihenfolge und Hinweis ist das
+        // Blatt hoeher als ein Handy, und "Speichern" waere sonst erst nach dem Scrollen zu sehen.
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: _auswahl(sicherung),
+            ),
+          ),
+          const Divider(height: 1, color: kChip),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+            child: _knoepfe(anzahl, leer),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _auswahl(bool sicherung) => Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -260,6 +287,26 @@ class _ExportBlattState extends State<_ExportBlatt> {
                   ],
                 ),
               ),
+              if (!sicherung) ...[
+                const SizedBox(height: 8),
+                const Text('Reihenfolge', style: TextStyle(fontSize: 12.5, color: kDim, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final o in ExportOrdnung.values)
+                      _chip(o.label, _ordnung == o, () => setState(() => _ordnung = o)),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2, bottom: 8),
+                  child: Text(
+                      _ordnung == ExportOrdnung.seltenheit
+                          ? 'Die seltensten zuerst, darin nach Set und Nummer.'
+                          : 'Nach Set und Nummer, wie im Sammelalbum.',
+                      style: const TextStyle(fontSize: 11.5, color: kDim)),
+                ),
+              ],
               if (_format == ExportFormat.cardmarket || _format == ExportFormat.wunschliste)
                 Container(
                   margin: const EdgeInsets.only(top: 4),
@@ -280,7 +327,13 @@ class _ExportBlattState extends State<_ExportBlatt> {
                     ],
                   ),
                 ),
-              const SizedBox(height: 16),
+            ],
+          );
+
+  Widget _knoepfe(int anzahl, bool leer) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               if (leer)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 10),
@@ -312,7 +365,7 @@ class _ExportBlattState extends State<_ExportBlatt> {
                       onPressed: leer ? null : () => _fertig(ExportAktion.speichern),
                       icon: const Icon(Icons.download, size: 18),
                       style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
-                      label: Text('Speichern ($anzahl)'),
+                      label: Text('Speichern (${tausender(anzahl)})'),
                     ),
                   ),
                 ],
@@ -321,23 +374,19 @@ class _ExportBlattState extends State<_ExportBlatt> {
               const Text('„Speichern" legt die Datei in den Ordner „Download" des Handys.',
                   style: TextStyle(fontSize: 11, color: kDim)),
             ],
-          ),
-        ),
-      ),
-    );
-  }
+          );
 
-  Widget _umfang(String? id, String name) {
-    final gewaehlt = _ordnerId == id;
-    return ChoiceChip(
-      label: Text('$name · ${_anzahl(id)}', style: const TextStyle(fontSize: 12)),
-      selected: gewaehlt,
-      showCheckmark: false,
-      selectedColor: kAccent,
-      backgroundColor: kRow,
-      side: BorderSide.none,
-      labelStyle: TextStyle(color: gewaehlt ? Colors.white : kDim),
-      onSelected: (_) => setState(() => _ordnerId = id),
-    );
-  }
+  Widget _umfang(String? id, String name) =>
+      _chip('$name · ${tausender(_anzahl(id))}', _ordnerId == id, () => setState(() => _ordnerId = id));
+
+  Widget _chip(String text, bool gewaehlt, VoidCallback onTap) => ChoiceChip(
+        label: Text(text, style: const TextStyle(fontSize: 12)),
+        selected: gewaehlt,
+        showCheckmark: false,
+        selectedColor: kAccent,
+        backgroundColor: kRow,
+        side: BorderSide.none,
+        labelStyle: TextStyle(color: gewaehlt ? Colors.white : kDim),
+        onSelected: (_) => onTap(),
+      );
 }

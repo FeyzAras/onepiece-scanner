@@ -13,7 +13,7 @@ import 'collection_store.dart';
 class GeloeschteKarten extends ChangeNotifier {
   /// Mehr Eintraege bleiben nicht erhalten, die aeltesten fallen heraus. Der Verlauf liegt
   /// in derselben Datei wie die Sammlung und soll sie nicht aufblaehen.
-  static const hoechstens = 1000;
+  static const hoechstens = 10000;
 
   List<GeloeschteKarte> _karten = [];
 
@@ -77,11 +77,11 @@ class GeloeschteKarten extends ChangeNotifier {
   static List<GeloeschteKarte> _gekuerzt(List<GeloeschteKarte> l) => l.length <= hoechstens ? l : l.sublist(0, hoechstens);
 }
 
-/// Wohin wiederhergestellte Karten kommen: jede in ihren Ordner von damals.
+/// Wohin wiederhergestellte Karten kommen: jede in ihre Ordner von damals, soweit es sie gibt.
 ///
-/// Fehlt der Ordner, wird er mit seinem Namen neu angelegt - es sei denn, es gibt inzwischen
-/// einen gleichnamigen, dann kommen die Karten dort hinein. Nur ohne bekannten Namen landen
-/// sie in [ausweichOrdner].
+/// Fehlen alle, zaehlt ihr eigentlicher: Er wird mit seinem Namen neu angelegt - es sei denn, es gibt
+/// inzwischen einen gleichnamigen, dann kommen die Karten dort hinein. Nur ohne bekannten Namen
+/// landen sie in [ausweichOrdner].
 ({List<StoredScan> scans, List<ScanFolder> ordner}) wiederherstellungsPlan(
   Iterable<GeloeschteKarte> karten,
   List<ScanFolder> ordner, {
@@ -91,19 +91,22 @@ class GeloeschteKarten extends ChangeNotifier {
   final scans = <StoredScan>[];
   for (final k in karten) {
     final s = k.scan;
-    var ziel = s.folderId;
-    if (!alle.any((f) => f.id == ziel)) {
-      final name = k.ordnerName.trim();
-      final gleich = alle.where((f) => f.name.toLowerCase() == name.toLowerCase()).firstOrNull;
-      if (name.isEmpty) {
-        ziel = ausweichOrdner;
-      } else if (gleich != null) {
-        ziel = gleich.id;
-      } else {
-        alle.add(ScanFolder(id: ziel, name: name));
-      }
+    final vorhanden = [for (final id in s.ordner) if (alle.any((f) => f.id == id)) id];
+    if (vorhanden.isNotEmpty) {
+      scans.add(s.inOrdnern(vorhanden));
+      continue;
     }
-    scans.add(s.inOrdner(ziel));
+    var ziel = s.folderId;
+    final name = k.ordnerName.trim();
+    final gleich = alle.where((f) => f.name.toLowerCase() == name.toLowerCase()).firstOrNull;
+    if (name.isEmpty) {
+      ziel = ausweichOrdner;
+    } else if (gleich != null) {
+      ziel = gleich.id;
+    } else {
+      alle.add(ScanFolder(id: ziel, name: name));
+    }
+    scans.add(s.inOrdnern([ziel]));
   }
   return (scans: scans, ordner: alle);
 }
@@ -111,8 +114,22 @@ class GeloeschteKarten extends ChangeNotifier {
 /// Setzt [neu] in eine neueste-zuerst-Liste ein, jede Karte an ihren zeitlichen Platz.
 /// Die Reihenfolge der vorhandenen bleibt unberuehrt.
 void nachZeitEinsetzen<T>(List<T> liste, Iterable<T> neu, DateTime Function(T) zeit) {
-  for (final n in neu) {
-    final platz = liste.indexWhere((e) => zeit(e).isBefore(zeit(n)));
-    platz == -1 ? liste.add(n) : liste.insert(platz, n);
+  // Erst ordnen, dann in einem Durchgang einsetzen - einzeln gesucht, dauert es bei Tausenden zu lange
+  final offen = neu.indexed.toList()
+    ..sort((a, b) {
+      final z = zeit(b.$2).compareTo(zeit(a.$2));
+      return z != 0 ? z : a.$1.compareTo(b.$1);
+    });
+  final alle = <T>[];
+  var i = 0;
+  for (final e in liste) {
+    while (i < offen.length && zeit(e).isBefore(zeit(offen[i].$2))) {
+      alle.add(offen[i++].$2);
+    }
+    alle.add(e);
   }
+  liste
+    ..clear()
+    ..addAll(alle)
+    ..addAll(offen.skip(i).map((n) => n.$2));
 }

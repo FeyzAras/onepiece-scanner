@@ -22,14 +22,17 @@ import 'widgets.dart';
 /// Reihenfolge und Auswahl der Spiele bestimmt der Nutzer ([SpieleOrdnung]). Ist nur noch eines
 /// eingeblendet, oeffnet es sich beim Start von selbst.
 class SpielAuswahl extends StatefulWidget {
-  const SpielAuswahl({super.key});
+  /// Nur fuer Tests. Sonst legt die Seite es selbst an.
+  final AppUpdate? update;
+
+  const SpielAuswahl({super.key, this.update});
 
   @override
   State<SpielAuswahl> createState() => _SpielAuswahlState();
 }
 
 class _SpielAuswahlState extends State<SpielAuswahl> {
-  final AppUpdate _update = AppUpdate();
+  late final AppUpdate _update = widget.update ?? AppUpdate();
   final AutoSicherung _sicherung = AutoSicherung();
 
   /// Diese Seite bleibt unter dem offenen Spiel bestehen und sichert deshalb fuer alle.
@@ -48,8 +51,12 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
   void initState() {
     super.initState();
     unawaited(_zaehlen());
+    _update.addListener(_updateVonSelbst);
     unawaited(_update.vorbereiten());
-    _lebenszyklus = AppLifecycleListener(onHide: () => unawaited(_sicherung.sichern()));
+    _lebenszyklus = AppLifecycleListener(
+      onHide: () => unawaited(_sicherung.sichern()),
+      onResume: () => unawaited(_update.nachsehen()),
+    );
     unawaited(_sicherung.laden().then((_) => _sicherung.sichern(pruefen: true)));
     PreisAlarmKanal.horchen(_zielOeffnen);
     unawaited(_starten());
@@ -79,9 +86,21 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
   void dispose() {
     _lebenszyklus.dispose();
     _sicherung.dispose();
-    _update.dispose();
+    _update.removeListener(_updateVonSelbst);
+    if (widget.update == null) _update.dispose();
     super.dispose();
   }
+
+  /// Nach dem Oeffnen der App: das Update-Blatt, wenn nichts anderes offen ist. Liegt schon ein
+  /// Spiel darueber, uebernimmt es dessen Seite.
+  void _updateVonSelbst() {
+    if (!mounted || !_update.darfAufgehen || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    unawaited(_updateAnsehen());
+  }
+
+  // Hier ist kein Spiel offen, alles ist gespeichert
+  Future<void> _updateAnsehen() =>
+      _update.zeigen(context, vorInstallation: () async {}, sicherungAnbieten: _sicherungTeilen);
 
   Future<void> _zaehlen() async {
     final karten = await CollectionStore.kartenJeSpiel();
@@ -223,12 +242,7 @@ class _SpielAuswahlState extends State<SpielAuswahl> {
                     bottom: 10,
                     child: UpdateBanner(
                       info: info,
-                      // Hier ist kein Spiel offen, alles ist gespeichert
-                      onAnsehen: () => _update.zeigen(
-                        context,
-                        vorInstallation: () async {},
-                        sicherungAnbieten: _sicherungTeilen,
-                      ),
+                      onAnsehen: () => unawaited(_updateAnsehen()),
                       onSchliessen: _update.hinweisAusblenden,
                     ),
                   ),

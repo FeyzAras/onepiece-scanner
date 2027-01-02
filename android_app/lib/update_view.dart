@@ -259,7 +259,7 @@ class _UpdateSheetState extends State<_UpdateSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(18, 14, 18, MediaQuery.of(context).padding.bottom + 18),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -348,17 +348,14 @@ class _UpdateSheetState extends State<_UpdateSheet> {
           ),
         ),
         const SizedBox(height: 6),
-        Row(
-          children: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Später')),
-            const Spacer(),
-            if (!widget.info.mandatory)
-              TextButton(
-                onPressed: _ueberspringen,
-                child: const Text('Diese Version überspringen', style: TextStyle(color: kDim)),
-              ),
-          ],
-        ),
+        _knoepfe([
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Später')),
+          if (!widget.info.mandatory)
+            TextButton(
+              onPressed: _ueberspringen,
+              child: const Text('Diese Version überspringen', style: TextStyle(color: kDim)),
+            ),
+        ]),
       ];
 
   List<Widget> _berechtigung() => [
@@ -443,17 +440,20 @@ class _UpdateSheetState extends State<_UpdateSheet> {
           kGold,
         ),
         const SizedBox(height: 14),
-        Row(
-          children: [
-            TextButton(
-              onPressed: () => AppInstaller.imBrowserOeffnen(widget.info.apkUrl),
-              child: const Text('Im Browser laden'),
-            ),
-            const Spacer(),
-            FilledButton(onPressed: _starten, child: const Text('Erneut versuchen')),
-          ],
-        ),
+        _knoepfe([
+          TextButton(
+            onPressed: () => AppInstaller.imBrowserOeffnen(widget.info.apkUrl),
+            child: const Text('Im Browser laden'),
+          ),
+          FilledButton(onPressed: _starten, child: const Text('Erneut versuchen')),
+        ]),
       ];
+
+  /// Links und rechts - bei grosser Schrift untereinander, statt ueber den Rand zu laufen.
+  Widget _knoepfe(List<Widget> knoepfe) => SizedBox(
+        width: double.infinity,
+        child: Wrap(alignment: WrapAlignment.spaceBetween, children: knoepfe),
+      );
 
   Widget _hinweis(IconData icon, String text, Color farbe) => Container(
         width: double.infinity,

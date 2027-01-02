@@ -28,6 +28,7 @@ import 'meta_model.dart';
 import 'my_decks.dart';
 import 'my_decks_view.dart';
 import 'netz_datei.dart';
+import 'ordner_logik.dart';
 import 'overview_view.dart';
 import 'preis_aenderungen_view.dart';
 import 'preis_alarm.dart';
@@ -184,6 +185,9 @@ class HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _lebenszyklus = AppLifecycleListener(onResume: () => unawaited(_meldungenZaehlen()));
+    widget.update?.addListener(_updateVonSelbst);
+    // Oeffnet sich das Spiel gleich beim Start, kann die Antwort schon da sein
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateVonSelbst());
     unawaited(spiel.istOnePiece ? _load() : _ladeSpiel());
     unawaited(_alarmVorbereiten());
     unawaited(AngabenVorgabe.laden(spiel).then((a) {
@@ -193,6 +197,7 @@ class HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    widget.update?.removeListener(_updateVonSelbst);
     _lebenszyklus.dispose();
     if (_beobachtungTimer?.isActive ?? false) {
       // Zurueck zur Spielauswahl, bevor die Wartezeit um war - dann jetzt gleich
@@ -395,6 +400,17 @@ class HomePageState extends State<HomePage> {
   }
 
   // ------------------------------------------------------------------- Update
+
+  /// Nach dem Oeffnen der App: das Update-Blatt - nicht beim Scannen und nicht ueber einer anderen
+  /// Seite. Dann bleibt es beim schmalen Hinweis.
+  void _updateVonSelbst() {
+    final update = widget.update;
+    if (!mounted || update == null || !update.darfAufgehen || _tab == 0) return;
+    if (ModalRoute.of(context)?.isCurrent ?? false) unawaited(_updateAnsehen());
+  }
+
+  Future<void> _updateAnsehen() async =>
+      widget.update?.zeigen(context, vorInstallation: _persist, sicherungAnbieten: _sicherungTeilen);
 
   Future<void> _updateSuchen() async => widget.update?.suchen(
         context,
@@ -780,7 +796,7 @@ class HomePageState extends State<HomePage> {
   /// Zustand wie das neueste, das schon da ist.
   void _einsDazu(OpCard card, String folderId) {
     final gleiche = _collection.where((e) => e.card.id == card.id);
-    final vorlage = gleiche.where((e) => e.folderId == folderId).firstOrNull ?? gleiche.firstOrNull;
+    final vorlage = gleiche.where((e) => e.liegtIn(folderId)).firstOrNull ?? gleiche.firstOrNull;
     final angaben = vorlage == null ? _vorgabe.fuerNeue(card) : vorlage.angaben.mitTausch(false);
     setState(() => _collection.insert(
         0, CollectionEntry(card: card, folderId: folderId, how: 'manual', at: DateTime.now(), angaben: angaben)));
@@ -792,7 +808,7 @@ class HomePageState extends State<HomePage> {
   List<CollectionEntry> get _zuletztExemplare {
     final z = _zuletzt;
     if (z == null) return const [];
-    return _collection.where((e) => e.card.id == z.card.id && e.folderId == z.folderId).toList();
+    return _collection.where((e) => e.card.id == z.card.id && e.liegtIn(z.folderId)).toList();
   }
 
   Widget? _zuletztLeiste() {
@@ -806,7 +822,7 @@ class HomePageState extends State<HomePage> {
       onAngaben: () => unawaited(_zuletztAngabenWaehlen()),
       onPlus: () => _einsDazu(z.card, z.folderId),
       // Solange noch eine da ist, reicht das Plus daneben als "Rückgängig"
-      onMinus: () => _entfernen([exemplare.first], melden: exemplare.length == 1),
+      onMinus: () => _entfernen([exemplare.first], ausOrdner: z.folderId, melden: exemplare.length == 1),
       onSchliessen: () => setState(() => _zuletzt = null),
       onAusgabe: switch (z.card) {
         final DruckKarte k when spiel.vieleAusgaben && (k.karte.drucke.length > 1 || k.fassungen == 3) =>
@@ -879,44 +895,68 @@ class HomePageState extends State<HomePage> {
     _persist();
   }
 
-  /// Legt Exemplare in einen anderen Ordner. Alles andere an ihnen bleibt, auch Zeitpunkt und
-  /// Platz in der Sammlung.
-  void _verschieben(List<CollectionEntry> eintraege, ScanFolder ziel) {
-    final menge = Set<CollectionEntry>.identity()..addAll(eintraege);
-    // Jedes verschobene Exemplar und der Ordner, aus dem es kam
-    final herkunft = Map<CollectionEntry, String>.identity();
-    setState(() {
-      for (final (i, e) in _collection.indexed) {
-        if (!menge.contains(e) || e.folderId == ziel.id) continue;
-        herkunft[_collection[i] = e.mit(folderId: ziel.id)] = e.folderId;
-      }
-    });
-    if (herkunft.isEmpty) return;
-    _persist();
-    final erste = herkunft.keys.first.card, anzahl = herkunft.length;
-    final gleiche = herkunft.keys.every((e) => e.card.id == erste.id);
-    final was = !gleiche ? '$anzahl Karten' : (anzahl == 1 ? erste.name : '$anzahl× ${erste.name}');
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text('$was nach „${ziel.name}" verschoben'),
-        duration: const Duration(seconds: 6),
-        persist: false,
-        action: SnackBarAction(label: 'Rückgängig', onPressed: () => _zuruecklegen(herkunft)),
-      ));
+  /// Hinweis mit "Rückgängig" - der vorige weicht ihm.
+  void _meldenMitZurueck(String text, VoidCallback zurueck) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(text),
+      duration: const Duration(seconds: 6),
+      persist: false,
+      action: SnackBarAction(label: 'Rückgängig', onPressed: zurueck),
+    ));
+
+  /// "Nami", "2× Nami" oder "3 Karten".
+  static String _welche(Iterable<CollectionEntry> karten) {
+    final erste = karten.first.card, anzahl = karten.length;
+    if (karten.any((e) => e.card.id != erste.id)) return '$anzahl Karten';
+    return anzahl == 1 ? erste.name : '${tausender(anzahl)}× ${erste.name}';
   }
 
-  /// Nimmt ein Verschieben zurueck. Was seither geaendert wurde, bleibt, wo es jetzt liegt.
-  void _zuruecklegen(Map<CollectionEntry, String> herkunft) {
+  /// Legt Exemplare von einem Ordner in einen anderen. Alles andere an ihnen bleibt, auch
+  /// Zeitpunkt und Platz in der Sammlung. Ohne [von] liegen sie danach nur noch in [ziel].
+  void _verschieben(List<CollectionEntry> eintraege, ScanFolder ziel, String? von) {
+    final herkunft =
+        _ordnerSetzen(eintraege, (e) => ordnerUmgehaengt(e.ordner, von: von, nach: ziel.id));
+    if (herkunft.isEmpty) return;
+    _meldenMitZurueck('${_welche(herkunft.keys)} nach „${ziel.name}" verschoben', () => _zuruecklegen(herkunft));
+  }
+
+  /// Kopiert Exemplare in einen Ordner. [weitere]: Es sind neue Karten, die extra zaehlen. Sonst
+  /// stehen dieselben zusaetzlich dort und zaehlen weiter einmal.
+  void _kopieren(List<CollectionEntry> eintraege, ScanFolder ziel, {required bool weitere}) {
+    if (!weitere) {
+      final herkunft = _ordnerSetzen(eintraege, (e) => ordnerDazu(e.ordner, ziel.id));
+      if (herkunft.isEmpty) return;
+      _meldenMitZurueck(
+        '${_welche(herkunft.keys)} ${herkunft.length == 1 ? 'steht' : 'stehen'} jetzt auch in „${ziel.name}"',
+        () => _zuruecklegen(herkunft),
+      );
+      return;
+    }
+    if (eintraege.isEmpty) return;
+    final jetzt = DateTime.now();
+    final neu = [
+      for (final e in eintraege)
+        // Zum Tauschen steht weiter nur die alte
+        CollectionEntry(
+            card: e.card, folderId: ziel.id, how: 'manual', at: jetzt, angaben: e.angaben.mitTausch(false)),
+    ];
+    final zurueck = _aufnehmen(neu);
+    _meldenMitZurueck('${_welche(neu)} zusätzlich in „${ziel.name}"', zurueck);
+  }
+
+  Map<CollectionEntry, List<String>> _ordnerSetzen(
+      List<CollectionEntry> eintraege, List<String> Function(CollectionEntry e) neu) {
+    late final Map<CollectionEntry, List<String>> herkunft;
+    setState(() => herkunft = ordnerAendern(_collection, eintraege, neu));
+    if (herkunft.isNotEmpty) _persist();
+    return herkunft;
+  }
+
+  /// Nimmt [_ordnerSetzen] zurueck. Was seither geaendert wurde, bleibt, wo es jetzt liegt.
+  void _zuruecklegen(Map<CollectionEntry, List<String>> herkunft) {
     var zurueck = 0;
-    setState(() {
-      for (final (i, e) in _collection.indexed) {
-        final alt = herkunft[e];
-        if (alt == null || !_folders.any((f) => f.id == alt)) continue;
-        _collection[i] = e.mit(folderId: alt);
-        zurueck++;
-      }
-    });
+    setState(() => zurueck = ordnerZurueck(_collection, herkunft, {for (final f in _folders) f.id}));
     _persist();
     if (zurueck < herkunft.length) {
       _melden('${kartenZahl(herkunft.length - zurueck)} ließ${herkunft.length - zurueck == 1 ? '' : 'en'} sich nicht zurücklegen.');
@@ -935,7 +975,7 @@ class HomePageState extends State<HomePage> {
             final wahl => _versionen?.produkt(k.baseId, wahl)?.ausgabe,
           },
           preisStand: () => _priceAsOf,
-          onGetauscht: (l) => _entfernen(l, text: l.length == 1 ? '${l.single.card.name} getauscht' : '${l.length} Karten getauscht'),
+          onGetauscht: (l) => _entfernen(l, text: l.length == 1 ? '${l.single.card.name} getauscht' : '${kartenZahl(l.length)} getauscht'),
           onNichtMehr: (l) => _angabenAendern({for (final e in l) e: e.angaben.mitTausch(false)}),
         ),
       );
@@ -966,30 +1006,33 @@ class HomePageState extends State<HomePage> {
       for (var i = 0; i < anzahl; i++)
         CollectionEntry(card: card, folderId: folderId, how: 'manual', at: jetzt, angaben: angaben),
     ];
-    final wunschVorher = Map.of(_wunschliste.eintraege);
-    setState(() => _collection.insertAll(0, neu));
-    for (var i = 0; i < anzahl; i++) {
-      if (_wunschliste.abhaken(card) == null) break;
-    }
-    _persist();
-
-    if (!mounted) return;
+    final zurueck = _aufnehmen(neu);
     final ordnerName = _folders.firstWhere((f) => f.id == folderId, orElse: () => _activeFolder).name;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('$anzahl× ${[card.name, '(${_ausgabeText(card)})', if (angaben.kurz.isNotEmpty) '· ${angaben.kurz}'].join(' ')} in „$ordnerName"'),
+      content: Text('${tausender(anzahl)}× ${[card.name, '(${_ausgabeText(card)})', if (angaben.kurz.isNotEmpty) '· ${angaben.kurz}'].join(' ')} in „$ordnerName"'),
       duration: const Duration(seconds: 5),
       persist: false, // sonst bleibt ein Hinweis mit Knopf stehen, bis man ihn wegwischt
-      action: SnackBarAction(
-        label: 'Rückgängig',
-        onPressed: () {
-          setState(() => _collection.removeWhere((e) => neu.any((n) => identical(n, e))));
-          for (final id in {card.id, card.baseId}) {
-            _wunschliste.setzen(id, wunschVorher[id] ?? 0);
-          }
-          _persist();
-        },
-      ),
+      action: SnackBarAction(label: 'Rückgängig', onPressed: zurueck),
     ));
+  }
+
+  /// Nimmt neue Exemplare vorn auf und streicht sie von der Wunschliste. Was zurueckkommt, macht
+  /// beides rueckgaengig.
+  VoidCallback _aufnehmen(List<CollectionEntry> neu) {
+    final wunschVorher = Map.of(_wunschliste.eintraege);
+    setState(() => _collection.insertAll(0, neu));
+    for (final e in neu) {
+      _wunschliste.abhaken(e.card);
+    }
+    _persist();
+    return () {
+      final menge = Set<CollectionEntry>.identity()..addAll(neu);
+      setState(() => _collection.removeWhere(menge.contains));
+      for (final id in {for (final e in neu) ...[e.card.id, e.card.baseId]}) {
+        _wunschliste.setzen(id, wunschVorher[id] ?? 0);
+      }
+      _persist();
+    };
   }
 
   /// "Parallele" bei One Piece, "NEO-266 Foil" bei Magic.
@@ -1007,27 +1050,36 @@ class HomePageState extends State<HomePage> {
   // ------------------------------------------------------------------- Entfernen und Zurueckholen
 
   /// Entfernt genau diese Exemplare, merkt sie im Verlauf und bietet "Rückgängig" an.
-  void _entfernen(List<CollectionEntry> eintraege, {bool melden = true, String? text}) {
+  ///
+  /// [ausOrdner]: Was auch in einem anderen Ordner steht, verlaesst nur diesen und bleibt in der
+  /// Sammlung. Ohne ihn gehen alle ganz.
+  void _entfernen(List<CollectionEntry> eintraege, {String? ausOrdner, bool melden = true, String? text}) {
     final menge = Set<CollectionEntry>.identity()..addAll(eintraege);
-    final weg = _collection.where(menge.contains).toList();
-    if (weg.isEmpty) return;
+    final betroffen = _collection.where(menge.contains).toList();
+    if (betroffen.isEmpty) return;
+    final nurHeraus = betroffen.where((e) => bleibtAnderswo(e, ausOrdner)).toList();
+    menge.removeAll(nurHeraus);
+    final weg = betroffen.where(menge.contains).toList();
     late final List<GeloeschteKarte> gemerkt;
+    late final Map<CollectionEntry, List<String>> herkunft;
     setState(() {
       _collection.removeWhere(menge.contains);
       gemerkt = _imVerlaufMerken(weg);
+      herkunft = ordnerAendern(_collection, nurHeraus, (e) => ordnerOhne(e.ordner, {ausOrdner!}));
     });
     _persist();
     if (!melden) return;
-    final namen = weg.map((e) => e.card.id).toSet();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(text ??
-            (namen.length == 1 ? '${weg.length}× ${weg.first.card.name} entfernt' : '${weg.length} Karten entfernt')),
-        duration: const Duration(seconds: 6),
-        persist: false,
-        action: SnackBarAction(label: 'Rückgängig', onPressed: () => _zurueckholen(gemerkt)),
-      ));
+    final heraus = herkunft.isEmpty
+        ? null
+        : 'aus „${_folders.where((f) => f.id == ausOrdner).firstOrNull?.name ?? 'dem Ordner'}" genommen';
+    final meldung = weg.isEmpty
+        ? '${_welche(herkunft.keys)} $heraus'
+        : '${weg.any((e) => e.card.id != weg.first.card.id) ? kartenZahl(weg.length) : '${tausender(weg.length)}× ${weg.first.card.name}'} entfernt'
+            '${heraus == null ? '' : ', ${herkunft.length} nur $heraus'}';
+    _meldenMitZurueck(text ?? meldung, () {
+      if (herkunft.isNotEmpty) _zuruecklegen(herkunft);
+      _zurueckholen(gemerkt);
+    });
   }
 
   List<GeloeschteKarte> _imVerlaufMerken(List<CollectionEntry> weg) => _geloescht.aufnehmen(
@@ -1058,7 +1110,7 @@ class HomePageState extends State<HomePage> {
       _geloescht.entnehmen(karten);
     });
     _persist();
-    _melden(karten.length == 1 ? '1 Karte zurückgeholt.' : '${karten.length} Karten zurückgeholt.');
+    _melden('${kartenZahl(karten.length)} zurückgeholt.');
   }
 
   Future<void> _geloeschteOeffnen() => GeloeschtSeite.oeffnen(
@@ -1080,11 +1132,11 @@ class HomePageState extends State<HomePage> {
   /// Motiv gehoert - eine fruehere eigene Wahl fuer das Motiv gilt dann nicht mehr.
   void _switchArtwork(List<CollectionEntry> entries, OpCard replacement, {bool wahlZuruecksetzen = false}) {
     var umgestellt = 0;
+    final menge = Set<CollectionEntry>.identity()..addAll(entries);
     setState(() {
-      for (final entry in entries) {
-        final index = _collection.indexOf(entry);
-        if (index == -1) continue;
-        _collection[index] = entry.mit(card: replacement);
+      for (final (i, e) in _collection.indexed) {
+        if (!menge.contains(e)) continue;
+        _collection[i] = e.mit(card: replacement);
         umgestellt++;
       }
       if (wahlZuruecksetzen) _versionWahl.remove(replacement.id);
@@ -1147,7 +1199,7 @@ class HomePageState extends State<HomePage> {
         return;
       }
       await _sammlungNeuLaden();
-      _melden('Sammlung wiederhergestellt: ${r.kartenAnzahl} Karten.', rueckgaengig: true);
+      _melden('Sammlung wiederhergestellt: ${kartenZahl(r.kartenAnzahl)}.', rueckgaengig: true);
       return;
     }
 
@@ -1197,35 +1249,26 @@ class HomePageState extends State<HomePage> {
       zuSchreiben.add((card: z.card!, folder: ordner, anzahl: z.anzahl, angaben: z.angaben));
     }
 
-    final neu = [..._collection];
-
-    if (plan.modus == ImportMode.ersetzen) {
-      neu.removeWhere((e) => zielOrdner.contains(e.folderId));
-    }
+    final ersetzt = plan.modus == ImportMode.ersetzen
+        ? ordnerErsetzen(_collection, zielOrdner, zuSchreiben)
+        : (bestand: [..._collection], mengen: [for (final s in zuSchreiben) s.anzahl]);
+    final neu = ersetzt.bestand;
 
     String stelle(OpCard card, String folder) => '${card.id}\u0000$folder';
     final mengen = plan.modus == ImportMode.auffuellen
         ? CollectionImport.nochFehlend(
             [for (final s in zuSchreiben) (stelle: stelle(s.card, s.folder), angaben: s.angaben, anzahl: s.anzahl)],
-            neu.map((e) => (stelle: stelle(e.card, e.folderId), angaben: e.angaben)),
+            [for (final e in neu) for (final o in e.ordner) (stelle: stelle(e.card, o), angaben: e.angaben)],
           )
-        : [for (final s in zuSchreiben) s.anzahl];
+        : ersetzt.mengen;
 
     final jetzt = DateTime.now();
-    var geschrieben = 0;
-    var gekappt = false;
-
     for (final (zeile, s) in zuSchreiben.indexed) {
       for (var i = 0; i < mengen[zeile]; i++) {
-        if (geschrieben >= CollectionImport.maxGesamt) {
-          gekappt = true;
-          break;
-        }
         neu.add(CollectionEntry(card: s.card, folderId: s.folder, how: 'import', at: jetzt, angaben: s.angaben));
-        geschrieben++;
       }
-      if (gekappt) break;
     }
+    final geschrieben = mengen.fold<int>(0, (s, n) => s + n);
 
     // Neueste zuerst, wie es die Sammlung auch sonst haelt
     neu.sort((a, b) => b.at.compareTo(a.at));
@@ -1258,10 +1301,9 @@ class HomePageState extends State<HomePage> {
 
     final nichtZugeordnet = r.fehler.length;
     _melden(
-      '$geschrieben Karten übernommen'
+      '${kartenZahl(geschrieben)} übernommen'
       '${wahlen.isNotEmpty ? ', ${wahlen.length} mit eigener Cardmarket-Version' : ''}'
-      '${nichtZugeordnet > 0 ? ', $nichtZugeordnet Zeilen nicht zugeordnet' : ''}'
-      '${gekappt ? ' (bei ${CollectionImport.maxGesamt} abgebrochen)' : ''}.',
+      '${nichtZugeordnet > 0 ? ', $nichtZugeordnet Zeilen nicht zugeordnet' : ''}.',
       rueckgaengig: true,
     );
   }
@@ -1335,7 +1377,7 @@ class HomePageState extends State<HomePage> {
                       color: folder.id == _activeFolderId ? kGold : kDim,
                     ),
                     title: Text(folder.name, style: const TextStyle(fontSize: 14.5)),
-                    subtitle: Text(kartenZahl(_collection.where((e) => e.folderId == folder.id).length),
+                    subtitle: Text(kartenZahl(_collection.where((e) => e.liegtIn(folder.id)).length),
                         style: const TextStyle(color: kDim, fontSize: 12)),
                     trailing: _folders.length > 1
                         ? IconButton(
@@ -1405,16 +1447,23 @@ class HomePageState extends State<HomePage> {
   }
 
   Future<bool> _confirmDeleteFolder(ScanFolder folder) async {
-    final count = _collection.where((e) => e.folderId == folder.id).length;
+    final darin = _collection.where((e) => e.liegtIn(folder.id)).toList();
+    final bleiben = darin.where((e) => bleibtAnderswo(e, folder.id)).length, gehen = darin.length - bleiben;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: kSurface,
         title: Text('„${folder.name}" löschen?'),
-        content: Text(count == 0
+        content: Text(darin.isEmpty
             ? 'Der Ordner ist leer.'
-            : 'Die $count Karten darin werden ebenfalls entfernt. '
-                'Du findest sie danach unter „Gelöschte Karten" und kannst sie zurückholen.'),
+            : [
+                if (gehen > 0)
+                  '${gehen == 1 ? 'Eine Karte darin wird' : '$gehen Karten darin werden'} ebenfalls entfernt. '
+                      'Du findest sie danach unter „Gelöschte Karten" und kannst sie zurückholen.',
+                if (bleiben > 0)
+                  '${bleiben == 1 ? 'Eine Karte steht' : '$bleiben Karten stehen'} auch in einem anderen Ordner und '
+                      '${bleiben == 1 ? 'bleibt' : 'bleiben'} dort.',
+              ].join('\n\n')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Löschen')),
@@ -1424,8 +1473,16 @@ class HomePageState extends State<HomePage> {
     if (ok != true) return false;
     setState(() {
       // Vor dem Loeschen des Ordners merken - danach ist sein Name weg
-      _imVerlaufMerken(_collection.where((e) => e.folderId == folder.id).toList());
-      _collection.removeWhere((e) => e.folderId == folder.id);
+      final gehen = _collection.where((e) => e.liegtIn(folder.id) && !bleibtAnderswo(e, folder.id)).toList();
+      _imVerlaufMerken(gehen);
+      final menge = Set<CollectionEntry>.identity()..addAll(gehen);
+      _collection.removeWhere(menge.contains);
+      ordnerAendern(_collection, List.of(_collection), (e) => ordnerOhne(e.ordner, {folder.id}));
+      // Karten, die der Katalog gerade nicht kennt, folgen derselben Regel
+      _unresolvedScans = [
+        for (final s in _unresolvedScans)
+          if (ordnerOhne(s.ordner, {folder.id}) case final rest when rest.isNotEmpty) s.inOrdnern(rest) else s,
+      ];
       _folders = _folders.where((f) => f.id != folder.id).toList();
       if (_activeFolderId == folder.id) _activeFolderId = _folders.first.id;
     });
@@ -1542,8 +1599,9 @@ class HomePageState extends State<HomePage> {
                 laedt: _matcher == null,
                 loadFailed: _loadFailed,
                 onScannen: () => setState(() => _tab = 0),
-                onEntfernen: _entfernen,
+                onEntfernen: (karten, ausOrdner) => _entfernen(karten, ausOrdner: ausOrdner),
                 onVerschieben: _verschieben,
+                onKopieren: _kopieren,
                 onNeuerOrdner: () => _createFolder(aktivieren: false),
                 onEinsDazu: _einsDazu,
                 onAngaben: _angabenAendern,
@@ -1618,8 +1676,7 @@ class HomePageState extends State<HomePage> {
                     bottom: 10,
                     child: UpdateBanner(
                       info: info,
-                      onAnsehen: () =>
-                          update.zeigen(context, vorInstallation: _persist, sicherungAnbieten: _sicherungTeilen),
+                      onAnsehen: () => unawaited(_updateAnsehen()),
                       onSchliessen: update.hinweisAusblenden,
                     ),
                   ),
@@ -1645,7 +1702,7 @@ class HomePageState extends State<HomePage> {
           NavigationDestination(
             icon: Badge(
               isLabelVisible: _collection.isNotEmpty,
-              label: Text('${_collection.length}'),
+              label: Text(tausender(_collection.length)),
               backgroundColor: kGold,
               textColor: const Color(0xFF241A00),
               child: const Icon(Icons.grid_view_outlined),

@@ -192,25 +192,24 @@ void main() {
       expect(r.fehler, isNull);
     });
 
-    test('fragt hoechstens einmal am Tag von selbst', () async {
+    test('mit Abstand fragt es erst nach dessen Ablauf wieder', () async {
       final t0 = DateTime(2026, 11, 20, 8);
-      await UpdateService.pruefen(installierteVersion: '0.9.0', url: adresse(), jetzt: t0);
-      final r = await UpdateService.pruefen(
-          installierteVersion: '0.9.0', url: adresse(), jetzt: t0.add(const Duration(hours: 5)));
-      expect(r.gedrosselt, isTrue);
+      Future<UpdateCheck> nach(Duration d) => UpdateService.pruefen(
+          installierteVersion: '0.9.0', url: adresse(), jetzt: t0.add(d), abstand: const Duration(hours: 24));
+      await nach(Duration.zero);
+      expect((await nach(const Duration(hours: 5))).gedrosselt, isTrue);
       expect(abrufe, 1);
-
-      await UpdateService.pruefen(
-          installierteVersion: '0.9.0', url: adresse(), jetzt: t0.add(const Duration(hours: 25)));
+      expect((await nach(const Duration(hours: 25))).gedrosselt, isFalse);
       expect(abrufe, 2);
     });
 
-    test('gezieltes Nachsehen umgeht die Drosselung', () async {
+    test('ohne Abstand fragt es jedes Mal', () async {
       final t0 = DateTime(2026, 11, 20, 8);
       await UpdateService.pruefen(installierteVersion: '0.9.0', url: adresse(), jetzt: t0);
       final r = await UpdateService.pruefen(
-          installierteVersion: '0.9.0', url: adresse(), jetzt: t0.add(const Duration(minutes: 1)), manuell: true);
+          installierteVersion: '0.9.0', url: adresse(), jetzt: t0.add(const Duration(minutes: 1)));
       expect(r.gedrosselt, isFalse);
+      expect(r.angebot, isNotNull);
       expect(abrufe, 2);
     });
 
@@ -221,10 +220,13 @@ void main() {
       expect(r.fehler, isNotNull);
       expect(r.angebot, isNull);
 
-      // Beim naechsten Start wird es erneut versucht, statt einen Tag zu warten
+      // Beim naechsten Mal wird es erneut versucht, statt einen Tag zu warten
       antwortStatus = 200;
       final wieder = await UpdateService.pruefen(
-          installierteVersion: '0.9.0', url: adresse(), jetzt: t0.add(const Duration(minutes: 5)));
+          installierteVersion: '0.9.0',
+          url: adresse(),
+          jetzt: t0.add(const Duration(minutes: 5)),
+          abstand: const Duration(hours: 24));
       expect(wieder.gedrosselt, isFalse);
       expect(wieder.angebot, isNotNull);
     });

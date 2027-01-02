@@ -212,6 +212,17 @@ class Spiel {
       'TR': 'TR',
       'P': 'P',
     },
+    seltenheitNamen: {
+      'C': 'Common',
+      'UC': 'Uncommon',
+      'R': 'Rare',
+      'SR': 'Super Rare',
+      'SEC': 'Secret Rare',
+      'L': 'Leader',
+      'SP CARD': 'Special Card',
+      'TR': 'Treasure Rare',
+      'P': 'Promo',
+    },
     sucheKurz: 'Name, Nummer oder Set – z. B. „newgate sp"',
     sucheHilfe: 'Suche nach Name („Edward Newgate"), Nummer („OP17-040") oder Set („OP18"). '
         'Mehrere Wörter grenzen ein: „newgate sp", „zoro parallele". '
@@ -482,7 +493,16 @@ class Spiel {
     extraWort: 'Parallelen',
     typNamen: {'LEADER': 'Leader', 'BATTLE': 'Battle', 'EXTRA': 'Extra', 'ENERGY MARKER': 'Energie-Marker'},
     seltenheiten: {'C': 'C', 'UC': 'UC', 'R': 'R', 'SR': 'SR', 'L': 'L', 'SCR': 'SCR', 'PR': 'PR', 'None': '–'},
-    seltenheitNamen: {'None': 'ohne Seltenheit'},
+    seltenheitNamen: {
+      'C': 'Common',
+      'UC': 'Uncommon',
+      'R': 'Rare',
+      'SR': 'Super Rare',
+      'L': 'Leader',
+      'SCR': 'Secret Rare',
+      'PR': 'Promo',
+      'None': 'ohne Seltenheit',
+    },
     seltenheitenHinten: {'PR', 'None'},
     sucheKurz: 'Name, Nummer oder Set – z. B. „goku fb01"',
     sucheHilfe: 'Suche nach Name („Son Goku"), Nummer („FB01-001") oder Set („FB05"). '

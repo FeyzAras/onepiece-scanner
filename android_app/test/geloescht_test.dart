@@ -39,13 +39,14 @@ void main() {
       expect(gemeldet, 0);
     });
 
-    test('mehr als 1000: die aeltesten fallen heraus, Rueckgaengig kennt trotzdem alle', () {
+    test('mehr als 10.000: die aeltesten fallen heraus, Rueckgaengig kennt trotzdem alle', () {
       final g = GeloeschteKarten();
       g.aufnehmen([scan('ALT')], ordnerName, jetzt: DateTime(2026, 1, 1));
-      final weg = g.aufnehmen([for (var i = 0; i < 1200; i++) scan('OP01-$i')], ordnerName);
-      expect(g.anzahl, GeloeschteKarten.hoechstens);
+      final weg = g.aufnehmen([for (var i = 0; i < 10200; i++) scan('OP01-$i')], ordnerName);
+      expect(GeloeschteKarten.hoechstens, 10000);
+      expect(g.anzahl, 10000);
       expect(g.karten.any((k) => k.scan.cardId == 'ALT'), isFalse);
-      expect(weg, hasLength(1200));
+      expect(weg, hasLength(10200));
     });
 
     test('entnehmen trifft genau die gemeinten Eintraege, nicht gleiche Karten', () {
@@ -97,6 +98,18 @@ void main() {
       final liste = [9, 7, 7, 3];
       nachZeitEinsetzen(liste, [5, 10, 1], (t) => DateTime(2026, 12, t));
       expect(liste, [10, 9, 7, 7, 5, 3, 1]);
+
+      // Was schon da ist, behaelt seine Reihenfolge, auch wenn sie nicht nach der Zeit geht
+      final eigene = [3, 9, 7];
+      nachZeitEinsetzen(eigene, [8], (t) => DateTime(2026, 12, t));
+      expect(eigene.where((t) => t != 8), [3, 9, 7]);
+      expect(eigene, hasLength(4));
+
+      final leer = <int>[];
+      nachZeitEinsetzen(leer, [2, 5], (t) => DateTime(2026, 12, t));
+      expect(leer, [5, 2]);
+      nachZeitEinsetzen(leer, const <int>[], (t) => DateTime(2026, 12, t));
+      expect(leer, [5, 2]);
     });
   });
 

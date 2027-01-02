@@ -22,7 +22,7 @@ void main() {
   setUp(() => WidgetController.hitTestWarningShouldBeFatal = true);
   tearDown(() => WidgetController.hitTestWarningShouldBeFatal = false);
 
-  Future<void> starten(WidgetTester tester, List<Map<String, dynamic>> scans) async {
+  Future<void> starten(WidgetTester tester, List<Map<String, dynamic>> scans, {Map<String, int> wunsch = const {}}) async {
     // Der Texterkenner des Scanners meldet sich beim Abbau an einem Kanal, den es hier nicht gibt
     tester.binding.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel('google_mlkit_text_recognizer'), (_) async => null);
@@ -40,6 +40,7 @@ void main() {
         ],
         'active': 'default',
         'scans': scans,
+        'wishlist': wunsch,
       }),
     });
     await tester.pumpWidget(const TcgScannerApp());
@@ -130,6 +131,94 @@ void main() {
     expect(stand.activeFolderId, 'default');
     final binder = stand.folders.last.id;
     expect(stand.scans.map((s) => s.folderId), [binder, 'default', binder]);
+    await abbauen(tester);
+  });
+
+  testWidgets('kopieren: nur einmal gezaehlt oder als weitere Karte, je mit Rueckgaengig', (tester) async {
+    const japanisch = Angaben(sprache: Sprache.ja, zustand: Zustand.nm, tausch: true);
+    await starten(tester, [
+      {...scan('OP01-016', 'default', 20), ...japanisch.toJson()},
+      scan('OP01-025', 'default', 15),
+    ], wunsch: {'OP01-016': 1});
+    List<(String, String, bool)> wo(CollectionState s) =>
+        [for (final x in s.scans) (x.cardId, x.ordner.join('+'), x.angaben.tausch)];
+    Future<void> kopieren(String antwort) async {
+      await tester.longPress(find.text('Nami'));
+      await weiter(tester);
+      await tippe(tester, find.text('Kopieren'));
+      await tippe(tester, find.byKey(const ValueKey('ziel-t')));
+      await tippe(tester, find.text(antwort));
+    }
+
+    await kopieren('Nur einmal zählen');
+    expect(find.text('Nami steht jetzt auch in „Tausch"'), findsOneWidget);
+    var stand = await gespeichert(tester);
+    expect(wo(stand), [('OP01-016', 'default+t', true), ('OP01-025', 'default', false)]);
+    expect(stand.wishlist, {'OP01-016': 1}, reason: 'es ist keine neue Karte');
+    expect(find.textContaining('2 Karten · 2 verschiedene', findRichText: true), findsOneWidget);
+    await tippe(tester, find.text('Rückgängig'));
+    expect(wo(await gespeichert(tester)), [('OP01-016', 'default', true), ('OP01-025', 'default', false)]);
+
+    await kopieren('Als weitere Karte zählen');
+    expect(find.text('Nami zusätzlich in „Tausch"'), findsOneWidget);
+    stand = await gespeichert(tester);
+    expect(wo(stand), [('OP01-016', 't', false), ('OP01-016', 'default', true), ('OP01-025', 'default', false)]);
+    expect(stand.scans.first.angaben, const Angaben(sprache: Sprache.ja, zustand: Zustand.nm));
+    expect(stand.scans.first.how, 'manual');
+    expect(stand.wishlist, isEmpty, reason: 'eine gesuchte Karte ist dazugekommen');
+    await tippe(tester, find.text('Rückgängig'));
+    stand = await gespeichert(tester);
+    expect(wo(stand), [('OP01-016', 'default', true), ('OP01-025', 'default', false)]);
+    expect(stand.wishlist, {'OP01-016': 1});
+    await abbauen(tester);
+  });
+
+  testWidgets('Karte in zwei Ordnern: herausnehmen, ganz entfernen, Ordner loeschen', (tester) async {
+    await starten(tester, [
+      {...scan('OP01-016', 'default', 20), 'auch': ['t']},
+      scan('OP01-025', 't', 15),
+    ]);
+    List<(String, String)> wo(CollectionState s) => [for (final x in s.scans) (x.cardId, x.ordner.join('+'))];
+    final vorher = wo(await gespeichert(tester));
+
+    await tippe(tester, find.text('Nami'));
+    await tester.ensureVisible(find.byKey(const ValueKey('heraus-default')));
+    await weiter(tester);
+    await tippe(tester, find.byKey(const ValueKey('heraus-default')));
+    expect(find.text('Nami aus „Meine Sammlung" genommen'), findsOneWidget);
+    var stand = await gespeichert(tester);
+    expect(wo(stand), [('OP01-016', 't'), ('OP01-025', 't')]);
+    expect(stand.deleted, isEmpty, reason: 'sie ist noch da');
+    await tippe(tester, find.text('Rückgängig'));
+    expect(wo(await gespeichert(tester)), vorher);
+
+    // Unter "Alle Ordner" geht sie ganz - und kommt in beide Ordner zurueck
+    await tester.longPress(find.text('Nami'));
+    await weiter(tester);
+    await tippe(tester, find.text('1 Karte entfernen'));
+    await tippe(tester, find.text('1 Karte entfernen').last);
+    stand = await gespeichert(tester);
+    expect(wo(stand), [('OP01-025', 't')]);
+    expect(stand.deleted.single.scan.ordner, ['default', 't']);
+    await tippe(tester, find.text('Rückgängig'));
+    stand = await gespeichert(tester);
+    expect(wo(stand), vorher);
+    expect(stand.deleted, isEmpty);
+
+    // Ordner loeschen: Nami bleibt in der Sammlung, Zoro geht in den Verlauf
+    final ordner = find.widgetWithText(ActionChip, 'Ordner');
+    await tester.dragUntilVisible(
+        ordner, find.ancestor(of: find.byType(FilterChip).first, matching: find.byType(ListView)).first, const Offset(-60, 0));
+    await weiter(tester);
+    await tippe(tester, ordner);
+    expect(find.text('2 Karten'), findsOneWidget, reason: 'in „Tausch" stehen beide');
+    await tippe(tester, find.descendant(of: find.widgetWithText(ListTile, 'Tausch'), matching: find.byIcon(Icons.delete_outline)));
+    expect(find.textContaining('Eine Karte darin wird ebenfalls entfernt'), findsOneWidget);
+    expect(find.textContaining('Eine Karte steht auch in einem anderen Ordner und bleibt dort'), findsOneWidget);
+    await tippe(tester, find.text('Löschen'));
+    stand = await gespeichert(tester);
+    expect(wo(stand), [('OP01-016', 'default')]);
+    expect(stand.deleted.map((g) => g.scan.cardId), ['OP01-025']);
     await abbauen(tester);
   });
 

@@ -75,7 +75,7 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     ausgaben_wahl.dart  „Welche Ausgabe hast du?" mit Foil-Umschalter
     auswahl_teile.dart  Filterknöpfe, Auswahl-Blätter, Suchfeld
     quellen_view.dart   Seite „Quellen und Hinweise"
-    app_update.dart     Version und Update-Hinweis, gemeinsam für alle Spiele
+    app_update.dart     Version und Update-Hinweis, gemeinsam für alle Spiele: wann nachgesehen wird, wann er aufgeht
     scanner_view.dart   Kamera, Lampe, Texterkennung, Statuszeile
     scan_ablauf.dart    Wann eine gelesene Karte in die Sammlung geht — ohne UI, ohne Uhr
     sparsame_kamera.dart Kamera-Plugin, das nur gebrauchte Bilder umwandelt
@@ -88,6 +88,8 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     karten_view.dart    Reiter „Karten": Suche, Sortierung, Set, Filterblatt
     karten_details.dart Detailblatt einer Katalogkarte, KartenUmgebung (Preis, Besitz, Verlauf ...)
     collection_view.dart Sammlung: Raster, Suche, Sortierung, Kartendetails
+    ordner_logik.dart   Karten verschieben, kopieren, aus einem Ordner nehmen — ohne UI
+    anzahl_blatt.dart   Blatt „Wie viele?" für Sammlung und Decks
     collection_store.dart Dauerhafte Speicherung (Ordner, Scans, Versionswahl, Sicherung)
     collection_export.dart Export-Formate: Cardmarket-CSV, Wunschliste, Excel-Tabelle, JSON-Sicherung
     export_blatt.dart   Export-Blatt: Umfang (Sammlung/Ordner), Format, Speichern/Teilen/Kopieren
@@ -126,6 +128,7 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     deck_details.dart   Deck-Zeile, Decklisten-Blatt mit Abgleich, gemeinsame Bausteine
     deck_model.dart     Turnier-Decklisten einlesen und nachladen, Abdeckung durch die Sammlung
     my_decks.dart       Eigene Decks: Modell, Regelprüfung, Statistik, Text-Ein/Ausgabe — ohne UI
+    deck_auswahl.dart   Karten im Deck markieren und in ein anderes kopieren oder verschieben, für beide Editoren
     my_decks_view.dart  Deckliste, Editor, Kartensuche, Leaderwahl, Kostenkurve
     spielprotokoll.dart Eigene Partien: Modell, Siegquote, Bilanz je Gegner, Vorschläge — ohne UI
     spielprotokoll_view.dart Kasten im Editor, Seite „Protokoll", Blatt zum Eintragen — für alle Spiele
@@ -133,7 +136,7 @@ android_app/          Die Android-App (Flutter) — das eigentliche Produkt
     netz_datei.dart     Eine Datendatei von One Piece laden, aufheben und neben der Oberfläche lesen
     widgets.dart        Gemeinsame Bausteine und Farben (inkl. geprüfter Diagrammfarben)
   assets/             cards.json, decks.json, meta.json, sets.json, versions.json (in die App eingebacken), logos/
-  test/               690 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
+  test/               rund 770 Tests, laufen ohne Gerät. app_test.dart startet die ganze App mit dem
                       echten One-Piece-Katalog, spiel_app_test.dart die anderen Spiele bei 360 dp
   android/app/src/main/kotlin/…/InstallChannel.kt, InstallStatusReceiver.kt
                       PackageInstaller-Sitzung für die Aktualisierung aus der App
@@ -360,7 +363,7 @@ Vorher entfernte ein Knopf im Kartenblatt genau ein Exemplar, endgültig und ohn
 | --- | --- |
 | Verlauf in `collection_v2` unter `deleted`: der Scan mit allen Feldern, dazu Ordnername und Zeitpunkt | steckt damit in Sicherung und Wiederherstellen. Ältere Fassungen überlesen den Schlüssel; kaputte Einträge fallen einzeln heraus und gefährden die Sammlung nicht |
 | Der **Ordnername** wird mitgespeichert | der Ordner kann später gelöscht sein. `wiederherstellungsPlan`: gleiche ID → gleicher Name → Ordner neu anlegen → aktiver Ordner |
-| Höchstens 1.000 Einträge | die Einstellungsdatei liegt ganz im Arbeitsspeicher |
+| Höchstens 10.000 Einträge (bis v0.23: 1.000) | die Einstellungsdatei liegt ganz im Arbeitsspeicher. Mit 1.000 war schon das Löschen eines großen Ordners nicht mehr ganz umkehrbar |
 | Zurückgeholte Karten kommen an ihren alten Platz (`nachZeitEinsetzen`) | die Sammlung ist nach Scanzeit geordnet, „zuletzt gescannt" soll stimmen |
 | Entfernt wird nach **Identität** der Einträge, nicht nach Karten-ID | sonst träfe „diese zwei" beliebige Exemplare, auch aus anderen Ordnern |
 | Auswahl gilt je Ordner-Filter; ein Wechsel leert sie | sonst gingen nach einem Wechsel auf „Alle Ordner" auch Exemplare aus anderen Ordnern mit |
@@ -419,6 +422,46 @@ schlecht zu treffen (im Emulator am Kartenblatt gefunden, seit v0.23.0 überall 
 
 Die eigene Reihenfolge steckt **nicht** in der Sicherung, denn die gilt je Spiel. Nach einer Neuinstallation
 sind alle Spiele wieder da.
+
+### Kopieren, Decks, große Sammlungen (seit v0.24.0)
+
+**Karten in mehreren Ordnern.** Beim Kopieren fragt die App, ob die Karte nur einmal zählt.
+
+| Entscheidung | Begründung |
+| --- | --- |
+| „Nur einmal zählen": **ein** Eintrag, weitere Ordner stehen in `auchIn` | Zwei verknüpfte Einträge hätten jede Summe im Programm zu einem Sonderfall gemacht (Anzahl, Wert, Set-Fortschritt, Decks, Export). So stimmt alles von selbst |
+| „Als weitere Karte zählen": ein neuer Eintrag mit eigenem Zeitpunkt | es ist ein eigenes Exemplar, wie gescannt |
+| Ob eine Karte in einem Ordner liegt, sagt `liegtIn`, nie `folderId` allein | sonst fehlt die Karte in ihrem zweiten Ordner |
+| Aus einem Ordner entfernen oder den Ordner löschen nimmt nur diesen Ordner weg, solange ein anderer bleibt | erst ohne Ordner ist die Karte wirklich weg und steht unter „Gelöschte Karten" |
+| Ältere Fassungen überlesen `auchIn` | die Karte liegt dort nur in ihrem Hauptordner, verloren geht sie nicht |
+| Spalte „Auch in" in der Excel-Tabelle | sonst wäre die Verknüpfung nach dem Wiedereinlesen weg |
+
+**Decks.** `MeineDecks.uebertragen` kopiert oder verschiebt, `duplizieren` legt eine Kopie ohne Spielprotokoll an. Das
+Markieren steckt als Mixin `DeckAuswahl` in beiden Editoren. Regeln sperren nichts, sie stehen nur dabei: Wer
+umbaut, hat zwischendurch immer ein unfertiges Deck. Ein neues Deck entsteht erst, wenn die Menge bestätigt ist.
+
+**Ohne Obergrenze.** Die Sammlung hatte nie eine Grenze, wohl aber der Import: Abbruch ab 5.000 Karten, 99 je
+Zeile. Jetzt gelten 10.000 je Zeile (`CollectionImport.maxProZeile`), allein gegen Tippfehler. Ab 100 Stück
+nennt die Vorschau die Zeile.
+
+Damit das flüssig bleibt, gemessen auf dem PC mit 20.000 Karten:
+
+| Stelle | vorher | jetzt |
+| --- | --- | --- |
+| „Alle" markieren | 4.977 ms | 117 ms |
+| 1.000 verknüpfte Karten ersetzen | 297 ms | 16 ms |
+
+- `StoredScan` und `GeloeschteKarte` merken sich ihren fertigen JSON-Text. Beim Speichern wird nur neu
+  geschrieben, was sich geändert hat.
+- Lesen und Schreiben großer Stände läuft neben der Oberfläche (`CollectionStore.imHintergrund`, ab 300.000
+  Zeichen).
+- **Nie** in einer Schleife über die Sammlung `indexOf`, `contains` oder `==` auf Listen benutzen. Dafür gibt es
+  `Set<CollectionEntry>.identity()`. `grosse_sammlung_test.dart` hält die Zeiten fest.
+
+**Update-Hinweis.** `AppUpdate` sieht bei jedem Öffnen nach. Das Blatt geht von selbst auf, wenn die Antwort binnen
+10 Sekunden da ist, nichts anderes offen ist und nicht gescannt wird, und höchstens einmal je Start. Sonst
+bleibt der Streifen. Kommt die App aus dem Hintergrund zurück, sieht sie höchstens alle 24 Stunden nach und
+zeigt nur den Streifen.
 
 ### Automatische Sicherung (seit v0.21.0)
 
@@ -693,6 +736,8 @@ die Seite „Preisänderungen" benutzt.
 | Die eigene Cardmarket-CSV wird wieder eingelesen | `cardmarketId` → `findeProdukt` → Motiv; ist es nicht die automatische Version, wird sie als Versionswahl übernommen. Rundlauf-Test in `export_cardmarket_test.dart` |
 | Speichern über MediaStore in „Download" (ab Android 10) | braucht keine Speicherberechtigung; Android 9: Hinweis und Teilen-Dialog |
 | BOM nur in der Excel-Tabelle | Excel braucht ihn für Umlaute, TCGPowerTools nicht |
+| Nach Seltenheit geordnet, die seltenste zuerst, darin nach Set und Nummer (seit v0.24.0, umstellbar auf Set) | Nutzerwunsch. Die Rangfolge je Spiel gibt es schon: `KartenKatalog.seltenheitsRang`, `Spiel.seltenheitsRang` |
+| Überschriften der Excel-Tabelle in Zeile 1, der Preisstand als Spalte (seit v0.24.0) | vorher stand eine Hinweiszeile darüber, und Excels Filter griff nicht. Der Import liest beide Formen |
 | Sicherung immer vollständig, Ordnerwahl dafür gesperrt | eine Teilsicherung, die wie eine ganze aussieht, war schon einmal ein stiller Datenverlust (Abschnitt 7) |
 
 ### Preisänderungen und Preisalarm (seit v0.15.0)
@@ -1447,7 +1492,7 @@ Schlüssel, Signatur-Fingerabdruck, benennt die APK **vor** dem Hochladen um und
 ### Aktualisierung aus der App (seit v0.9.0)
 
 ```
-docs/data/version.json  ──►  UpdateService.pruefen()      höchstens 1×/Tag, still bei Fehlern
+docs/data/version.json  ──►  UpdateService.pruefen()      bei jedem Öffnen, still bei Fehlern
                               UpdateService.anbieten()     reine Entscheidung, testbar
                               UpdateService.herunterladen() .part → Länge → SHA-256 → .apk
                               AppInstaller.installieren()  ──►  InstallChannel.kt (PackageInstaller)
@@ -1533,6 +1578,9 @@ müssen die Adressen in `price_store.dart`, `card_versions.dart`, `deck_model.da
 - v0.23.0: Lässt sich ein Spiel am Griff gut ziehen? Startet die Kamera schnell genug, wenn man erst auf
   „Scannen" tippt?
 
+- v0.24.0: Stört der Update-Hinweis beim Öffnen, oder kommt er im richtigen Moment? Bleibt das Handy mit einer
+  sehr großen Sammlung flüssig? Gemessen ist das nur auf dem PC und im Emulator.
+
 **Offen seit v0.19.0:**
 - **Final Fantasy** hat keine freie Quelle mit Ranglisten, die Sperrliste prüft die App nicht, und Full
   Art erkennt sie nicht von selbst.
@@ -1578,7 +1626,8 @@ gelöschter Karten, Mehrfachauswahl, Plus für weitere Exemplare und Meta mit w�
 Logos auf der Startseite und schnelleres Scannen (v0.19.0), Sprache und Zustand je Exemplar und
 Tauschliste (v0.20.0), automatische Sicherung in einen gewählten Ordner und Zielpreis je Karte (v0.21.0),
 Master-Set und Spielprotokoll je Deck (v0.22.0), Karten zwischen Ordnern verschieben, Start in der Sammlung,
-Spiele sortieren und ausblenden (v0.23.0).
+Spiele sortieren und ausblenden (v0.23.0), Karten in Ordner und Decks kopieren, Hinweis auf Updates beim Öffnen,
+Listen ohne Obergrenze und Export nach Seltenheit (v0.24.0).
 
 **Fragerunde vom 2026-12-27:** Alles Freigegebene ist gebaut. Zurückgestellt hat der Nutzer Kaufpreis und
 Gewinn, abgelehnt mehrere Karten auf einmal scannen.

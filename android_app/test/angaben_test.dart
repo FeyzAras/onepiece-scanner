@@ -94,7 +94,7 @@ void main() {
       final roh = jsonDecode(jsonEncode(scan(a).toJson())) as Map<String, dynamic>;
       expect((roh['spr'], roh['zst'], roh['tausch']), ('zhs', 'LP', true));
       expect(StoredScan.fromJson(roh)!.angaben, a);
-      expect(scan(a).inOrdner('t').angaben, a);
+      expect(scan(a).inOrdnern(['t']).angaben, a);
       final weg = GeloeschteKarte(scan: scan(a), ordnerName: 'Meine Sammlung', geloeschtAm: DateTime(2026, 12, 27));
       expect(GeloeschteKarte.fromJson(jsonDecode(jsonEncode(weg.toJson())) as Map<String, dynamic>)!.scan.angaben, a);
     });
